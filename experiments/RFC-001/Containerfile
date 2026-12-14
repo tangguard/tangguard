@@ -1,0 +1,6 @@
+FROM docker.io/library/debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    tang-common=15-2 jose=14-2 libjose0=14-2 clevis=20-1 curl ca-certificates tini \
+    && rm -rf /var/lib/apt/lists/*
+USER 65534:65534
+ENTRYPOINT ["/usr/bin/tini","-g","--","/experiment"]
