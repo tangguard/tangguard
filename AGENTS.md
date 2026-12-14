@@ -2,6 +2,8 @@
 
 Read README.md and the linked requirements before implementing an issue. Own server policy, worker isolation and the canonical protocol. Review docs/decisions before changing trust boundaries.
 
+TangGuard uses GitHub Issues exclusively. Link PRs to the owning issue (e.g. `Closes #1`). Do not request Azure Boards IDs or add `AB#` references.
+
 Use the owning GitHub issue for status and link dependencies across repositories. Update affected specifications and acceptance evidence. New architecture decisions belong in tangguard/tangguard.
 
 Verification once implemented: Go tests, race detector, vet, real disposable Tang/Clevis exchange and OCI packaging as applicable. Document checks that cannot run. This initial checkout contains documentation only.
