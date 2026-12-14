@@ -7,7 +7,6 @@ GitHub Issues own status. Each milestone below states its exit criterion. Tasks 
 Record worker, boot, storage, certificate and trust-boundary findings before freezing interfaces.
 
 - [RFC-001](https://github.com/tangguard/tangguard/issues/1) Evaluate upstream Tang worker models (P0)
-- [RFC-002](https://github.com/tangguard/tangguard/issues/2) Verify legacy key import and URL compatibility (P0)
 - [RFC-003](https://github.com/tangguard/tangguard/issues/3) Choose where backend mTLS terminates (P0)
 - [RFC-004](https://github.com/tangguard/tangguard/issues/4) Define configuration and durable state ownership (P0)
 - [RFC-005](https://github.com/tangguard/home-assistant/issues/1) Evaluate HA client key storage and backup behavior (P0)
