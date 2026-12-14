@@ -1,0 +1,9 @@
+# Working in tangguard
+
+Read README.md and the linked requirements before implementing an issue. Own server policy, worker isolation and the canonical protocol. Review docs/decisions before changing trust boundaries.
+
+Use the owning GitHub issue for status and link dependencies across repositories. Update affected specifications and acceptance evidence. New architecture decisions belong in tangguard/tangguard.
+
+Verification once implemented: Go tests, race detector, vet, real disposable Tang/Clevis exchange and OCI packaging as applicable. Document checks that cannot run. This initial checkout contains documentation only.
+
+Never deploy, operate on real disks or commit credentials, private keys or raw event data. Protected recovery fails closed. Never regenerate missing keys or persist approvals.
