@@ -1,0 +1,22 @@
+# Acceptance and migration gates
+
+Record versions, fixture topology, observed results and skipped checks. No production disks, keys, hosts or HA credentials in CI.
+
+| Requirements | Evidence required |
+|---|---|
+| DEV-001/002, TANG-001 | Two disposable bindings with distinct thumbprints; cross-device recovery fails. Restart and restore retain keys. Missing directory, partial provisioning and one crashed worker cannot select a fallback. |
+| NET-001–003 | Real edge and Clevis tests over IPv4 and IPv6. Check forged headers, noncanonical paths, default vhost, direct ports, unchanged body and no forwarding before approval. |
+| POL-001, AUTH-001–004 | Fake clock; hundreds of retries cause one notification. Race 100 requests for one permit. Test wrong source/key, NAT, expiry, denial, delivery ambiguity, stale updates, disconnect, late replay and downstream failure. |
+| PKI-001, PROTO-001/002, PERM-001 | Real TLS sessions with untrusted, expired and revoked identities; wrong version, oversize messages, out-of-scope device, duplicate decision and stale session rejected. |
+| CFG-001, STATE-001, CLI-001, OPS-001/002 | Invalid config fails startup. Simulate missing volume, isolated restore, revoked registrations and approval outage. Verify unattended recovery with no backend. |
+| SEC-001–003 | Inspect sanitized logs and diagnostics. Verify lock-screen behavior and real actor/device fields on supported phones. |
+
+When components exist, run Go tests with the race detector, vet, OCI build, Python async tests, HA integration tests and shared wire fixtures. Record installed Clevis, Dracut, Tang, JOSE, Nginx, Podman, HA and phone versions. Check boot source, CA trust and retry cadence under both 403 and transient errors.
+
+## Operator-only migration plan
+
+1. Inventory original key volume, signing thumbprints, keyslots, boot dependencies and URLs. Test manual passphrases; protect and verify header and key backups.
+2. Validate disposable bindings with trusted advertisements. Confirm protected denial, approval, permit exhaustion and unattended boot during an integration outage. Include simultaneous cold start.
+3. Keep the old service until import compatibility is proven. Never share legacy keys with new protected domains. Any legacy URL must be uniquely routed and source restricted.
+4. Add a new binding in a free slot on a test device. Test that exact slot or isolate the old endpoint temporarily. A successful boot with both reachable proves nothing about which binding worked.
+5. After verification remove only the superseded automatic slot, rebuild boot artifacts where required and retest. Retire old infrastructure last. Roll back via manual recovery, never automatic policy relaxation. Restoring an old header may re-enable old bindings.

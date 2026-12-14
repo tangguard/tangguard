@@ -1,0 +1,24 @@
+# Architecture decisions
+
+Accepted records describe design intent, not completed features. Proposed records require validation. Record revisions in a new numbered ADR, link the original and mark it superseded. Preserve rejected alternatives.
+
+- [0001 · Managed upstream Tang](0001-managed-upstream-tang.md) — Accepted
+- [0002 · Independent device endpoints](0002-independent-device-endpoints.md) — Accepted
+- [0003 · Explicit recovery policies](0003-explicit-recovery-policies.md) — Accepted
+- [0004 · Source addresses as constraints](0004-source-addresses-as-constraints.md) — Accepted
+- [0005 · Server owns recovery routing](0005-server-owns-recovery-routing.md) — Accepted
+- [0006 · Explicit key provisioning](0006-explicit-key-provisioning.md) — Accepted
+- [0007 · Quadlet first](0007-quadlet-first.md) — Accepted
+- [0008 · External approval providers](0008-external-approval-providers.md) — Accepted
+- [0009 · Outbound backend sessions](0009-outbound-backend-sessions.md) — Accepted
+- [0010 · Mutual TLS identities](0010-mutual-tls-identities.md) — Accepted
+- [0011 · Versioned wire contract](0011-versioned-wire-contract.md) — Accepted
+- [0012 · Scoped backend permissions](0012-scoped-backend-permissions.md) — Accepted
+- [0013 · Ephemeral authorization](0013-ephemeral-authorization.md) — Accepted
+- [0014 · Separate approval from administration](0014-separate-approval-from-administration.md) — Accepted
+- [0015 · Native Home Assistant integration](0015-native-home-assistant-integration.md) — Accepted
+- [0016 · Independent async Python client](0016-independent-async-python-client.md) — Accepted
+- [0017 · Three repositories](0017-three-repositories.md) — Accepted
+- [0018 · Persistent operational metadata](0018-persistent-operational-metadata.md) — Proposed
+- [0019 · One-time pairing invitations](0019-one-time-pairing-invitations.md) — Proposed
+- [0020 · Local administrative authority](0020-local-administrative-authority.md) — Accepted

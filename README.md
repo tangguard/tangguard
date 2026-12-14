@@ -1,0 +1,17 @@
+# TangGuard
+
+TangGuard is a proposed server for network-bound disk encryption with [Clevis](https://github.com/latchset/clevis) and [Tang](https://github.com/latchset/tang). Each device gets its own Tang URL and keys. A policy can restrict source networks, require human approval, or combine both.
+
+**Design stage.** No server, supported deployment or release yet. Start with the [feasibility work](https://github.com/tangguard/tangguard/issues?q=is%3Aissue+milestone%3AM0).
+
+For example, a home automation host can recover unattended from a specific IPv6 address. A laptop can request approval from any network. Both use ordinary Clevis bindings. A device URL selects keys; it does not prove which computer is calling.
+
+## Find the right document
+
+- [Architecture and vocabulary](docs/architecture.md) · [Threat model](docs/threat-model.md) · [Decision records](docs/decisions/README.md)
+- Server requirements: [devices and workers](docs/specifications/devices.md) · [authorization](docs/specifications/authorization.md) · [configuration and operations](docs/specifications/operations.md)
+- [Backend protocol draft](docs/protocol/README.md) · [Acceptance tests and migration](docs/testing.md)
+- [Milestones and issue index](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+- [Original Tang Auth specification](docs/historical/original-tang-auth-spec.md) — **historical only**. See [what changed](docs/architecture.md#evolution-from-the-tang-auth-proposal).
+
+This repository owns the Go server, CLI and wire contract. The [async Python client](https://github.com/tangguard/python-tangguard) implements that contract. The [Home Assistant integration](https://github.com/tangguard/home-assistant) owns notifications and operator interaction. Neither Python component is needed for unattended policies.
