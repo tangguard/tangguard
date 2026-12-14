@@ -11,6 +11,7 @@ For example, a home automation host can recover unattended from a specific IPv6 
 - [Architecture and vocabulary](docs/architecture.md) · [Threat model](docs/threat-model.md) · [Decision records](docs/decisions/README.md)
 - Server requirements: [devices and workers](docs/specifications/devices.md) · [authorization](docs/specifications/authorization.md) · [configuration and operations](docs/specifications/operations.md)
 - [Backend protocol draft](docs/protocol/README.md) · [Acceptance tests and migration](docs/testing.md)
+- [RFC-001: Tang worker results and reproduction](docs/research/RFC-001.md)
 - [Milestones and issue index](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 - [Original Tang Auth specification](docs/historical/original-tang-auth-spec.md) — **historical only**. See [what changed](docs/architecture.md#evolution-from-the-tang-auth-proposal).
 
