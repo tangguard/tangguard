@@ -23,3 +23,4 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0019 · One-time pairing invitations](0019-one-time-pairing-invitations.md) — Proposed
 - [0020 · Local administrative authority](0020-local-administrative-authority.md) — Accepted
 - [0021 · Invoke upstream tangd on demand](0021-on-demand-workers.md) — Accepted
+- [0022 · Migrate with parallel Clevis bindings](0022-parallel-bindings.md) — Accepted
