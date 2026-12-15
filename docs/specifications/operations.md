@@ -1,6 +1,6 @@
 # Configuration, storage and operations
 
-Illustrative only; schema not frozen. IDs abbreviated. An unattended-only deployment needs no certificates, backend listener or reverse proxy:
+Illustrative only; schema not frozen. An unattended-only deployment needs no certificates, backend listener or reverse proxy:
 
 ```yaml
 version: 1
@@ -11,33 +11,23 @@ admin:
   socket: /run/tangguard/admin.sock
 policies:
   unattended: {approval: {mode: none}}
-devices:
-  automation:
-    id: "<generated-a>"
-    allowed_sources: ["2001:db8::10/128"]
-    policy: unattended
 ```
 
-For approval, provision the private identities described in [PKI-001](../protocol/README.md) and merge the following entries into the corresponding mappings. `backend` configures one server listener; `backends` names the registered clients and their scopes. The WSS address must match the server certificate.
+Ansible can distribute this file to multiple hosts. For approval, provision the private identities described in [PKI-001](../protocol/README.md) and merge the following entries into the corresponding mappings. `backend` configures the listener; `home` refers to a CLI-registered backend. The WSS address must match the server certificate.
 
 ```yaml
 backend:
   listen: ":9443"
   public_url: "wss://approval.example.com:9443"
 policies:
-  protected: {approval: {mode: required, backend: home}}
-backends:
-  home:
-    permissions: [approval.respond, device.read]
-    devices: [laptop]
-devices:
-  laptop:
-    id: "<generated-b>"
-    allowed_sources: ["0.0.0.0/0", "::/0"]
-    policy: protected
-    approval_timing:
+  protected:
+    approval:
+      mode: required
+      backend: home
       inactivity_timeout: 30s
       denial_cooldown: 12h
+      grant_lifetime: 30s
+      max_recoveries: 1
       # Optional: absolute_lifetime: 1h
 ```
 
@@ -54,13 +44,30 @@ The public URL determines the binding URL, not the listener protocol. Require th
 
 **NET-004.** Recovery and backend listeners MUST use separate addresses and route sets with independent limits. No plaintext approval or management endpoint. Only local administrators may access the CLI socket through restricted directory and socket permissions. Do not mount it into the proxy. Unavailable backend credentials must never cause a plaintext fallback or relax a protected policy.
 
-**CFG-001.** Load strict versioned YAML at startup. Reject unknown or duplicate keys, missing permissions or references, duplicate identities, invalid CIDRs, empty source lists, invalid counts and nonpositive durations. Require an additional deliberate opt-in for unrestricted unattended access. A valid configuration with zero backends is supported for unattended use. A disconnected configured backend is different from an invalid configuration.
+**CFG-001.** Load strict versioned YAML at startup. Reject unknown or duplicate keys, invalid counts and nonpositive durations. Validate CLI mutations against the same effective configuration: reject missing permissions or references on active assignments, duplicate identities, invalid CIDRs and empty source lists. Require an additional deliberate opt-in for unrestricted unattended access. A valid configuration with zero backends is supported for unattended use. A disconnected configured backend is different from an invalid configuration.
 
-`approval_timing` applies only to protected devices. Omission uses the illustrated defaults and no absolute lifetime. Require positive, representable durations; reject zero, overflow and an absolute lifetime shorter than the inactivity timeout. An explicit cap never slides with activity.
+YAML owns settings and named policies only. Reject `devices` and backend registration maps. The CLI owns assignments, source lists, scopes and optional per-device overrides for inactivity, denial duration and absolute lifetime on protected devices. Resolve defaults → policy → explicit timing override; removing an override restores inheritance. Require positive representable durations and the [grant bounds](authorization.md); no absolute cap unless configured. Reject a cap shorter than inactivity. Overrides cannot disable a policy cap or change approval mode or backend.
 
-**STATE-001.** Separate read-only configuration from private durable data and ephemeral authorization. Validate expected storage before service. Persist keys, registration metadata, revocations and explicit denial deadlines keyed by stable device ID. Atomically commit a denial before acknowledging success. Restore the original UTC deadline before accepting recovery; do not restart the full interval. Use monotonic time for live timers. Fail closed for affected devices on uncertain state or failed writes. Never restore pending IDs or grants. RFC-004 must settle store choice, crash recovery, backup rollback, clock jumps and conflicts. A remote operation must never override a local prohibition.
+Validate a candidate against **all** assignments before activation. Reject unresolved references, invalid overrides and implicit weakening to unrestricted unattended recovery. An unassigned policy may reference a backend awaiting enrollment; never activate a device without the required registration and scope. For v1 validate offline or via local preflight and apply YAML on restart. A failed candidate cannot partially apply. Provision replacements and reassign before removing a policy. See [storage and precedence](storage.md).
+
+**STATE-001.** Follow [ADR-0018](../decisions/0018-persistent-operational-metadata.md) and the [storage contract](storage.md). Validate expected storage before service. Persist immutable key generations, registrations, revocations, suspensions and explicit denial deadlines. Never restore pending IDs or grants. A remote operation must never override a local prohibition.
 
 **CLI-001.** The local CLI is the administrative authority. Specify provisioning, inspection, backend registration/revocation and suspension workflows with non-secret output, stable failure codes and explicit handling of partial writes. No arbitrary remote command execution. Key deletion, private export and root CA management remain local.
+
+Illustrative CLI contract (not yet implemented):
+
+```text
+tangguardctl config validate
+tangguardctl device create automation --policy unattended --allow-source 2001:db8::10/128
+tangguardctl device create laptop --policy protected --allow-source 2001:db8:20::/64
+tangguardctl device inspect laptop --json
+tangguardctl device rename laptop personal-laptop
+tangguardctl device keys rotate personal-laptop
+tangguardctl device suspend personal-laptop
+tangguardctl device resume personal-laptop
+```
+
+Support structured JSON output for automation. Provide list, source add/remove, policy reassignment, timing overrides, retirement, key inventory and explicit historical key retirement. Return the immutable ID, recovery URL and verified signing thumbprint to the local operator; keep URLs out of logs. Register backends locally, grant explicit device scopes and revoke by stable identity. Stage scope and assignment together or keep a new device disabled until both validate. Rename preserves ID, keys and bindings. Retiring a device never deletes keys.
 
 `tangguardctl device clear-denial <device-id>` is local Unix-socket only. Serialize with decisions, atomically remove only the explicit denial deadline, audit the outcome and report failures. No backend equivalent. Do not undo suspension or revocation, replay demand, send a notification or issue a grant. The next eligible POST can start a fresh interaction.
 
