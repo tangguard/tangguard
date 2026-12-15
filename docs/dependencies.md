@@ -15,11 +15,24 @@ Classify each dependency by **use** (runtime, build, development/test or researc
 
 Before adding a third-party runtime dependency, obtain explicit project administrator approval in the owning issue or PR. This includes first adoption of a Tier 1 component. Review each new transitive dependency explicitly; a single admission can cover a documented graph. Review build and CI code as executable inputs even if never shipped. Keep dependency changes separately reviewable.
 
-For each admission add a record here or link a version-controlled record in the owning repository. **No production dependencies have been admitted by this register yet.** Record:
+For each admission add a record here or link a version-controlled record in the owning repository. **No third-party production Go modules are admitted.** Record:
 
 - Name, purpose, use, tier, owner, privileges and access to secrets; alternatives, adoption, maintenance and security response history.
 - Approved upstream owner, channel, supported range, exact pin/lock location, authenticity checks, license and redistribution obligations.
 - Direct and transitive inventory reference including linked or bundled code, required regression tests, replacement strategy and approval link. Track exact resolved versions in the build inventory rather than copying every lock entry here.
+
+### TG-001 build and verification inputs
+
+The [development toolchain](../containers/Containerfile) and [workflow](../.github/workflows/ci.yml) pin the inputs for [TG-001](https://github.com/tangguard/tangguard/issues/9). Maintainers review changes in dedicated PRs. Build tools read source and can execute code; do not provide deployment credentials. The dev image is local only.
+
+| Input | Purpose and terms |
+|---|---|
+| Go 1.27.5, tier 0 | Standard library only, including runtime and JSON encoder. BSD-3-Clause; copy the toolchain LICENSE with each binary set. No generated sources, embeds or CGO in these builds. |
+| Official golang trixie multiarch image, tier 1 | Compiler, Git, Make, GCC and headers for race tests. Verify the manifest digest and both target platforms. Debian package terms remain separate. |
+| Staticcheck 0.8.2, govulncheck 1.11.0, Gitleaks 8.30.1, tier 2 | MIT, BSD-3-Clause and MIT respectively. Supplement vet with static diagnostics, reachable vulnerability and secret checks. Install tagged Go modules with checksum database verification. Inspect each tool's module graph with `go version -m` in the dev image. |
+| actions/checkout v7.0.1, tier 2 | MIT. GitHub-maintained checkout pinned to a full commit, read-only contents and no persisted credentials. |
+
+These checks use replaceable command-line tools, not application imports. On updates inspect tool graphs and licenses, run the [shared checks](development.md) and compare cross-built metadata with the module inventory. No publishing of toolchain layers without a separate redistribution review.
 
 ## Updating an admitted dependency
 

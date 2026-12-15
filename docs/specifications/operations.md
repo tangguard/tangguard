@@ -80,4 +80,6 @@ With `--json`, return structured `key_maintenance` as defined in the [status con
 
 **OPS-001.** Ship a non-root OCI image and Podman Quadlet examples first. Document persistent volumes, SELinux, secret ownership, systemd restart behavior, resource restrictions, optional proxy configuration and graceful shutdown. No container engine socket. Make liveness independent of backend connectivity; report device and backend degradation separately without leaking credentials. Use the [rootless pasta reference and commissioning checks](../deployment/podman-networking.md). Verify application readiness and the peer seen by TangGuard from two external clients over each supported IP family before enabling source-based policies. If port forwarding rewrites addresses, change topology rather than allowlisting a shared gateway.
 
+Daemon logs default to JSON on stderr at `info`; support an explicit text alternative when configuration lands. Apply the same field allowlist at every level. Keep CLI output independent. See [command conventions and compatibility](../development.md).
+
 **OPS-002.** Back up key sets, registrations, denial deadlines and authoritative configuration consistently. Restore to an isolated instance; verify fingerprints, old bindings, revocations and outstanding denials before accepting traffic. A missing volume must never look like a new deployment.
