@@ -17,6 +17,12 @@ When components exist, run Go tests with the race detector, vet, OCI build, Pyth
 
 Repeat [RFC-003](../experiments/RFC-003/README.md) with the actual listener and async client. Exercise built-in and enterprise chains including intermediates, missing and unsuitable EKUs, system-only trust, incorrect SANs, unregistered leaves and replacement pins. Rotate roots in both directions. Revoke during pending and granted states; test exact expiry, permission changes, suspended registrations, stale timers after reconnect and cached TLS sessions. Confirm no decision or protected forward survives invalidation. Saturate the independent handshake budget and verify real unattended exchange still works. Check clock uncertainty disables bounded approvals without downgrading an existing decision.
 
+## Maintenance and restored credentials
+
+Use a fake clock immediately before and at the warning, due and historical review dates. Compare `device list`, `device inspect`, `device keys list`, their JSON and scoped status for protected and unattended policies. Verify default and custom intervals, opt-out, invalid durations, unknown dates, rename, policy changes, restored timestamps and overlapping generations. No warning changes successful exit codes, mutates inventory or blocks recovery. Reject status outside `device.read` scope.
+
+Exercise [RFC-005](https://github.com/tangguard/home-assistant/issues/1) with a restored backend, duplicate and disconnected originals, retired pins and partial renewals. Confirm no prior decision can be replayed and no cross-installation cleanup occurs.
+
 ## Storage and standby checks
 
 Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the production writer. Inject faults around file and directory sync, metadata commit, migration, backup and reset. Check single-writer exclusion, missing mounts, invalid inventories, stale revisions and policy drift. Restore an authenticated encrypted backup on a fenced replacement. Test old and new bindings, denial and revocation without restoring grants. Reject promotion until missing changes are reconciled.
