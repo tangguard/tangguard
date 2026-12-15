@@ -2,6 +2,8 @@
 
 ## Change and compatibility impact
 
+Third-party provenance, license or notice changes (or none); external contributors: [DCO sign-off](https://github.com/tangguard/tangguard/blob/main/CONTRIBUTING.md) on each commit.
+
 ## Verification and outstanding checks
 
 Affected invariants, negative tests and skipped checks:

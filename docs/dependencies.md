@@ -27,6 +27,8 @@ For each admission add a record here or link a version-controlled record in the 
 
 Return to full review for new dependencies, major or incompatible versions, changed privileges or security behavior. Escalate ownership or signing changes, new native code or CGO, forks and untrusted channels for enhanced review. Changing the base distribution requires architecture review. If uncertain, do not expedite.
 
+Compare license texts, notices, exceptions, packaging and actual linkage against the last approved artifact. Changes in terms or obligations, unresolved metadata or conflicting results always suspend expedited review. Record the evidence and decision under the [redistribution checks](licensing.md), including for backports and dependency-only releases.
+
 Monitor upstream advisories, distribution trackers, HA constraints and resolved artifacts on a schedule, independently of release tags. Compare exact distribution revision, architecture and build linkage against vendor advisories. Record evidence and a recheck date for disputed scanner results. Triage privately per [SECURITY.md](../SECURITY.md).
 
 **Example: JOSE backport.** Verify the signed repository metadata and fixed package revision against the distribution advisory. Update the reviewed package snapshot or pins, rebuild the image and confirm the fixed library is actually loaded. Run real disposable Tang/Clevis exchange and denial checks. After review, publish a new immutable image with updated inventory and provenance even if Tang and Go sources did not change. Existing deployments need the new image. A bundled or statically linked copy needs its own rebuild; updating the system package cannot patch it.
