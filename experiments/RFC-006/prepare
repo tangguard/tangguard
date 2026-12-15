@@ -34,20 +34,25 @@ echo 'LAB format'
 cryptsetup luksFormat --type luks2 --batch-mode --uuid "$(cat /uuid)" \
     --pbkdf pbkdf2 --pbkdf-force-iterations 1000 /dev/vda /fixture-key
 echo 'LAB bind'
-cfg=$(cat /binding)
-if clevis encrypt tang "$(cat /wrong)" </dev/null >/dev/null 2>&1; then
-    echo 'LAB wrong thumbprint accepted'
-    exit 1
-fi
-printf test | clevis encrypt tang "$cfg" >/tmp/sample
-for fault in 403 503 drop; do
-    if clevis decrypt </tmp/sample >/dev/null 2>&1; then
-        echo "LAB unexpected decrypt for $fault"
+if [[ -f /binding-b ]]; then
+    clevis luks bind -k /fixture-key -d /dev/vda -s 1 tang "$(cat /binding)"
+    clevis luks bind -k /fixture-key -d /dev/vda -s 2 tang "$(cat /binding-b)"
+else
+    cfg=$(cat /binding)
+    if clevis encrypt tang "$(cat /wrong)" </dev/null >/dev/null 2>&1; then
+        echo 'LAB wrong thumbprint accepted'
         exit 1
     fi
-done
-[[ $(clevis decrypt </tmp/sample) == test ]]
-clevis luks bind -k /fixture-key -d /dev/vda tang "$(cat /binding)"
+    printf test | clevis encrypt tang "$cfg" >/tmp/sample
+    for fault in 403 503 drop; do
+        if clevis decrypt </tmp/sample >/dev/null 2>&1; then
+            echo "LAB unexpected decrypt for $fault"
+            exit 1
+        fi
+    done
+    [[ $(clevis decrypt </tmp/sample) == test ]]
+    clevis luks bind -k /fixture-key -d /dev/vda tang "$cfg"
+fi
 echo 'LAB filesystem'
 cryptsetup open --disable-keyring --key-file /fixture-key /dev/vda fixture
 mkfs.ext4 -q /dev/mapper/fixture

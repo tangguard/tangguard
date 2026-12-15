@@ -18,6 +18,8 @@ No separate hypervisor setup, KVM, host block device, privileged container or ex
 
 ## Scenarios
 
+For two independent LUKS2 slots, `sh run.sh rocky10 --dual` selects the [RFC-012 controller and cases](../RFC-012/README.md). The single-binding profiles below remain the default.
+
 ```sh
 for os in rocky9 rocky10 fedora45 debian13; do
     sh run.sh "$os" http-early:403:5 http:503:5 http:drop:5 ipv6:403:5

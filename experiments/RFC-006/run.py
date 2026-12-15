@@ -63,7 +63,7 @@ def archive(files):
                 )
 
 
-def boot(prep, seconds, clock, manual=False):
+def boot(prep, seconds, clock, manual=False, *, dual=False):
     root = f"root=/dev/mapper/luks-{vol} rd.luks.uuid=luks-{vol} rootfstype=ext4 rw"
     net = "rd.neednet=1 ip=10.0.2.15::10.0.2.2:255.255.255.0::eth0:none"
     if ipv6:
@@ -100,7 +100,7 @@ def boot(prep, seconds, clock, manual=False):
         "-device",
         "virtio-net-pci,netdev=n",
         "-object",
-        f"filter-dump,id=trace,netdev=n,file=headers.pcap,maxlen={58 if ipv6 else 38}",
+        f"filter-dump,id=trace,netdev=n,file=headers.pcap,maxlen={58 if ipv6 else 48 if dual else 38}",
         "-rtc",
         f"base={clock}",
     ]
@@ -122,7 +122,11 @@ def boot(prep, seconds, clock, manual=False):
                     if (
                         manual
                         and not sent
-                        and b"LAB request rec" in Path("requests").read_bytes()
+                        and (
+                            manual()
+                            if callable(manual)
+                            else b"LAB request rec" in Path("requests").read_bytes()
+                        )
                     ):
                         p.stdin.write(b"lab-only\n")
                         p.stdin.flush()
@@ -142,8 +146,13 @@ def boot(prep, seconds, clock, manual=False):
         "elapsed",
         round(time.monotonic() - start, 1),
     )
-    seen = sources(ipv6)
+    trace = [] if dual else None
+    seen = sources(ipv6, trace)
     print("guest source and destination port", seen)
+    if dual:
+        if not seen or any(ip != "10.0.2.15" for ip, _ in seen):
+            raise RuntimeError("unexpected guest source")
+        return success, trace
     if seen != [("fec0::15" if ipv6 else "10.0.2.15", 19443 if tls else 19090)]:
         raise RuntimeError("unexpected source or transport")
     return success
@@ -290,7 +299,8 @@ exit 1
         raise RuntimeError(f"unexpected result for {name}")
 
 
-with tempfile.TemporaryDirectory() as tmp:
+def main(tmp):
+    global vol, thumb
     os.chdir(tmp)
     vol = str(uuid.uuid4())
     Path("keys").mkdir()
@@ -334,3 +344,8 @@ with tempfile.TemporaryDirectory() as tmp:
     Path("cert.key").rename("key.pem")
     for name in sys.argv[1:] or ["http:403:5"]:
         scenario(name)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        main(tmp)
