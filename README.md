@@ -6,6 +6,8 @@ TangGuard is a proposed server for network-bound disk encryption with [Clevis](h
 
 For example, a home automation host can recover unattended from a specific IPv6 address. A laptop can request approval from any network. Both use ordinary Clevis bindings. A device URL selects keys; it does not prove which computer is calling.
 
+The [standalone design](docs/decisions/0023-standalone-transport.md) needs one container and no public CA. Clevis uses HTTP directly or HTTPS through an optional reverse proxy. Prefer HTTPS or a protected tunnel over untrusted networks. Approval backends connect separately using private mTLS. Unattended-only installations need no backend or certificates.
+
 ## Find the right document
 
 - [Architecture and vocabulary](docs/architecture.md) · [Threat model](docs/threat-model.md) · [Decision records](docs/decisions/README.md)
