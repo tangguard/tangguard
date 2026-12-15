@@ -17,6 +17,7 @@ The [standalone design](docs/decisions/0023-standalone-transport.md) needs one c
 - [RFC-004: Storage comparison](docs/research/RFC-004.md) · [State ownership](docs/specifications/storage.md) · [Backup and standby restore](docs/deployment/backup-and-restore.md)
 - [RFC-006: Clevis boot compatibility, retries and manual recovery](docs/research/RFC-006.md)
 - [RFC-011: Podman source preservation](docs/research/RFC-011.md) · [Quadlet networking and commissioning](docs/deployment/podman-networking.md)
+- [RFC-012: Independent Clevis bindings](docs/research/RFC-012.md) · [Redundancy and failure drills](docs/deployment/independent-bindings.md)
 - [Milestones and issue index](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 - [Original Tang Auth specification](docs/historical/original-tang-auth-spec.md) — **historical only**. See [what changed](docs/architecture.md#evolution-from-the-tang-auth-proposal).
 

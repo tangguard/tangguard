@@ -12,7 +12,7 @@ Provision trust anchors through an authenticated channel **before** first connec
 {"type":"hello","version":1,"capabilities":["approval"]}
 {"type":"welcome","version":1,"backend_id":"home","session_id":"example-session","permissions":["approval.respond"]}
 {"type":"ready"}
-{"type":"approval.request","request_id":"example-request","device":{"name":"laptop"},"source":"192.0.2.9","requested_at":"2030-01-10T12:00:00Z","expires_at":null}
+{"type":"approval.request","request_id":"example-request","device":{"id":"example-registration","name":"laptop"},"source":"192.0.2.9","requested_at":"2030-01-10T12:00:00Z","expires_at":null}
 {"type":"approval.dispatched","request_id":"example-request"}
 {"type":"approval.decision","request_id":"example-request","decision":"approve","actor":{"id":"example-operator"}}
 {"type":"approval.result","request_id":"example-request","status":"consumed"}
@@ -21,6 +21,22 @@ Provision trust anchors through an authenticated channel **before** first connec
 Each line illustrates a separate frame. IDs above are placeholders. `approval.dispatched` reports submission, not delivery or consent. A valid decision may precede the acknowledgement once the server dispatched the request. Decisions are `approve` or `deny`; actor is an audit assertion. Results include approved, denied, expired, cancelled and consumed. Never label consumption as a successful disk unlock.
 
 Both time fields are required. `requested_at` is the original interaction start in UTC (RFC 3339). `expires_at` is either `null` (no absolute cap) or a later UTC timestamp for that cap. Neither field slides. The server alone tracks inactivity; no frame is sent per retry. Report `approval.result` with `expired` for either timeout and `cancelled` for other invalidation while connected. Retire actions on decision, expiry, cancellation or session loss. A disconnected backend must discard local actions even without a result. There is no remote denial reset.
+
+`device.id` is immutable for the registration and scoped to the authenticated installation. Renaming does not change it. Never reuse it for a replacement. `source` is the canonical observed IP, not a backend assertion. Neither value identifies a boot.
+
+## Optional bounded approval
+
+Negotiate `bounded-grant` in `hello` and confirm it in `welcome.capabilities` before using this form. It only restricts an individual approval; no server receives group membership. For example, an operator decision at 12:00:05 sets a fixed deadline:
+
+```json
+{"type":"approval.decision","request_id":"example-request","decision":"approve","actor":{"id":"example-operator"},"grant_not_after":"2030-01-10T12:02:05Z"}
+```
+
+For this form require one forward, a valid pending request and an RFC 3339 UTC deadline. Reject unnegotiated, malformed, expired or deny-with-cap decisions; never ignore the cap or retry uncapped. At acceptance use the lesser of the policy TTL and remaining time to the deadline, subtracting the conservative bound on clock difference between backend and server. Reject nonpositive budgets or uncertain clock bounds. Enforce that budget monotonically and check the absolute deadline again before forwarding. Clock adjustments must never lengthen it. This requires bounded clock error on the two approval peers only, not the boot client. If unavailable, use separately authorized ordinary requests instead.
+
+M4 fixtures must cover negotiation, immutable IDs, delay in transit, skew and rollback, exact expiry, unsupported policies and no downgrade. The Python client must expose the capability, ID and cap without interpreting groups.
+
+## Session limits and permissions
 
 **PROTO-002.** Enforce bounded frames, outstanding work, read/write deadlines and heartbeat failure detection. Reject invalid version, malformed or ambiguous messages and unexpected direction without granting. Disconnect on protocol failure, certificate expiry or revocation; reconnect with bounded jittered backoff and fresh session state. Never queue offline decisions.
 
