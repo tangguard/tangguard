@@ -6,6 +6,8 @@ TangGuard uses GitHub Issues exclusively. Link PRs to the owning issue (e.g. `Cl
 
 Use the owning GitHub issue for status and link dependencies across repositories. Update affected specifications and acceptance evidence. New architecture decisions belong in tangguard/tangguard.
 
-Verification once implemented: Go tests, race detector, vet, real disposable Tang/Clevis exchange and OCI packaging as applicable. Document checks that cannot run. This initial checkout contains documentation only.
+Follow [secure engineering](docs/secure-engineering.md) and [dependency admission](docs/dependencies.md). Prefer standard libraries and approved upstream packages. No new third-party runtime dependency without documented justification and explicit project administrator approval. Research use is not production approval.
+
+Verification: Go tests, race detector, vet, real disposable Tang/Clevis exchange and OCI packaging as applicable. Document checks that cannot run.
 
 Never deploy, operate on real disks or commit credentials, private keys or raw event data. Protected recovery fails closed. Never regenerate missing keys or persist approvals.
