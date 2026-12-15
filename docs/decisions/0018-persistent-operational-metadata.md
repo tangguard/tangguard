@@ -1,15 +1,18 @@
 # ADR-0018: Persistent operational metadata
 
-Proposed · 2026-12-14
+Accepted · 2026-12-15 · [RFC-004](../research/RFC-004.md)
 
 ## Context
 
-Configuration may be read-only while registration revocations and future suspensions must survive restart.
+Ansible can reproduce server settings and reusable policies. It cannot reconstruct an existing Clevis binding's exchange key, a later revocation or a denial deadline. Those changes need one administrative authority and a consistent recovery point.
 
 ## Decision
 
-Evaluate SQLite or atomic file metadata alongside declarative YAML. Never persist pending decisions.
+- Read-only YAML owns deployment settings and named policies. Local CLI operations own device identities, aliases, allowed sources, assignments, limited timing overrides, backend registrations and scopes. Reject overlapping ownership. Never rewrite YAML.
+- Use one local SQLite database for operational metadata. Start with rollback journal `DELETE`, `synchronous=EXTRA`, foreign keys enabled and one serialized writer. Keep immutable Tang key generations and private PKI material outside the database. Publish only verified generation references. See [storage contract](../specifications/storage.md).
+- Persist prohibitions, including explicit denial deadlines. Never serialize pending interactions, grants or sessions. A restart cannot issue an approval.
+- One active instance per recovery domain. A standby consumes verified recovery points; sharing policies does not coordinate writes, grants or failover.
 
 ## Consequences
 
-RFC-004 must settle precedence, restore consistency and failure behavior before selecting a store.
+Atomic JSON also survived the tested faults. A single snapshot rewrites unrelated devices; separate files require a transaction protocol for cross-record updates. SQLite adds a driver and migration work but supplies local transactions and constraints. A database commit does not cover external key files. Use staged publication, coordinated backup and [fenced restore](../deployment/backup-and-restore.md). The experiment driver is not a production dependency decision.
