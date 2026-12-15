@@ -31,3 +31,4 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0027 · Offline issuance and explicit backend certificate registration](0027-private-backend-pki.md) — Accepted
 - [0028 · Recover backend credentials, never approvals](0028-backend-credential-recovery.md) — Accepted
 - [0029 · Minimize dependencies and prefer upstream-aligned maintenance](0029-upstream-maintenance.md) — Accepted
+- [0030 · License original work under Apache-2.0](0030-project-licensing.md) — Accepted
