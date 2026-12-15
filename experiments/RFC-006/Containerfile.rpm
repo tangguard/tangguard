@@ -1,0 +1,7 @@
+ARG BASE
+FROM ${BASE}
+RUN dnf -y --setopt=install_weak_deps=False install \
+    kernel-core kernel-modules-core dracut-network clevis-dracut clevis-luks \
+    cryptsetup e2fsprogs NetworkManager systemd-udev iproute cpio gzip kmod \
+    && dnf clean all
+RUN if test -f /etc/fedora-release; then dnf -y install systemd-cryptsetup && dnf clean all; fi
