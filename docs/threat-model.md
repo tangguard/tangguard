@@ -10,6 +10,9 @@
 | Backend → server | Forged, stale or excessive authority | Authenticate mTLS identity, check device permissions on every decision, reject replays and stale sessions. |
 | Phone → HA | Stolen registration, forged events | Validate actor, action and optional device; require unlocked actions. HA and its admins remain trusted. |
 | Storage → operator | Lost keys or restored older slots | Protect backups and test recovery. An old LUKS header can restore an old binding. |
+| Multiple bindings → one volume | A weaker slot bypasses a stronger policy; a stalled path blocks later slots | Verify each path independently. Apply incident restrictions to all registrations. Measure silent outages. |
+
+**Independent authorities.** [Parallel bindings](decisions/0026-independent-bindings.md) are alternatives. Neither denial, revocation nor grant consumption propagates. Even equivalent policies expand the set of authorities that can facilitate recovery. Scope backend actions and notification cleanup to the issuing installation and session. Matching names or sources do not prove that two requests came from one machine.
 
 **Recovery transport.** Verify Tang's signing thumbprint through an independent channel when binding. This authenticates the advertisement, not the HTTP connection. Plain HTTP reveals device URLs and allows an on-path party to block traffic or substitute a recovery request under a matching grant. Source restrictions and private backend mTLS do not prevent this. Prefer a protected tunnel or HTTPS through a trusted proxy on untrusted networks. HTTPS requires a suitable boot clock and initramfs trust roots; do not disable verification or downgrade on failure.
 

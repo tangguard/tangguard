@@ -19,6 +19,10 @@ Use a fake clock and independent interactions. Confirm one ID and one acknowledg
 
 Verify explicit denial suppresses traffic-triggered prompts for 12 hours across restart without extending the deadline. Test a new POST after expiry and after audited local reset, failed writes, clock jumps, restore and reset races. Neither reset nor dismissal grants access. Reject remote reset. Verify null and fixed absolute deadlines, no per-retry events, stale actions and terminal cleanup.
 
+## Independent recovery paths
+
+Repeat the [dual-slot fixture](../experiments/RFC-012/README.md) with two disposable server instances. Prove each slot alone, manual recovery, independent denial, one-sided rotation and replacement. Measure time to B with A refusing, dropping packets or stalling. Test two backend sessions with colliding local IDs and delayed terminal events. Do not accept one successful boot as evidence for both slots.
+
 ## Operator-only migration plan
 
 1. Inventory original key volume, signing thumbprints, keyslots, boot dependencies and URLs. Test manual passphrases; protect and verify header and key backups.
