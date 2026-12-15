@@ -1,0 +1,35 @@
+# Backup, restore and standby promotion
+
+Design requirements for OPS-002, not released CLI commands. Ansible can install the same image, Quadlet and read-only policies on a fleet. Each independent server needs its own registrations. A replacement serving **existing** bindings must recover the original identity, addresses and keys.
+
+Illustrative Quadlet mounts for separate local volumes on each host:
+
+```ini
+[Container]
+Volume=/etc/tangguard:/etc/tangguard:ro,Z
+Volume=/var/lib/tangguard:/var/lib/tangguard:Z
+Tmpfs=/run/tangguard:rw,nosuid,nodev,noexec
+```
+
+Provide the expected instance identity separately from shared policy YAML. Restrict the socket directory to the administrative identity and use the local CLI inside the container. Enforce worker read-only access independently of the daemon's writable metadata mount.
+
+## Capture one recovery point
+
+1. Stop administrative changes and recovery traffic. Take the instance lock, finish or roll back writes, close SQLite cleanly and freeze key rotation and PKI updates. Use the same barrier for an eventual online snapshot. Never copy a live database file independently of its journal or key generations.
+2. Capture the database, all selected and retained key generations (including hidden historical JWKs), registration trust and server identity material, prohibitions, configuration snapshot and schema version. Exclude runtime directories, pending approvals, sessions, grants and offline CA signing keys.
+3. Authenticate and encrypt the archive. Keep the decryption capability independently recoverable off-host. Bind paths, sizes, digests, instance ID, policy digest, schema and revision in an authenticated manifest. A checksum stored beside writable data alone does not prove authenticity. Reject unsafe paths, links, duplicate entries and unexpected files before extraction.
+4. Verify the archive in isolation. Record the verified revision and configuration digest outside the server. Track subsequent security changes independently. Report backup required if the latest verified point is missing or behind. Back up after provisioning, rotation, scope or trust changes and revocations. Do not depend on a scheduled backup alone for recent denials.
+
+## Recover without rebinding
+
+1. **Fence the old primary first.** Prevent it from answering recovery requests, reconnecting to approval backends or accepting writes. Keep the replacement isolated. DNS changes alone cannot fence an old server.
+2. Restore to a new private staging area with no live listeners. Verify archive authenticity, instance ID, database integrity and schema, active and historical key fingerprints, backend trust, effective policy references and permissions. Compare deployed YAML with the captured digest; review drift before activation. Never overwrite an active instance in place.
+3. Compare the restored revision with independent records. Reconcile all later rotations, revocations, suspensions, denials and resets. A stale archive can validate perfectly yet re-enable a revoked identity. If a necessary key is absent, obtain a newer recovery point or use manual recovery; regenerating it cannot repair the binding. Keep unreconciled devices disabled. Do not promote if the affected set is unknown.
+4. Validate server time and denial remainders. Rehearse existing disposable bindings on the replacement using the original URLs in isolated DNS or an isolated network. Verify denial and manual recovery as well as successful old and new bindings. Confirm no pending authority survived.
+5. Promote one verified instance, restore routing and backend connectivity, then capture a new recovery point. Rebuild any returning former primary from the current authoritative state before reuse.
+
+## Availability boundary
+
+Restoring the **same server identity** is disaster recovery. Fence its previous instance. Do not share a writable SQLite volume or synchronize individual live files. Matching YAML does not replicate state. A backup interval implies potential data loss. Clustering and automatic replica promotion are outside v1.
+
+Two **independent installations** may both serve traffic with separate URLs, key sets, registrations, decisions and backups. [RFC-012](https://github.com/tangguard/tangguard/issues/29) investigates binding each to its own LUKS slot. Either slot can unlock the volume; a denial on one server does not block the other.

@@ -19,7 +19,7 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0015 · Native Home Assistant integration](0015-native-home-assistant-integration.md) — Accepted
 - [0016 · Independent async Python client](0016-independent-async-python-client.md) — Accepted
 - [0017 · Three repositories](0017-three-repositories.md) — Accepted
-- [0018 · Persistent operational metadata](0018-persistent-operational-metadata.md) — Proposed
+- [0018 · Persistent operational metadata](0018-persistent-operational-metadata.md) — Accepted
 - [0019 · One-time pairing invitations](0019-one-time-pairing-invitations.md) — Proposed
 - [0020 · Local administrative authority](0020-local-administrative-authority.md) — Accepted
 - [0021 · Invoke upstream tangd on demand](0021-on-demand-workers.md) — Accepted
