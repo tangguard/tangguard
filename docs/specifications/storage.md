@@ -13,6 +13,8 @@ Normative detail for [CFG-001, STATE-001 and CLI-001](operations.md). [RFC-004](
 
 Use immutable IDs for relationships, not aliases. Pin a backend policy reference to its registered identity at assignment. Reusing an alias must not silently authorize a replacement backend. Validate every effective policy and scope, including on restore. Assignment to a new policy invalidates live authority, not existing prohibitions.
 
+Persist original generation times by device and role and the supersession time for each retained exchange key in the same commit as the inventory change. Preserve them on restore. Unknown dates remain unknown. Derive [maintenance status](../security-defaults.md) without persisting reminders or recording recovery traffic.
+
 ## Opening and changing state
 
 1. Require explicit offline initialization of a verified new volume. Keep an expected instance ID outside the state volume. On normal startup acquire an exclusive local instance lock and open existing metadata without create. Check identity, supported schema, integrity, foreign keys and registered inventory before serving. Missing or wrong volume, unreadable database, failed migration or second writer: refuse service. Never bootstrap from a directory listing.
