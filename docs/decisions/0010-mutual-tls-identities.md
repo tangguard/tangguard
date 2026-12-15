@@ -12,4 +12,4 @@ Give each backend its own verified client certificate and verify the server host
 
 ## Consequences
 
-Define issuance, rotation and active revocation. Termination location remains open in RFC-003.
+[ADR-0023](0023-standalone-transport.md) selects native Go termination. [ADR-0027](0027-private-backend-pki.md) defines issuance, registration, rotation and active revocation.
