@@ -45,3 +45,13 @@ M4 fixtures must cover negotiation, immutable IDs, delay in transit, skew and ro
 **PERM-001.** Authorize every message against backend identity, operation and assigned devices. `approval.respond` does not confer `device.read` or administrative rights. Minimize status data. Management operations are deferred; reserve explicit scopes, never arbitrary CLI invocation. An actor field cannot expand backend scope.
 
 M4 must define field constraints, errors, close behavior, compatibility rules and shared positive and negative fixtures before client releases. Pin a reviewed protocol revision across repositories.
+
+## Key maintenance status
+
+Draft per-device status fragment, shared with CLI JSON. Require `device.read` for the specific registration; do not attach maintenance to approval requests. Provide a snapshot on readiness and refresh on changes including warning, due and review boundaries. Withdraw on loss of scope or session. No key material, thumbprints, recovery URLs or usage history.
+
+```json
+{"device_id":"example-registration","key_maintenance":{"signing":{"state":"upcoming","due_at":"2030-01-31T00:00:00Z"},"exchange":{"state":"upcoming","due_at":"2030-01-31T00:00:00Z"},"retained_exchange_count":1,"review_due_count":0,"earliest_review_at":"2030-02-01T00:00:00Z"}}
+```
+
+Use the [server's policy states](../security-defaults.md). Timestamps are RFC 3339 UTC or null when unknown, disabled or inapplicable. `review_due_count` is null for disabled or indeterminate review, zero for known none due. Never infer retirement eligibility. These fields grant no authority to rotate keys.

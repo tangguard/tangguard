@@ -60,7 +60,10 @@ Illustrative CLI contract (not yet implemented):
 tangguardctl config validate
 tangguardctl device create automation --policy unattended --allow-source 2001:db8::10/128
 tangguardctl device create laptop --policy protected --allow-source 2001:db8:20::/64
+tangguardctl device list
+tangguardctl device inspect laptop
 tangguardctl device inspect laptop --json
+tangguardctl device keys list laptop
 tangguardctl device rename laptop personal-laptop
 tangguardctl device keys rotate personal-laptop
 tangguardctl device suspend personal-laptop
@@ -68,6 +71,10 @@ tangguardctl device resume personal-laptop
 ```
 
 Support structured JSON output for automation. Provide list, source add/remove, policy reassignment, timing overrides, retirement, key inventory and explicit historical key retirement. Return the immutable ID, recovery URL and verified signing thumbprint to the local operator; keep URLs out of logs. Register backends locally, grant explicit device scopes and revoke by stable identity. Stage scope and assignment together or keep a new device disabled until both validate. Rename preserves ID, keys and bindings. Retiring a device never deletes keys.
+
+**CLI-001 · Maintenance.** `device list`, `device inspect` and `device keys list` MUST surface the server's [rotation recommendations](../security-defaults.md) on demand, even on unattended-only installations. In human mode show a concise warning naming the device, affected roles and UTC due date for upcoming or due rotation; distinguish retained-key review and unknown age. Suggest migration verification, never deletion by age. Coalesce identical dates. Keep unrelated commands quiet.
+
+With `--json`, return structured `key_maintenance` as defined in the [status contract](../protocol/README.md#key-maintenance-status), without prose on stdout or advisory chatter on stderr. A scheduled `device list --json` can drive fleet reporting. Advisory status alone must not change success exit codes, trigger mutations or conceal actual failures. YAML `key_rotation` is a sibling of `approval`; assignment selects the policy, not a second CLI-owned schedule.
 
 `tangguardctl device clear-denial <device-id>` is local Unix-socket only. Serialize with decisions, atomically remove only the explicit denial deadline, audit the outcome and report failures. No backend equivalent. Do not undo suspension or revocation, replay demand, send a notification or issue a grant. The next eligible POST can start a fresh interaction.
 
