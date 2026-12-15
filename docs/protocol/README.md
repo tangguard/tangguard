@@ -2,7 +2,9 @@
 
 This is the shared design contract. Message names and fields remain provisional until M4 fixtures and compatibility tests exist. The server owns policy, time and permits. A backend authenticates the operator locally.
 
-**PKI-001.** Connect outbound from the backend using WSS, verified server certificate and hostname, and a distinct client certificate. Map verified identity to an enabled registration. Never trust a claimed ID in JSON. Resolve direct TLS versus a private verified proxy boundary in RFC-003. Keep the CA signing key offline for manual issuance. Client generates its own key and sends only a CSR. Enrollment invitations and renewal are future work (RFC-007).
+**PKI-001.** The backend initiates WSS to a dedicated native Go mTLS listener. Both peers MUST use explicitly provisioned private trust anchors, verify certificate purpose and validity, and reject untrusted chains without falling back to system roots. The backend verifies the server DNS name or IP against its SAN. TangGuard requires a distinct client certificate, mapped to an enabled registration. Never accept identity from a forwarded certificate header or a claimed JSON ID. No plaintext or insecure mode.
+
+Provision trust anchors through an authenticated channel **before** first connection. For manual enrollment the backend generates its own private key and submits only a CSR. Keep CA signing keys offline and out of the serving container. Terminate active sessions on certificate expiry or registration revocation; invalidate associated pending requests and grants. RFC-003 validates lifecycle behavior; RFC-007 covers future invitations and renewal. The local administrative socket is not part of this protocol.
 
 **PROTO-001.** Negotiate `tangguard.v1`. Exchange UTF-8 JSON objects. Require authenticated `hello` → `welcome` → `ready` before dispatch. Backend sends `ready` only after local handlers work. One live session per registration; reject duplicates while healthy. Server binds each decision to the current session generation. Never transfer outstanding requests between connections.
 
