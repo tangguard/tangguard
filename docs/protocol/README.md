@@ -12,7 +12,7 @@ Provision trust anchors through an authenticated channel **before** first connec
 {"type":"hello","version":1,"capabilities":["approval"]}
 {"type":"welcome","version":1,"backend_id":"home","session_id":"example-session","permissions":["approval.respond"]}
 {"type":"ready"}
-{"type":"approval.request","request_id":"example-request","device":{"name":"laptop"},"source":"192.0.2.9","expires_at":"2030-01-10T12:05:00Z"}
+{"type":"approval.request","request_id":"example-request","device":{"name":"laptop"},"source":"192.0.2.9","requested_at":"2030-01-10T12:00:00Z","expires_at":null}
 {"type":"approval.dispatched","request_id":"example-request"}
 {"type":"approval.decision","request_id":"example-request","decision":"approve","actor":{"id":"example-operator"}}
 {"type":"approval.result","request_id":"example-request","status":"consumed"}
@@ -20,7 +20,9 @@ Provision trust anchors through an authenticated channel **before** first connec
 
 Each line illustrates a separate frame. IDs above are placeholders. `approval.dispatched` reports submission, not delivery or consent. A valid decision may precede the acknowledgement once the server dispatched the request. Decisions are `approve` or `deny`; actor is an audit assertion. Results include approved, denied, expired, cancelled and consumed. Never label consumption as a successful disk unlock.
 
-**PROTO-002.** Enforce bounded frames, outstanding work, read/write deadlines and heartbeat failure detection. Reject invalid version, malformed or ambiguous messages and unexpected direction without granting. Disconnect on protocol failure, expiry or revocation; reconnect with bounded jittered backoff and fresh session state. Never queue offline decisions.
+Both time fields are required. `requested_at` is the original interaction start in UTC (RFC 3339). `expires_at` is either `null` (no absolute cap) or a later UTC timestamp for that cap. Neither field slides. The server alone tracks inactivity; no frame is sent per retry. Report `approval.result` with `expired` for either timeout and `cancelled` for other invalidation while connected. Retire actions on decision, expiry, cancellation or session loss. A disconnected backend must discard local actions even without a result. There is no remote denial reset.
+
+**PROTO-002.** Enforce bounded frames, outstanding work, read/write deadlines and heartbeat failure detection. Reject invalid version, malformed or ambiguous messages and unexpected direction without granting. Disconnect on protocol failure, certificate expiry or revocation; reconnect with bounded jittered backoff and fresh session state. Never queue offline decisions.
 
 **PERM-001.** Authorize every message against backend identity, operation and assigned devices. `approval.respond` does not confer `device.read` or administrative rights. Minimize status data. Management operations are deferred; reserve explicit scopes, never arbitrary CLI invocation. An actor field cannot expand backend scope.
 

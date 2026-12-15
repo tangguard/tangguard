@@ -24,7 +24,8 @@ Choose one recovery path per deployment. The backend listener terminates mTLS di
 1. A **device** is a named recovery domain with one opaque URL identifier, an independent set of signing and exchange keys, source rules and a policy. Several volumes may share that domain. A **kid** identifies an exchange key during recovery, not a disk.
 2. TangGuard validates the raw route and trusted source. It forwards permitted advertisement requests without asking for approval. Unattended recovery checks local policy only.
 3. For protected recovery, the first eligible POST creates a **pending request** and fails promptly. The **backend** is an authenticated remote authority permitted to decide for that device. The client must retry. No original HTTP request waits on a human.
-4. An accepted decision creates a **grant**: a small number of matching future forwards within a short window. The caller that consumes a permit might differ from the original caller. TangGuard relays the authorized exchange to upstream Tang; it cannot tell whether LUKS opened.
+4. Matching retries keep the interaction active without reminders. Inactivity ends it. Explicit denial starts a persistent device cooldown; only a local administrator can clear it early. See [ADR-0025](decisions/0025-recovery-request-lifecycle.md).
+5. An accepted approval creates a **grant**: a small number of matching future forwards within a short window. The caller that consumes a permit might differ from the original caller. TangGuard relays the authorized exchange to upstream Tang; it cannot tell whether LUKS opened.
 
 ## Boundaries
 
