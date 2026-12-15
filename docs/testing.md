@@ -11,7 +11,13 @@ Record versions, fixture topology, observed results and skipped checks. No produ
 | CFG-001, STATE-001, CLI-001, OPS-001/002 | Invalid config fails startup. Simulate missing volume, isolated restore, revoked registrations and approval outage. Verify unattended recovery with no backend. |
 | SEC-001–003 | Inspect sanitized logs and diagnostics. Verify lock-screen behavior and real actor/device fields on supported phones. |
 
-When components exist, run Go tests with the race detector, vet, OCI build, Python async tests, HA integration tests and shared wire fixtures. Record installed Clevis, Dracut, Tang, JOSE, Podman, HA, phone and optional proxy versions. Measure boot source and retry cadence under 403 and transient errors. Test direct HTTP without trusted time or CA roots. For HTTPS test valid trust, missing roots and out-of-validity clocks; require failure without downgrade. Test backend WSS independently using only private trust anchors.
+When components exist, run Go tests with the race detector, vet, OCI build, Python async tests, HA integration tests and shared wire fixtures. Record installed Clevis, Dracut, Tang, JOSE, Podman, HA, phone and optional proxy versions. Compare repeated cold starts with the [RFC-006 boot lab](../experiments/RFC-006/README.md): measure IPv6 readiness, source and retry cadence under 403 and transient errors. Test manual unlock during denial and direct HTTP without trusted time or CA roots. For HTTPS test valid trust, missing or stale roots and out-of-validity clocks; require failure without downgrade. Test backend WSS independently using only private trust anchors.
+
+## Activity-driven approval checks
+
+Use a fake clock and independent interactions. Confirm one ID and one acknowledged notification across 24 hours of matching retries; separately approve after 12 hours and consume exactly once within 30 seconds. Test inactivity exactly at 30 seconds before a retry or decision, a configured absolute cap despite activity, and fresh IDs after expiry. Invalid or mismatched traffic cannot extend a request. Bound failed dispatch attempts and notification churn across gaps and reconnects.
+
+Verify explicit denial suppresses traffic-triggered prompts for 12 hours across restart without extending the deadline. Test a new POST after expiry and after audited local reset, failed writes, clock jumps, restore and reset races. Neither reset nor dismissal grants access. Reject remote reset. Verify null and fixed absolute deadlines, no per-retry events, stale actions and terminal cleanup.
 
 ## Operator-only migration plan
 

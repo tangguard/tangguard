@@ -17,6 +17,8 @@
 
 **SEC-002.** Neither logs nor diagnostics may contain private keys, tokens, enrollment credentials, raw events, action IDs, full endpoint URLs or recovery payloads. Redact edge access logs too. Audit UTC time, device alias, backend, decision, reason and consumed count using a separate correlation ID. Bound repetitive denials.
 
-**SEC-003.** A decision is not proof of physical presence or fresh biometrics. Notify only for recent demand. Show the observed source and expiry to the operator; avoid precise identifiers on a locked screen. Never infer disk state from permission to forward.
+**SEC-003.** A decision is not proof of physical presence or fresh biometrics. Notify only for recent demand. Show device name, observed source, original request time and any absolute expiry to the operator; avoid precise identifiers on a locked screen. Never infer disk state from permission to forward.
+
+An eligible caller can keep an interaction alive indefinitely by default, block another source or take over demand behind shared NAT. Recent traffic does not prove the original machine is still present. Approve only an expected boot; configure an absolute cap where needed. Limit interaction churn across gaps and reconnects to reduce approval fatigue. Dismissal is not denial. An explicit denial can delay legitimate requests even across restarts; only the local administrator can clear it early.
 
 **Residual risk:** a privileged VPS operator controls policy and keys. A stolen backend credential can impersonate its holder until revoked. Blocking the network or exhausting notification limits can deny boot. Maintain tested local recovery independently.
