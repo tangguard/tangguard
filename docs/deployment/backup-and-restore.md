@@ -30,4 +30,6 @@ Provide the expected instance identity separately from shared policy YAML. Restr
 
 ## Availability boundary
 
-This supports a **single active server and a restore-based standby**, not automatic failover. Do not share a writable SQLite volume, synchronize individual live files or run two independent grant authorities. Matching YAML does not replicate state. A backup interval implies potential data loss; zero-loss failover requires a separate replication, fencing and consistency design.
+Restoring the **same server identity** is disaster recovery. Fence its previous instance. Do not share a writable SQLite volume or synchronize individual live files. Matching YAML does not replicate state. A backup interval implies potential data loss. Clustering and automatic replica promotion are outside v1.
+
+Two **independent installations** may both serve traffic with separate URLs, key sets, registrations, decisions and backups. [RFC-012](https://github.com/tangguard/tangguard/issues/29) investigates binding each to its own LUKS slot. Either slot can unlock the volume; a denial on one server does not block the other.

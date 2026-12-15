@@ -11,7 +11,7 @@ Ansible can reproduce server settings and reusable policies. It cannot reconstru
 - Read-only YAML owns deployment settings and named policies. Local CLI operations own device identities, aliases, allowed sources, assignments, limited timing overrides, backend registrations and scopes. Reject overlapping ownership. Never rewrite YAML.
 - Use one local SQLite database for operational metadata. Start with rollback journal `DELETE`, `synchronous=EXTRA`, foreign keys enabled and one serialized writer. Keep immutable Tang key generations and private PKI material outside the database. Publish only verified generation references. See [storage contract](../specifications/storage.md).
 - Persist prohibitions, including explicit denial deadlines. Never serialize pending interactions, grants or sessions. A restart cannot issue an approval.
-- One active instance per recovery domain. A standby consumes verified recovery points; sharing policies does not coordinate writes, grants or failover.
+- One active instance per **server identity**. Independent installations with separate keys, registrations and state can run simultaneously. [RFC-012](https://github.com/tangguard/tangguard/issues/29) investigates client-side redundancy through separate LUKS slots. A replacement for the same identity consumes verified recovery points; sharing policies does not coordinate writes, grants or failover.
 
 ## Consequences
 
