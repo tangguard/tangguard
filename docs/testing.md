@@ -17,6 +17,6 @@ When components exist, run Go tests with the race detector, vet, OCI build, Pyth
 
 1. Inventory original key volume, signing thumbprints, keyslots, boot dependencies and URLs. Test manual passphrases; protect and verify header and key backups.
 2. Validate disposable bindings with trusted advertisements. Confirm protected denial, approval, permit exhaustion and unattended boot during an integration outage. Include simultaneous cold start.
-3. Keep the old service until import compatibility is proven. Never share legacy keys with new protected domains. Any legacy URL must be uniquely routed and source restricted.
+3. Keep the original Tang service running alongside TangGuard. Provision fresh keys and a device-specific URL for each device, including unattended hosts. See [ADR-0022](decisions/0022-parallel-bindings.md).
 4. Add a new binding in a free slot on a test device. Test that exact slot or isolate the old endpoint temporarily. A successful boot with both reachable proves nothing about which binding worked.
 5. After verification remove only the superseded automatic slot, rebuild boot artifacts where required and retest. Retire old infrastructure last. Roll back via manual recovery, never automatic policy relaxation. Restoring an old header may re-enable old bindings.
