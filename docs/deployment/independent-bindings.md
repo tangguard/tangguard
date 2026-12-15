@@ -7,7 +7,29 @@ Use this design when either server may independently facilitate recovery. It pro
 1. Keep a verified manual passphrase, protected header backup and console access. Inventory free LUKS2 slots. Rehearse on a disposable volume first.
 2. Deploy A and B in distinct failure domains. Give each a stable URL, independent keys, device registration, backend credentials and backup. Do not clone the first installation. Fleet tooling may distribute common policy definitions; separately verify the actual assignment, overrides, approved operators and observed boot sources on each server.
 3. Authenticate each signing thumbprint independently. Bind each URL to a separate free slot. Keep an inventory linking volume, slot, server identity, registration and exchange key. Rebuild boot artifacts as required by the distribution and verify early networking and any TLS trust for both paths.
-4. For protected recovery use separate backend sessions. With Home Assistant, configure separate entries and distinguish prompts by server. The first server returning 403 may still be awaiting approval when the other server gets its own request. Approve only one expected path. Let the other expire from inactivity; do not infer unlock from permit consumption.
+4. For protected recovery use separate backend sessions. Configure a Home Assistant entry for each installation. By default approve one expected path and let the other expire. Consumption does not prove unlock.
+
+## Protected redundancy
+
+The normal 30-second settings can be shorter than a single stalled connection. Where the extra exposure is acceptable, assign this illustrative RFC-004 policy independently on each server and verify effective timing overrides:
+
+```yaml
+policies:
+  protected-redundant:
+    approval:
+      mode: required
+      backend: home
+      inactivity_timeout: 120s
+      grant_lifetime: 120s
+      max_recoveries: 1
+      denial_cooldown: 12h
+```
+
+Inactivity runs from the last eligible request; grant lifetime runs from approval. Neither timer makes Clevis retry faster. Test both an early approval and one made while the alternate connection is stalled.
+
+Optionally link the exact entry and registration pairs in [Home Assistant](https://github.com/tangguard/home-assistant/pull/9). One notification can cover matching requests and one approval can authorize each member once, including a late first request on an existing session. All grants share the original 120-second upper deadline. Confirm support for bounded approvals and clock accuracy between approval peers. Denial affects pending matches only. Inspect per-server results, especially when a server was offline.
+
+**Mixed IPv4 and IPv6:** compare observed addresses at boot. Native IPv4 and IPv6 produce separate prompts even for the same laptop. Normalize IPv4-mapped IPv6 before comparison. Different NAT exits, VPN routes and temporary IPv6 addresses can also split prompts. Prefer consistent routing and address families for grouping; never use names or prefixes to bridge a mismatch. Independent recovery remains available.
 
 ## Commissioning and outages
 

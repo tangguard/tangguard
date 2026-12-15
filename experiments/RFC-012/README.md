@@ -9,12 +9,15 @@ for os in rocky9 rocky10 fedora45 debian13; do
 done
 ```
 
-For a subset, pass case names after `--dual`. The extended `timeout` and `return-a` cases are opt-in:
+For a subset, pass case names after `--dual`. The extended `timeout`, `return-a`, `redundant` and `redundant-late` cases are opt-in:
 
 ```sh
 sh run.sh rocky10 --dual denied approve-b stall
 sh run.sh rocky10 --dual timeout
 sh run.sh rocky10 --dual return-a
+for os in rocky9 rocky10 fedora45 debian13; do
+    sh run.sh "$os" --dual redundant redundant-late || exit 1
+done
 ```
 
 The shared launcher builds the target kernel and Dracut image and runs `dual.py` inside the network-disabled runner. The guest-only `prepare` formats the guarded disposable virtual disk and binds A to LUKS2 slot 1 and B to slot 2. Slot 0 retains the synthetic manual passphrase. Never run provisioning scripts directly. Each recovery boot uses a fresh snapshot without the provisioning key or scripts.
@@ -35,5 +38,9 @@ Two in-process HTTP listeners have distinct keys and decisions and invoke real o
 | `silent` | Verify repeated unanswered A SYNs, no B traffic and a locked root at 45 seconds from power-on |
 | `timeout` | Extend the same connection stall to observe eventual B recovery within a 210-second harness limit |
 | `return-a` | A grants only from +5 to +35 seconds; B's handshake stalls. Require a late retry at A and use the manual slot after grant expiry |
+| `redundant` | Same silent B, 120 s inactivity and grant lifetime. Approve A at +5 s and require exactly one successful forward through A |
+| `redundant-late` | Same policy, approve at +60 s without intervening activity at A; require automatic recovery through A |
+
+These three reverse cases require exactly two A POSTs at least 60 seconds apart and repeated unanswered B SYNs. Only a late reset from B is allowed (TCP flags 20 = RST + ACK in the observed traces). The gate evaluates a simulated decision time against inactivity and grant expiry on retry. It does not run a real backend timer, grouped notification or protocol exchange.
 
 The silent fixture fills a private loopback accept queue; the guest trace, not the queue setting alone, establishes the observed behavior. Other runtimes or host TCP settings can yield different results. A failed assertion calls for inspection. `VERBOSE=1` includes serial diagnostics. A successful positive case requires the encrypted root marker and the expected upstream result. `silent` is intentionally negative. See [measurements](../../docs/research/RFC-012.md).
