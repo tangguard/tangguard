@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+test "$$" = 1
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin RFC004_GUEST=1
+mkdir -p /proc /sys /dev /tmp /state
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+trap 'busybox poweroff -f' EXIT
+phase=$(sed -n 's/.*rfc004=\([a-z]*\).*/\1/p' /proc/cmdline)
+test -n "$phase"
+modprobe virtio_pci
+modprobe virtio_blk
+modprobe ext4
+test "$(cat /sys/block/vda/serial)" = RFC004-LAB
+mount -t ext4 /dev/vda /state
+/lab/probe "$phase"
+if [ "$phase" = verify ]; then
+    mount -o remount,ro /state
+    /lab/probe readonly
+    mount -o remount,rw /state
+    for i in 1 2 3 4; do
+        dd if=/dev/zero of=/state/fill$i bs=1024 conv=fsync 2>/dev/null || :
+        sync
+    done
+    df -k /state
+    /lab/probe full
+    rm /state/fill*
+    /lab/probe check
+fi

@@ -29,6 +29,8 @@ Choose one recovery path per deployment. The backend listener terminates mTLS di
 
 ## Boundaries
 
+Fleet YAML defines deployment settings and named policies. The local CLI manages device registrations, assignments, key inventory and backend permissions. Each independent server owns its state. A [standby restore](deployment/backup-and-restore.md) of the same identity requires fencing, keys and current restrictions as well as YAML. See [ADR-0018](decisions/0018-persistent-operational-metadata.md).
+
 TangGuard enforces routing, limits, source rules and grant consumption even without a proxy. Only the worker implements the Tang exchange. Packaging it in the server container puts private key storage inside the VPS trust boundary. Do not mount a container runtime socket.
 
 Home Assistant must be able to boot while the integration, phone and approval transport are offline. Consolidation means failure of TangGuard itself affects **all** devices. Operators needing independence from TangGuard must keep a separate unattended service. Never make DNS, network, HA or other approval prerequisites depend exclusively on protected recovery.
