@@ -5,7 +5,7 @@ from pathlib import Path
 import struct
 
 
-def sources(ipv6):
+def sources(ipv6, trace=None):
     # Ethernet + base IP header + ports, no TCP payload for the tested family.
     path = Path("headers.pcap")
     offsets = (22, 38, 54) if ipv6 else (26, 30, 34)
@@ -22,6 +22,11 @@ def sources(ipv6):
             ):
                 continue
             port = struct.unpack_from("!H", frame, offsets[2] + 2)[0]
+            if trace is not None and not ipv6 and len(frame) >= 48:
+                src = struct.unpack_from("!H", frame, 34)[0]
+                sec, us = struct.unpack_from("<II", header)
+                if port in (19090, 19443) or src in (19090, 19443):
+                    trace.append((sec + us / 1e6, src, port, frame[47]))
             if port in (19090, 19443):
                 seen.add(
                     (str(ipaddress.ip_address(frame[offsets[0] : offsets[1]])), port)

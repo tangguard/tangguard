@@ -12,6 +12,7 @@ Record worker, boot, storage, certificate and trust-boundary findings before fre
 - [RFC-005](https://github.com/tangguard/home-assistant/issues/1) Evaluate HA client key storage and backup behavior (P0)
 - [RFC-006](https://github.com/tangguard/tangguard/issues/5) Measure Clevis HTTP paths, optional HTTPS and boot retries (P0)
 - [RFC-011](https://github.com/tangguard/tangguard/issues/23) Verify source address preservation across Podman network modes (P0)
+- [RFC-012](https://github.com/tangguard/tangguard/issues/29) Verify high availability through independent Clevis bindings (P0)
 
 ## M1 — Foundations
 
