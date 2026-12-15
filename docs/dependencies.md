@@ -1,0 +1,44 @@
+# Dependency register and update policy
+
+[ADR-0029](decisions/0029-upstream-maintenance.md) · [Engineering checks](secure-engineering.md) · [Licensing review](https://github.com/tangguard/tangguard/issues/8)
+
+## Admission (SEC-ENG-002)
+
+Classify each dependency by **use** (runtime, build, development/test or research) and **authority** below. Include native libraries, embedded copies, tools, actions and OCI layers. Isolate experiments from release builds. Moving code from a fixture into a product is a new admission.
+
+| Tier | Authority | Review |
+|---|---|---|
+| 0 | Supported Go/Python standard library | Prefer for routine work. Track toolchain and interpreter patches. |
+| 1 | Approved upstream stack: Tang and its distribution packages, HA-provided components | Prefer compatible versions from the approved channel. Verify actual security coverage per package. |
+| 2 | Independently selected modules, drivers and tools | Justify the additional trust and maintenance cost against standard and existing alternatives. |
+| 3 | Forks, unsupported releases, unofficial channels or pre-releases | Avoid. Require administrator-approved exception, compensating controls, owner, expiry and exit plan. |
+
+Before adding a third-party runtime dependency, obtain explicit project administrator approval in the owning issue or PR. This includes first adoption of a Tier 1 component. Review each new transitive dependency explicitly; a single admission can cover a documented graph. Review build and CI code as executable inputs even if never shipped. Keep dependency changes separately reviewable.
+
+For each admission add a record here or link a version-controlled record in the owning repository. **No production dependencies have been admitted by this register yet.** Record:
+
+- Name, purpose, use, tier, owner, privileges and access to secrets; alternatives, adoption, maintenance and security response history.
+- Approved upstream owner, channel, supported range, exact pin/lock location, authenticity checks, license and redistribution obligations.
+- Direct and transitive inventory reference including linked or bundled code, required regression tests, replacement strategy and approval link. Track exact resolved versions in the build inventory rather than copying every lock entry here.
+
+## Updating an admitted dependency
+
+**Expedite only** compatible fixes from the recorded authority within the approved boundary, including distribution backports, toolchain security patches and HA-compatible fixes. Reuse the admission evidence. Require a maintainer decision, verified origin, advisory or changelog, dependency and SBOM diff, and all applicable [checks](secure-engineering.md). No unconditional auto-merge. Security fixes may skip a routine release-age delay, never verification.
+
+Return to full review for new dependencies, major or incompatible versions, changed privileges or security behavior. Escalate ownership or signing changes, new native code or CGO, forks and untrusted channels for enhanced review. Changing the base distribution requires architecture review. If uncertain, do not expedite.
+
+Monitor upstream advisories, distribution trackers, HA constraints and resolved artifacts on a schedule, independently of release tags. Compare exact distribution revision, architecture and build linkage against vendor advisories. Record evidence and a recheck date for disputed scanner results. Triage privately per [SECURITY.md](../SECURITY.md).
+
+**Example: JOSE backport.** Verify the signed repository metadata and fixed package revision against the distribution advisory. Update the reviewed package snapshot or pins, rebuild the image and confirm the fixed library is actually loaded. Run real disposable Tang/Clevis exchange and denial checks. After review, publish a new immutable image with updated inventory and provenance even if Tang and Go sources did not change. Existing deployments need the new image. A bundled or statically linked copy needs its own rebuild; updating the system package cannot patch it.
+
+## Candidate review (SEC-ENG-003, 2026-12-15)
+
+These are starting points for admission, not installation instructions. Compare release tags, not development branches. A small module graph says little about embedded code.
+
+| Area | Evidence and provisional preference | Required before adoption |
+|---|---|---|
+| OCI / Tang | Debian 13 slim first: [RFC-001](../experiments/RFC-001/Containerfile) exercised `tang-common` 15-2 and JOSE 14-2. Compare Rocky/UBI Minimal for enterprise maintenance and Fedora Minimal for newer packages. | Verify availability, per-package support horizon, architecture, parser and crypto linkage, notices, footprint, digest and package snapshot. Repeat worker and Clevis tests. No requirement to match the host OS. |
+| Go WebSocket | [Coder v1.8.16](https://github.com/coder/websocket/blob/v1.8.16/go.mod) and [Gorilla v1.5.3](https://github.com/gorilla/websocket/blob/v1.5.3/go.mod) declare no additional modules. Coder's context API and RFC-003 evidence favor it if Go 1.26+ is supported. Gorilla has broader adoption and older Go compatibility but needs explicit deadline management. | Compare cancellation, stalled peers, bounded reads, compression disabled, race-free teardown and mTLS interoperability. Keep one reader and serialized writes. |
+| YAML | [YAML organization v4.0.0](https://github.com/yaml/go-yaml/releases/tag/v4.0.0) first for maintained configurable decoding; compare [goccy v1.19.2](https://github.com/goccy/go-yaml/blob/v1.19.2/go.mod). Neither tag declares other required modules. | Reject duplicates, unknown keys, aliases, merges, unsupported tags, ambiguous scalars and multiple documents. Bound nesting and input before expansion. Test diagnostics for leakage. |
+| SQLite | [mattn v1.14.55](https://github.com/mattn/go-sqlite3/tree/v1.14.55) has RFC-004 evidence but uses CGO. Evaluate `libsqlite3` system linkage for distribution fixes versus bundled SQLite. [modernc v1.64.0](https://proxy.golang.org/modernc.org/sqlite/@v/v1.64.0.mod) avoids CGO but adds translated code and a larger module graph. | Confirm effective SQLite version, build flags, disabled extension loading, patch owner and platform builds. Repeat RFC-004 durability, concurrency and restore tests with the selected build. |
+| Python / HA | Compare HA-compatible `aiohttp` with `websockets` (RFC-005 used 16.0). Prefer one transport. Use `ssl` and HA Store/Repairs; evaluate `cryptography` for local CSRs. | Verify standalone wheel resolution and supported HA constraints independently, private contexts, cancellation and credential recovery. Research-only `securetar` use does not justify a runtime dependency. |

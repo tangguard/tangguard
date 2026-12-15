@@ -18,6 +18,8 @@ Record worker, boot, storage, certificate and trust-boundary findings before fre
 
 Each repository has a repeatable build or package check and CI.
 
+Start with [SEC-ENG · Shared secure engineering baseline](https://github.com/tangguard/tangguard/issues/33) (P0) before TG-001, PY-001 and HA-001. Apply the [standard](docs/secure-engineering.md) in each bootstrap. Admit dependencies [individually](docs/dependencies.md) before first production use; research versions are not approvals.
+
 - [RFC-010](https://github.com/tangguard/tangguard/issues/8) Review licensing for all three repositories and OCI dependencies (P1)
 - [TG-001](https://github.com/tangguard/tangguard/issues/9) Bootstrap the Go service and CI (P0)
 - [PY-001](https://github.com/tangguard/python-tangguard/issues/1) Bootstrap the async client package and CI (P0)
