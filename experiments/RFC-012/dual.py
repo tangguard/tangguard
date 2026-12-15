@@ -38,7 +38,13 @@ CASES = {
     "silent": ("silent", "allow", None),
     "timeout": ("silent", "allow", "B"),
     "return-a": ("expire", "silent", None),
+    "redundant": ("early", "silent", "A"),
+    "redundant-late": ("late", "silent", "A"),
 }
+
+# Simulated decision offset, pending inactivity limit and grant TTL (seconds).
+# There is no intervening A activity during the silent B connection.
+WINDOWS = {"expire": (5, 30, 30), "early": (5, 120, 120), "late": (60, 120, 120)}
 
 
 def keys(name):
@@ -112,12 +118,12 @@ class Gate(BaseHTTPRequestHandler):
                     return self.respond(int(mode))
                 if mode == "delay" and now - server.first < 5:
                     return self.respond(403)
-                if mode == "expire":
-                    # Permit one retry from +5 to +35 s, then use the console.
+                if mode in WINDOWS:
+                    decision, inactivity, ttl = WINDOWS[mode]
                     elapsed = now - server.first
-                    if elapsed < 5:
+                    if elapsed < decision:
                         return self.respond(403)
-                    if elapsed >= 35:
+                    if decision >= inactivity or elapsed >= decision + ttl:
                         server.results.append((name, "expired", 403))
                         return self.respond(403)
                 if server.spent:
@@ -196,7 +202,7 @@ def trial(case):
 
         success, trace = run.boot(
             prep,
-            {"silent": 45, "timeout": 210, "return-a": 300}.get(case, 75),
+            300 if a in WINDOWS else {"silent": 45, "timeout": 210}.get(case, 75),
             "utc",
             manual=manual,
             dual=True,
@@ -215,10 +221,23 @@ def trial(case):
             n == "A" for _, n in events
         ):
             raise RuntimeError("expected repeated A connection attempts")
-    if case == "return-a":
-        if ("A", "expired", 403) not in results or sum(
-            p == PORTS["B"] for p, _ in syns
-        ) < 2:
+    if a in WINDOWS:
+        # QEMU can finish the stalled connect with a reset. Require silence
+        # during the first minute and never accept a successful handshake.
+        replies = [
+            (round(t - trace[0][0], 3), flags)
+            for t, src, _, flags in trace
+            if src == PORTS["B"]
+        ]
+        print("B reply offsets and TCP flags", replies[:4])
+        if (
+            [n for _, n in events] != ["A", "A"]
+            or events[1][0] - events[0][0] < 60
+            or sum(p == PORTS["B"] for p, _ in syns) < 2
+            or any(t < 60 or not flags & 0x04 for t, flags in replies)
+        ):
+            raise RuntimeError("expected a long unanswered B handshake between A POSTs")
+        if case == "return-a" and ("A", "expired", 403) not in results:
             raise RuntimeError("expected expired permit after B stalled")
     if case == "silent":
         if (
@@ -289,7 +308,9 @@ def main():
         (Path("rotated") / ("." + key.name)).write_bytes(key.read_bytes())
     run.archive(files)
     trial("prepare")
-    for case in sys.argv[1:] or [c for c in CASES if c not in ("timeout", "return-a")]:
+    for case in sys.argv[1:] or [
+        c for c in CASES if CASES[c][1] != "silent" and c != "timeout"
+    ]:
         trial(case)
 
 

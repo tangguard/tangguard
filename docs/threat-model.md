@@ -14,6 +14,8 @@
 
 **Independent authorities.** [Parallel bindings](decisions/0026-independent-bindings.md) are alternatives. Neither denial, revocation nor grant consumption propagates. Even equivalent policies expand the set of authorities that can facilitate recovery. Scope backend actions and notification cleanup to the issuing installation and session. Matching names or sources do not prove that two requests came from one machine.
 
+**Grouped approval.** With copied binding material and the same observed source, another caller can race a single grant. With opt-in grouping both callers could succeed using different servers. A longer grant also leaves more time to use an unspent permit. Limit consent to explicit members, one exact source, existing sessions and one fixed deadline. Stopping further decisions cannot recall issued grants. Keep separate approvals when this trade-off is unacceptable.
+
 **Recovery transport.** Verify Tang's signing thumbprint through an independent channel when binding. This authenticates the advertisement, not the HTTP connection. Plain HTTP reveals device URLs and allows an on-path party to block traffic or substitute a recovery request under a matching grant. Source restrictions and private backend mTLS do not prevent this. Prefer a protected tunnel or HTTPS through a trusted proxy on untrusted networks. HTTPS requires a suitable boot clock and initramfs trust roots; do not disable verification or downgrade on failure.
 
 **SEC-001.** A compromised backend can decide for its assigned devices. It MUST NOT change its own authority or an unattended boot policy. Credentials for approval, CA issuance and server administration are separate.
