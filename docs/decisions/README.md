@@ -28,3 +28,4 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0024 · Prefer explicit rootless pasta and verify source preservation](0024-podman-source-address.md) — Accepted
 - [0025 · Return immediately and authorize a later retry](0025-recovery-request-lifecycle.md) — Accepted
 - [0026 · Independent bindings provide alternate recovery paths](0026-independent-bindings.md) — Accepted
+- [0027 · Offline issuance and explicit backend certificate registration](0027-private-backend-pki.md) — Accepted
