@@ -4,12 +4,14 @@
 
 | Boundary | Risk | Required behavior |
 |---|---|---|
-| Network → edge | Spoofed headers, alternate paths, request floods | Restrict direct listener access, canonical routes, per-source, per-device and global limits. No unguarded worker ports. |
+| Network → recovery | Spoofed headers, alternate paths, request floods | Enforce source rules and limits in TangGuard. In proxy mode isolate the origin. No unguarded worker ports. |
 | Client → device | URL disclosure, shared NAT, IP reuse | Treat IDs as public, scope grants to device, key and source. Same-source competition remains possible. |
 | Device → worker | Wrong keys, stale volumes, path injection | Resolve registered IDs only; isolate directories; no fallback key set or regeneration on loss. |
 | Backend → server | Forged, stale or excessive authority | Authenticate mTLS identity, check device permissions on every decision, reject replays and stale sessions. |
 | Phone → HA | Stolen registration, forged events | Validate actor, action and optional device; require unlocked actions. HA and its admins remain trusted. |
 | Storage → operator | Lost keys or restored older slots | Protect backups and test recovery. An old LUKS header can restore an old binding. |
+
+**Recovery transport.** Verify Tang's signing thumbprint through an independent channel when binding. This authenticates the advertisement, not the HTTP connection. Plain HTTP reveals device URLs and allows an on-path party to block traffic or substitute a recovery request under a matching grant. Source restrictions and private backend mTLS do not prevent this. Prefer a protected tunnel or HTTPS through a trusted proxy on untrusted networks. HTTPS requires a suitable boot clock and initramfs trust roots; do not disable verification or downgrade on failure.
 
 **SEC-001.** A compromised backend can decide for its assigned devices. It MUST NOT change its own authority or an unattended boot policy. Credentials for approval, CA issuance and server administration are separate.
 

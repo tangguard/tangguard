@@ -5,13 +5,13 @@ Record versions, fixture topology, observed results and skipped checks. No produ
 | Requirements | Evidence required |
 |---|---|
 | DEV-001/002, TANG-001 | Two disposable bindings with distinct thumbprints; cross-device recovery fails. Restart and restore retain keys. Missing directory, partial provisioning and one crashed worker cannot select a fallback. |
-| NET-001–003 | Real edge and Clevis tests over IPv4 and IPv6. Check forged headers, noncanonical paths, default vhost, direct ports, unchanged body and no forwarding before approval. |
+| NET-001–004 | Run direct HTTP and separately reverse-proxied HTTPS with real Clevis over IPv4 and IPv6. Check source preservation, forged headers, noncanonical paths, unchanged body and no forwarding before approval. Test proxy bypass, route separation, unauthorized local socket access and unattended boot without PKI. |
 | POL-001, AUTH-001–004 | Fake clock; hundreds of retries cause one notification. Race 100 requests for one permit. Test wrong source/key, NAT, expiry, denial, delivery ambiguity, stale updates, disconnect, late replay and downstream failure. |
 | PKI-001, PROTO-001/002, PERM-001 | Real TLS sessions with untrusted, expired and revoked identities; wrong version, oversize messages, out-of-scope device, duplicate decision and stale session rejected. |
 | CFG-001, STATE-001, CLI-001, OPS-001/002 | Invalid config fails startup. Simulate missing volume, isolated restore, revoked registrations and approval outage. Verify unattended recovery with no backend. |
 | SEC-001–003 | Inspect sanitized logs and diagnostics. Verify lock-screen behavior and real actor/device fields on supported phones. |
 
-When components exist, run Go tests with the race detector, vet, OCI build, Python async tests, HA integration tests and shared wire fixtures. Record installed Clevis, Dracut, Tang, JOSE, Nginx, Podman, HA and phone versions. Check boot source, CA trust and retry cadence under both 403 and transient errors.
+When components exist, run Go tests with the race detector, vet, OCI build, Python async tests, HA integration tests and shared wire fixtures. Record installed Clevis, Dracut, Tang, JOSE, Podman, HA, phone and optional proxy versions. Measure boot source and retry cadence under 403 and transient errors. Test direct HTTP without trusted time or CA roots. For HTTPS test valid trust, missing roots and out-of-validity clocks; require failure without downgrade. Test backend WSS independently using only private trust anchors.
 
 ## Operator-only migration plan
 
