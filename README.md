@@ -14,6 +14,7 @@ The [standalone design](docs/decisions/0023-standalone-transport.md) needs one c
 - Server requirements: [devices and workers](docs/specifications/devices.md) · [authorization](docs/specifications/authorization.md) · [configuration and operations](docs/specifications/operations.md)
 - [Backend protocol draft](docs/protocol/README.md) · [Acceptance tests and migration](docs/testing.md)
 - [RFC-001: Tang worker results and reproduction](docs/research/RFC-001.md)
+- [RFC-011: Podman source preservation](docs/research/RFC-011.md) · [Quadlet networking and commissioning](docs/deployment/podman-networking.md)
 - [Milestones and issue index](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 - [Original Tang Auth specification](docs/historical/original-tang-auth-spec.md) — **historical only**. See [what changed](docs/architecture.md#evolution-from-the-tang-auth-proposal).
 

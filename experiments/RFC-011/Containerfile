@@ -1,0 +1,8 @@
+FROM docker.io/library/debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    qemu-system-x86 linux-image-amd64 cpio kmod iproute2 nftables iptables \
+    podman netavark passt uidmap crun procps busybox ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home probe
+WORKDIR /lab
+ENTRYPOINT ["sh", "vm.sh"]
