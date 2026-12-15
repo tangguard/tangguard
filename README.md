@@ -10,6 +10,7 @@ The [standalone design](docs/decisions/0023-standalone-transport.md) needs one c
 
 ## Find the right document
 
+- [Secure engineering standard](docs/secure-engineering.md) · [Dependency register and update policy](docs/dependencies.md)
 - [Architecture and vocabulary](docs/architecture.md) · [Threat model](docs/threat-model.md) · [Decision records](docs/decisions/README.md)
 - [Security defaults, rotation reminders and their rationale](docs/security-defaults.md)
 - Server requirements: [devices and workers](docs/specifications/devices.md) · [authorization](docs/specifications/authorization.md) · [configuration and operations](docs/specifications/operations.md)

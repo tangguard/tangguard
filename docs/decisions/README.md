@@ -30,3 +30,4 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0026 · Independent bindings provide alternate recovery paths](0026-independent-bindings.md) — Accepted
 - [0027 · Offline issuance and explicit backend certificate registration](0027-private-backend-pki.md) — Accepted
 - [0028 · Recover backend credentials, never approvals](0028-backend-credential-recovery.md) — Accepted
+- [0029 · Minimize dependencies and prefer upstream-aligned maintenance](0029-upstream-maintenance.md) — Accepted
