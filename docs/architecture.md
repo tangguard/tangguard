@@ -2,16 +2,22 @@
 
 ```mermaid
 flowchart LR
-  C[Clevis] -->|HTTPS| N[Nginx]
-  N -->|private HTTP| G[TangGuard]
-  G -->|per-device request| W[Upstream Tang worker]
+  C[Clevis] -->|direct HTTP| R
+  C -.->|optional HTTPS| N[Reverse proxy]
+  N -.->|private HTTP| R
+  subgraph TangGuard
+    R[Recovery :9090] --> G[Policy and device registry]
+    B[Private mTLS :9443] <--> G
+    A[Local admin socket] --> G
+    G -->|one request via stdio| W[Upstream Tang worker]
+  end
+  L[Local CLI] -->|Unix socket| A
   W --> K[(Device keys)]
-  H[Home Assistant integration] -->|outbound mTLS WSS| B[Backend listener]
-  B <--> G
+  H[Home Assistant integration] -->|outbound WSS| B
   H <--> P[Companion app]
 ```
 
-The backend listener is logically separate from public Clevis routes. TLS termination for it is open (RFC-003). Both directions of the approval exchange use the connection initiated at home. No HA administrator token belongs on the VPS.
+Choose one recovery path per deployment. The backend listener terminates mTLS directly in Go. Both directions of the approval exchange use the connection initiated at home. No HA administrator token belongs on the VPS. Omit the backend listener and PKI for unattended-only policies. See [ADR-0023](decisions/0023-standalone-transport.md).
 
 ## What happens at boot?
 
@@ -22,7 +28,7 @@ The backend listener is logically separate from public Clevis routes. TLS termin
 
 ## Boundaries
 
-Nginx owns public TLS, coarse limits and trusted source metadata. TangGuard owns all device routing, policy and grant consumption. Only the worker implements the Tang protocol. Packaging it in the server container puts private key storage inside the VPS trust boundary. Do not mount a container runtime socket.
+TangGuard enforces routing, limits, source rules and grant consumption even without a proxy. Only the worker implements the Tang exchange. Packaging it in the server container puts private key storage inside the VPS trust boundary. Do not mount a container runtime socket.
 
 Home Assistant must be able to boot while the integration, phone and approval transport are offline. Consolidation means failure of TangGuard itself affects **all** devices. Operators needing independence from TangGuard must keep a separate unattended service. Never make DNS, network, HA or other approval prerequisites depend exclusively on protected recovery.
 
