@@ -1,0 +1,63 @@
+#!/bin/bash
+# Only embedded into a provisioning boot. The second boot uses stock /init.
+set -eu
+[[ $$ == 1 ]]
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+mkdir -p /proc /sys /dev /run /tmp
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+ln -s /proc/self/fd /dev/fd
+ln -s /proc/self/fd/0 /dev/stdin
+ln -s /proc/self/fd/1 /dev/stdout
+grep -qw 'rfc006.provision=1' /proc/cmdline
+modprobe virtio_pci
+modprobe virtio_blk
+modprobe virtio_net
+modprobe dm_crypt
+modprobe ext4
+for _ in {1..50}; do
+    [[ -e /sys/block/vda/serial && -e /sys/class/net/eth0 ]] && break
+    sleep .1
+done
+[[ $(cat /sys/block/vda/serial) == RFC006-DISPOSABLE ]]
+[[ $(cat /sys/block/vda/size) == 196608 ]]
+ip link set lo up
+echo 0 >/proc/sys/net/ipv6/conf/eth0/accept_ra
+ip link set eth0 up
+ip addr add 10.0.2.15/24 dev eth0
+ip -6 addr add fec0::15/64 dev eth0 nodad
+mkdir -p /run/cryptsetup /mnt /dev/mapper
+export DM_DISABLE_UDEV=1
+echo 'LAB format'
+cryptsetup luksFormat --type luks2 --batch-mode --uuid "$(cat /uuid)" \
+    --pbkdf pbkdf2 --pbkdf-force-iterations 1000 /dev/vda /fixture-key
+echo 'LAB bind'
+cfg=$(cat /binding)
+if clevis encrypt tang "$(cat /wrong)" </dev/null >/dev/null 2>&1; then
+    echo 'LAB wrong thumbprint accepted'
+    exit 1
+fi
+printf test | clevis encrypt tang "$cfg" >/tmp/sample
+for fault in 403 503 drop; do
+    if clevis decrypt </tmp/sample >/dev/null 2>&1; then
+        echo "LAB unexpected decrypt for $fault"
+        exit 1
+    fi
+done
+[[ $(clevis decrypt </tmp/sample) == test ]]
+clevis luks bind -k /fixture-key -d /dev/vda tang "$(cat /binding)"
+echo 'LAB filesystem'
+cryptsetup open --disable-keyring --key-file /fixture-key /dev/vda fixture
+mkfs.ext4 -q /dev/mapper/fixture
+mount -t ext4 /dev/mapper/fixture /mnt
+mkdir -p /mnt/{dev,proc,sys,run,etc,sbin,usr/lib}
+echo 'ID=rfc006' >/mnt/etc/os-release
+cp /success /mnt/sbin/init
+echo 'RFC006' >/mnt/volume
+sync
+umount /mnt
+cryptsetup close fixture
+echo 'LAB PREPARED'
+exec /success

@@ -26,3 +26,4 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0022 · Migrate with parallel Clevis bindings](0022-parallel-bindings.md) — Accepted
 - [0023 · Standalone HTTP recovery and private mTLS backend transport](0023-standalone-transport.md) — Accepted
 - [0024 · Prefer explicit rootless pasta and verify source preservation](0024-podman-source-address.md) — Accepted
+- [0025 · Return immediately and authorize a later retry](0025-recovery-request-lifecycle.md) — Accepted
