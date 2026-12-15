@@ -1,0 +1,43 @@
+#!/bin/sh
+# PID 1 in the diskless test VM only.
+set -eu
+test "$$" = 1
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+mkdir -p /dev /proc /sys /run /tmp
+if [ "$0" = /init ]; then mount -t devtmpfs devtmpfs /dev; fi
+exec </dev/console >/dev/console 2>&1
+trap 'busybox poweroff -f' EXIT
+# OCI runtimes cannot pivot_root from the kernel's initial rootfs.
+if [ "$0" = /init ]; then
+    mkdir /guest
+    mount -t tmpfs -o size=1200m tmpfs /guest
+    cp -a /usr /bin /lib /lib64 /sbin /etc /home /root /var /lab /guest/
+    cp /init /guest/boot-lab
+    mkdir /guest/dev
+    mount --move /dev /guest/dev
+    exec busybox switch_root /guest /boot-lab
+fi
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t cgroup2 cgroup /sys/fs/cgroup
+mount -t tmpfs tmpfs /run
+mount -t tmpfs tmpfs /tmp
+mkdir -p /dev/pts /dev/shm /run/user/1000
+mount -t devpts devpts /dev/pts
+ln -sf /proc/self/fd /dev/fd
+ln -sf /proc/self/fd/0 /dev/stdin
+ln -sf /proc/self/fd/1 /dev/stdout
+ln -sf /proc/self/fd/2 /dev/stderr
+chown probe:probe /run/user/1000
+chmod 700 /run/user/1000
+chmod 1777 /tmp /dev/shm
+mount --make-rshared /
+echo '127.0.0.1 localhost' >/etc/hosts
+: >/etc/resolv.conf
+hostname lab
+modprobe tun
+chmod 666 /dev/net/tun
+mkdir -p /etc/containers
+printf '[engine]\ncgroup_manager="cgroupfs"\nevents_logger="file"\n[network]\nnetwork_backend="netavark"\nfirewall_driver="nftables"\n' >/etc/containers/containers.conf
+printf '[storage]\ndriver="vfs"\nrunroot="/run/containers/storage"\ngraphroot="/var/lib/containers/storage"\n' >/etc/containers/storage.conf
+sh /lab/guest.sh
