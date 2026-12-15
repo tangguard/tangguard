@@ -1,5 +1,7 @@
 # Working in tangguard
 
+Preserve third-party notices and check [redistribution obligations](docs/licensing.md). Never add a DCO sign-off for a human.
+
 Read README.md and the linked requirements before implementing an issue. Own server policy, worker isolation and the canonical protocol. Review docs/decisions before changing trust boundaries.
 
 TangGuard uses GitHub Issues exclusively. Link PRs to the owning issue (e.g. `Closes #1`). Do not request Azure Boards IDs or add `AB#` references.
