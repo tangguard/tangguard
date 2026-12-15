@@ -13,6 +13,10 @@ Record versions, fixture topology, observed results and skipped checks. No produ
 
 When components exist, run Go tests with the race detector, vet, OCI build, Python async tests, HA integration tests and shared wire fixtures. Record installed Clevis, Dracut, Tang, JOSE, Podman, HA, phone and optional proxy versions. Compare repeated cold starts with the [RFC-006 boot lab](../experiments/RFC-006/README.md): measure IPv6 readiness, source and retry cadence under 403 and transient errors. Test manual unlock during denial and direct HTTP without trusted time or CA roots. For HTTPS test valid trust, missing or stale roots and out-of-validity clocks; require failure without downgrade. Test backend WSS independently using only private trust anchors.
 
+## Backend identity checks
+
+Repeat [RFC-003](../experiments/RFC-003/README.md) with the actual listener and async client. Exercise built-in and enterprise chains including intermediates, missing and unsuitable EKUs, system-only trust, incorrect SANs, unregistered leaves and replacement pins. Rotate roots in both directions. Revoke during pending and granted states; test exact expiry, permission changes, suspended registrations, stale timers after reconnect and cached TLS sessions. Confirm no decision or protected forward survives invalidation. Saturate the independent handshake budget and verify real unattended exchange still works. Check clock uncertainty disables bounded approvals without downgrading an existing decision.
+
 ## Storage and standby checks
 
 Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the production writer. Inject faults around file and directory sync, metadata commit, migration, backup and reset. Check single-writer exclusion, missing mounts, invalid inventories, stale revisions and policy drift. Restore an authenticated encrypted backup on a fenced replacement. Test old and new bindings, denial and revocation without restoring grants. Reject promotion until missing changes are reconciled.

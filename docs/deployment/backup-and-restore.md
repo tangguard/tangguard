@@ -30,6 +30,8 @@ Provide the expected instance identity separately from shared policy YAML. Restr
 
 ## Availability boundary
 
+For [private PKI](private-pki.md), reconcile the server certificate and key, explicit anchor sets, backend registration IDs, enabled scopes, active and retiring leaf pins, retirement deadlines and revocations. Reject expired or unverified identities. Back up the offline signing authority separately; backend private keys belong to their respective clients. A restored pin list cannot override subsequent revocations.
+
 Restoring the **same server identity** is disaster recovery. Fence its previous instance. Do not share a writable SQLite volume or synchronize individual live files. Matching YAML does not replicate state. A backup interval implies potential data loss. Clustering and automatic replica promotion are outside v1.
 
 Two **independent installations** may both serve traffic with separate URLs, key sets, registrations, decisions and backups. [RFC-012](https://github.com/tangguard/tangguard/issues/29) investigates binding each to its own LUKS slot. Either slot can unlock the volume; a denial on one server does not block the other.
