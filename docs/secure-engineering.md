@@ -2,6 +2,10 @@
 
 Applies to TangGuard, python-tangguard and the Home Assistant integration, including agent-authored changes. These are requirements for implementation, not a claim that CI or releases already exist. See [dependency admission](dependencies.md) and the [threat model](threat-model.md).
 
+## Sustainable maintenance (MAINT-001)
+
+For new dependencies, features and compatibility commitments, identify recurring work in the existing issue or PR: who supplies fixes, how regressions and support expiry reach a maintainer, and how to retire or replace the component safely. Prefer a single supported path and automate repeatable checks. If one volunteer cannot sustain the work, reduce scope before accepting it. [ADR-0033](decisions/0033-sustainable-maintenance.md) applies across all three projects.
+
 ## Coding and review (SEC-ENG-001)
 
 Keep the path from input to authorization to worker short and reviewable. Use typed IDs, validated constructors and explicit errors. Default to denial. Keep policy in one state machine, not handlers or clients. Recheck eligibility and debit grants atomically before forwarding; do not hold state locks across network I/O. Use monotonic elapsed time for live deadlines.
