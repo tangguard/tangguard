@@ -2,6 +2,8 @@
 
 Accepted · 2026-12-15 · [RFC-012](../research/RFC-012.md)
 
+**Separate timing profile superseded by [ADR-0031](0031-protected-retry-window.md).** Grouping remains opt-in.
+
 ## Context
 
 Replicating one identity requires consistent keys, restrictions and decisions plus fencing during promotion. Separate LUKS slots can instead bind a volume to unrelated servers. The tested unlockers try slots sequentially, so a slow first path can still block a healthy second path.
