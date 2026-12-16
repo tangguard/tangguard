@@ -11,8 +11,17 @@ import (
 // revalidating the store, never silently replacing its connection settings.
 // The caller must exclusively create new files with private permissions.
 func Open(path string) (*sql.Conn, error) {
+	return open(path, "rw")
+}
+
+// Inspect cannot create, migrate or recover a database.
+func Inspect(path string) (*sql.Conn, error) {
+	return open(path, "ro")
+}
+
+func open(path, mode string) (*sql.Conn, error) {
 	u := url.URL{Scheme: "file", Path: path}
-	u.RawQuery = "mode=rw&cache=private&_busy_timeout=5000&_foreign_keys=on&_synchronous=EXTRA&_txlock=immediate"
+	u.RawQuery = "mode=" + mode + "&cache=private&_busy_timeout=5000&_foreign_keys=on&_synchronous=EXTRA&_txlock=immediate"
 	db, err := sql.Open("sqlite3", u.String())
 	if err != nil {
 		return nil, err

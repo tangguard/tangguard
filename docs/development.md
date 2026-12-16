@@ -1,6 +1,6 @@
 # Building TangGuard
 
-The server and CLI target Linux. Build targets are `linux/amd64` and `linux/arm64`; successful cross-compilation is not recovery certification. No daemon is available yet. Running `tangguard` without arguments emits a JSON error on stderr and exits 1 without opening a listener or creating state.
+The server and CLI target Linux. Build targets are `linux/amd64` and `linux/arm64`; successful cross-compilation is not recovery certification. The [administration daemon](specifications/administration.md) requires initialized storage, an independent identity pin and a private runtime directory. It does not open a recovery listener.
 
 ## Reference environment
 

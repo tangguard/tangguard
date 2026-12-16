@@ -1,0 +1,196 @@
+package admin
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tangguard/tangguard/internal/storage"
+)
+
+type readyWriter chan struct{}
+
+func (w readyWriter) Write(b []byte) (int, error) {
+	w <- struct{}{}
+	return len(b), nil
+}
+
+func socketPath(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir, "admin.sock")
+}
+
+func TestDaemonLifecycle(t *testing.T) {
+	root := t.TempDir()
+	info, _, err := storage.Init(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := filepath.Join(root, "data")
+	cfg := filepath.Join(root, "config.yaml")
+	store, err := storage.Open(data, info.InstanceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	sock := socketPath(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ready := make(readyWriter, 1)
+	done := make(chan error, 1)
+	go func() { done <- Serve(ctx, sock, cfg, store, slog.New(slog.NewJSONHandler(ready, nil))) }()
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatal(err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("administration did not start")
+	}
+	if _, err := storage.Inspect(data, ""); err != storage.ErrLocked {
+		t.Fatal(err)
+	}
+	if _, err := listen(sock); err == nil {
+		t.Fatal("replaced a live listener")
+	}
+	results := make(chan error, 8)
+	for _, endpoint := range []string{Status, Inspect, Check, ConfigCheck, Status, Inspect, Check, ConfigCheck} {
+		go func() {
+			reply, err := Query(sock, endpoint)
+			if err == nil && (reply.Storage != info || reply.RecoveryReady) {
+				err = errors.New("incorrect state")
+			}
+			results <- err
+		}()
+	}
+	for range cap(results) {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(cfg, []byte("private-canary: rejected"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Query(sock, ConfigCheck); err != storage.ErrConfig {
+		t.Fatal(err)
+	}
+	if _, err := Query(sock, Status); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(data, "state.db"), filepath.Join(data, "moved")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Query(sock, Check); err != ErrHealth {
+		t.Fatal(err)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(7 * time.Second):
+		t.Fatal("shutdown stalled")
+	}
+	if _, err := os.Lstat(sock); !os.IsNotExist(err) {
+		t.Fatal("socket left behind")
+	}
+}
+
+func TestSocketOwnership(t *testing.T) {
+	path := socketPath(t)
+	if err := os.WriteFile(path, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := listen(path); err == nil {
+		t.Fatal("replaced regular file")
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "keep" {
+		t.Fatal("file modified")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("missing", path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := listen(path); err == nil {
+		t.Fatal("replaced symlink")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Dir(path), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := listen(path); err == nil {
+		t.Fatal("public runtime directory")
+	}
+	if err := os.Chmod(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	l, err := listen(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.SetUnlinkOnClose(false)
+	l.Close()
+	l, err = listen(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Close()
+}
+
+func TestExactRequests(t *testing.T) {
+	for _, tc := range []struct{ method, path, body string }{
+		{"GET", "/v2/status", ""}, {"GET", "/v1/status?a=b", ""}, {"GET", "/v1/%73tatus", ""},
+		{"POST", Status, ""}, {"GET", Check, "secret-canary"},
+	} {
+		w := httptest.NewRecorder()
+		handler{}.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))
+		if w.Code < 400 || w.Body.Len() != 0 {
+			t.Fatal(tc, w.Code)
+		}
+	}
+}
+
+func TestRejectInvalidReply(t *testing.T) {
+	path := socketPath(t)
+	l, err := listen(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"protocol_version":2,"protocol_version":1,"private":"canary"}`)
+	})}
+	defer server.Close()
+	go server.Serve(l)
+	if _, err := Query(path, Status); err != ErrProtocol {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0666); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Query(path, Status); err != ErrUnavailable {
+		t.Fatal(err)
+	}
+}
+
+func TestOtherTransportDenied(t *testing.T) {
+	if _, err := Query("http://localhost", Status); err != ErrUnavailable {
+		t.Fatal(err)
+	}
+}
