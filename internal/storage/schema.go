@@ -1,0 +1,107 @@
+// Package storage owns offline initialization and exclusive access to state.
+package storage
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"fmt"
+	"regexp"
+	"time"
+)
+
+const (
+	applicationID = 0x54474c31 // TGL1
+	Schema        = 1
+	instanceSQL   = `CREATE TABLE instance (
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+ id TEXT NOT NULL,
+ created_at TEXT NOT NULL,
+ revision INTEGER NOT NULL CHECK(revision>=0)
+) STRICT`
+	eventsSQL = `CREATE TABLE administrative_events (
+ revision INTEGER PRIMARY KEY CHECK(revision>=0),
+ occurred_at TEXT NOT NULL,
+ operation TEXT NOT NULL,
+ resource_type TEXT NOT NULL,
+ resource_id TEXT NOT NULL,
+ reason TEXT NOT NULL
+) STRICT`
+)
+
+type Info struct {
+	InstanceID string `json:"instance_id"`
+	CreatedAt  string `json:"initialized_at"`
+	Schema     int    `json:"database_schema"`
+	Revision   int64  `json:"revision"`
+}
+
+var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+
+func create(conn *sql.Conn) (string, error) {
+	var b [16]byte
+	rand.Read(b[:])
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	id := fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	ctx := context.Background()
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	for _, stmt := range []string{
+		fmt.Sprintf("PRAGMA application_id=%d", applicationID),
+		fmt.Sprintf("PRAGMA user_version=%d", Schema), instanceSQL, eventsSQL,
+	} {
+		if _, err := tx.Exec(stmt); err != nil {
+			return "", err
+		}
+	}
+	if _, err := tx.Exec("INSERT INTO instance VALUES(1,?,?,0)", id, now); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec("INSERT INTO administrative_events VALUES(0,?,'initialize','instance',?,'initial')", now, id); err != nil {
+		return "", err
+	}
+	return id, tx.Commit()
+}
+
+func verify(conn *sql.Conn, pin string) (Info, error) {
+	ctx := context.Background()
+	row := func(query string, args ...any) *sql.Row { return conn.QueryRowContext(ctx, query, args...) }
+	var app int
+	var info Info
+	if row("PRAGMA application_id").Scan(&app) != nil || app != applicationID {
+		return Info{}, ErrInvalid
+	}
+	if row("PRAGMA user_version").Scan(&info.Schema) != nil || info.Schema != Schema {
+		return Info{}, ErrSchema
+	}
+	var healthy string
+	var count int
+	if row("PRAGMA integrity_check").Scan(&healthy) != nil || healthy != "ok" ||
+		row("PRAGMA foreign_key_check").Scan() != sql.ErrNoRows ||
+		row("SELECT count(*) FROM sqlite_schema").Scan(&count) != nil || count != 2 ||
+		row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql IN (?,?)", instanceSQL, eventsSQL).Scan(&count) != nil || count != 2 {
+		return Info{}, ErrInvalid
+	}
+	if row("SELECT id, created_at, revision FROM instance WHERE singleton=1").Scan(&info.InstanceID, &info.CreatedAt, &info.Revision) != nil || !uuid.MatchString(info.InstanceID) {
+		return Info{}, ErrInvalid
+	}
+	if _, err := time.Parse(time.RFC3339Nano, info.CreatedAt); err != nil {
+		return Info{}, ErrInvalid
+	}
+	if pin != "" && pin != info.InstanceID {
+		return Info{}, ErrPin
+	}
+	var consistent bool
+	if row(`SELECT count(*)-1=? AND max(revision)=? AND
+		EXISTS(SELECT 1 FROM administrative_events WHERE revision=0 AND operation='initialize'
+		AND resource_type='instance' AND resource_id=? AND occurred_at=? AND reason='initial')
+		FROM administrative_events`, info.Revision, info.Revision, info.InstanceID, info.CreatedAt).Scan(&consistent) != nil || !consistent {
+		return Info{}, ErrInvalid
+	}
+	return info, nil
+}

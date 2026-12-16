@@ -40,7 +40,7 @@ func TestHumanOutput(t *testing.T) {
 }
 
 func TestUsageErrors(t *testing.T) {
-	for _, args := range [][]string{nil, {"unknown"}, {"--json"}, {"version", "--json=false"}, {"version", "--json", "canary"}} {
+	for _, args := range [][]string{nil, {"unknown"}, {"--json"}, {"storage", "init", t.TempDir()}, {"version", "--json=false"}, {"version", "--json", "canary"}} {
 		var out, diag bytes.Buffer
 		if code := run(args, &out, &diag); code != 2 || out.Len() != 0 || diag.Len() == 0 || bytes.Contains(diag.Bytes(), []byte("canary")) {
 			t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, out.String(), diag.String())
