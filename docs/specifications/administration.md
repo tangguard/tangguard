@@ -1,0 +1,31 @@
+# Local administration v1
+
+[ADR-0036](../decisions/0036-local-administration.md) · CLI-001 · STATE-001
+
+Start the daemon with the independently recorded `TANGGUARD_EXPECTED_INSTANCE_ID`, read-only YAML and private writable data directory. It holds the instance lock until shutdown. Prepare `/run/tangguard` as the service UID, mode 0700 (e.g. systemd `RuntimeDirectory=tangguard` and `RuntimeDirectoryMode=0700`). Keep ancestor directories trusted. A custom `admin.socket` requires the same private parent under `/run/tangguard`. Use `--socket /absolute/path` on the CLI for non-default paths.
+
+```sh
+tangguardctl status --json
+tangguardctl storage inspect
+tangguardctl storage check --json
+tangguardctl config check
+```
+
+`status` reports administration and recovery readiness separately. An exit code of zero means the administrative query succeeded, **not** that Clevis can recover. Schema 1 supports administration only. Use `config validate --file PATH` for an offline file, `config check` to reread the daemon's configured path against the current schema's empty registration snapshot. It does not apply the candidate. A single-file container bind mount may still refer to the old inode after a host-side replacement; recreate the mount before relying on new contents.
+
+## Transport and authorization
+
+HTTP over a filesystem Unix stream socket only, default `/run/tangguard/admin.sock`. Run the CLI under the daemon's effective UID. Both ends check Linux `SO_PEERCRED`; socket mode 0600. Refuse symlinks, non-sockets, unsafe ownership or permissions and active listeners. A stale owned socket can be replaced only on connection refusal. Keep the socket out of backups. The CLI ignores HTTP proxy settings, refuses redirects and does not fall back to database access.
+
+Use an exact bodyless GET without query or path normalization. Protocol v1 has four routes:
+
+| Route | Result |
+|---|---|
+| `/v1/status` | Active instance and readiness |
+| `/v1/storage/inspect` | Current in-memory instance and revision |
+| `/v1/storage/check` | Recheck the open database, path identity, integrity, schema and audit consistency under serialization |
+| `/v1/config/check` | Validate configured YAML without activating it |
+
+The wire response is one compact newline-terminated JSON object in the fixed field order of [Response](../../internal/admin/protocol.go). Check `protocol_version: 1` independently of CLI JSON and database schema. No additional, duplicated or differently cased fields. The client limits responses to 4096 bytes. No persistent connections; at most 16 active administrative connections, 3-second request read and 10-second write/client timeouts. SIGTERM or SIGINT stops admission, allows up to five seconds for HTTP shutdown and releases the socket and instance lock. Recovery draining is separate future work.
+
+Unknown routes and unsupported requests fail. CLI operational errors include `admin_unavailable`, `invalid_admin_response`, `storage_unhealthy`, `invalid_configuration` and `invalid_instance_pin`. Never echo raw wire, configuration or database errors. See [offline diagnostics](storage.md#offline-cli) for a stopped daemon.
