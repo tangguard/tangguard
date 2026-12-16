@@ -16,7 +16,7 @@ import (
 
 const (
 	DefaultDir = "/var/lib/tangguard"
-	PinEnv     = "TANGGUARD_EXPECTED_INSTANCE_ID"
+	PinEnv     = "TANGGUARD_INSTANCE_ID"
 )
 
 // Only these stable codes cross the administrative boundary.

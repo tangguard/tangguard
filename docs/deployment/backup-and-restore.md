@@ -6,7 +6,7 @@ Keep one [installation directory](../decisions/0034-portable-installations.md) p
 
 ```ini
 [Container]
-Environment=TANGGUARD_EXPECTED_INSTANCE_ID=6f0b2c85-84ae-4389-bbd0-f77f336b7d86
+Environment=TANGGUARD_INSTANCE_ID=6f0b2c85-84ae-4389-bbd0-f77f336b7d86
 Volume=/srv/tangguard/config.yaml:/etc/tangguard/config.yaml:ro,Z
 Volume=/srv/tangguard/data:/var/lib/tangguard:Z
 Tmpfs=/run/tangguard:rw,nosuid,nodev,noexec

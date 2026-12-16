@@ -2,7 +2,7 @@
 
 [ADR-0036](../decisions/0036-local-administration.md) · CLI-001 · STATE-001
 
-Start the daemon with the independently recorded `TANGGUARD_EXPECTED_INSTANCE_ID`, read-only YAML and private writable data directory. It holds the instance lock until shutdown. Prepare `/run/tangguard` as the service UID, mode 0700 (e.g. systemd `RuntimeDirectory=tangguard` and `RuntimeDirectoryMode=0700`). Keep ancestor directories trusted. A custom `admin.socket` requires the same private parent under `/run/tangguard`. Use `--socket /absolute/path` on the CLI for non-default paths.
+Start the daemon with the independently recorded `TANGGUARD_INSTANCE_ID`, read-only YAML and private writable data directory. It holds the instance lock until shutdown. Prepare `/run/tangguard` as the service UID, mode 0700 (e.g. systemd `RuntimeDirectory=tangguard` and `RuntimeDirectoryMode=0700`). Keep ancestor directories trusted. A custom `admin.socket` requires the same private parent under `/run/tangguard`. Use `--socket /absolute/path` on the CLI for non-default paths.
 
 ```sh
 tangguardctl status --json
