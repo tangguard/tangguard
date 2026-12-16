@@ -22,3 +22,13 @@ jobs:
       - run: ./scripts/dev check
       - run: ./scripts/dev cross
       - run: ./scripts/dev vulncheck
+
+  ci-required:
+    needs: [verify]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require successful verification
+        run: test "${{ needs.verify.result }}" = success

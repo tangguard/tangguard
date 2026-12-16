@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# Compare the public-launch policy with GitHub.com. Only "apply" writes.
+set -euo pipefail
+cd "$(dirname "$0")/../.github/governance"
+mode=${1-audit}
+case "$mode" in
+    audit|diff|verify|apply) ;;
+    *) echo "Usage: github-governance [audit|diff|verify|apply]" >&2; exit 2 ;;
+esac
+if (( $# > 1 )); then echo "Unexpected arguments" >&2; exit 2; fi
+
+org=orgs/tangguard
+api() { gh api --hostname github.com "$@"; }
+policy() { jq -ce --arg section "$1" '.[$section]' organization.json; }
+declare -a methods=() endpoints=() payloads=()
+drift=0
+blocked=0
+
+unverified() {
+    echo "UNVERIFIED $1" >&2
+    blocked=1
+}
+
+# Compare only fields managed by policy, but compare entire lists (including
+# bypass actors and rules). GitHub adds metadata to returned rulesets.
+compare() {
+    local name=$1 actual=$2 wanted=$3 method=$4 endpoint=$5 current
+    current=$(jq -ce --argjson target "$wanted" '
+      def normalize:
+        if .rules != null then
+          .rules |= (map(del(.ruleset_id,.ruleset_source,.ruleset_source_type)) | sort_by(.type))
+          | if .conditions.repository_name.protected == false
+            then del(.conditions.repository_name.protected) else . end
+        else . end;
+      . as $live | reduce ($target | keys[]) as $k ({}; .[$k]=$live[$k]) | normalize
+    ' <<<"$actual")
+    if jq -en --argjson a "$current" --argjson b "$wanted" '
+      $a == ($b | if has("rules") then .rules |= sort_by(.type) else . end)
+    ' >/dev/null; then
+        if [[ $mode == audit ]]; then echo "OK $name"; fi
+        return
+    fi
+    drift=1
+    echo "OUTSTANDING $name"
+    if [[ $mode == diff ]]; then
+        jq -n --argjson actual "$current" --argjson desired "$wanted" '{actual:$actual,desired:$desired}'
+    fi
+    if [[ $method == manual ]]; then
+        echo "  Owner action required"
+    else
+        methods+=("$method")
+        endpoints+=("$endpoint")
+        payloads+=("$wanted")
+    fi
+}
+
+setting() {
+    local path=$1 desired=$2 method=${3:-PUT} actual
+    if ! actual=$(api "$path"); then
+        unverified "$path"
+        return
+    fi
+    compare "$path" "$actual" "$desired" "$method" "$path"
+}
+
+rulesets() {
+    local list desired file name id actual
+    if ! list=$(api "$org/rulesets?per_page=100" --paginate --slurp); then
+        unverified "organization rulesets (check plan and permissions)"
+        return
+    fi
+    for file in rulesets/*.json; do
+        desired=$(jq -ce . "$file")
+        name=$(jq -er .name "$file")
+        id=$(jq -er --arg n "$name" '
+          [ .[][] | select(.name==$n) | .id ] |
+          if length==0 then "new" elif length==1 then .[0] else "ambiguous" end
+        ' <<<"$list")
+        if [[ $id == new ]]; then
+            compare "$name" '{}' "$desired" POST "$org/rulesets"
+        elif [[ $id =~ ^[0-9]+$ ]] && actual=$(api "$org/rulesets/$id") &&
+             jq -e 'has("bypass_actors") and (.bypass_actors|type=="array")' <<<"$actual" >/dev/null; then
+            compare "$name" "$actual" "$desired" PUT "$org/rulesets/$id"
+        else
+            unverified "$name (ambiguous or insufficient access)"
+        fi
+    done
+}
+
+repositories() {
+    local inventory repo base branch checks
+    if ! inventory=$(api "$org/repos?type=all&per_page=100" --paginate --slurp); then
+        unverified "repository inventory"
+        return
+    fi
+    if ! jq -e --slurpfile names repositories.json \
+        '([.[][] | .name] | sort) == ($names[0] | sort)' <<<"$inventory" >/dev/null; then
+        unverified "repository inventory differs from repositories.json; review all targets"
+        return
+    fi
+    local names
+    names=$(jq -er '.[]' repositories.json)
+    while IFS= read -r repo; do
+        base="repos/tangguard/$repo"
+        setting "$base" "$(jq -ce . repository.json)" PATCH
+        branch=$(jq -er --arg r "$repo" '.[][] | select(.name==$r) | .default_branch | @uri' <<<"$inventory")
+        if ! checks=$(api "$base/commits/$branch/check-runs?check_name=ci-required&per_page=100") ||
+           ! jq -e '.total_count==1 and (.check_runs[0] |
+             .name=="ci-required" and .app.id==15368 and .conclusion=="success")' <<<"$checks" >/dev/null; then
+            unverified "$repo: require one successful GitHub Actions ci-required on the default branch"
+        fi
+        setting "$base/immutable-releases" '{"enabled":true,"enforced_by_owner":true}' manual
+        setting "$base/automated-security-fixes" '{"enabled":true}' manual
+    done <<<"$names"
+}
+
+if members=$(api "$org"); then
+    compare "member privileges" "$members" "$(policy members)" PATCH "$org"
+    compare "owner controls" "$members" "$(policy owner_checks)" manual "$org"
+else
+    unverified "organization privileges"
+fi
+setting "$org/settings/immutable-releases" "$(policy immutable-releases)"
+permissions="$org/actions/permissions"
+if actions=$(api "$permissions"); then
+    compare "Actions policy" "$actions" "$(policy actions)" PUT "$permissions"
+    if jq -e '.allowed_actions=="selected"' <<<"$actions" >/dev/null; then
+        setting "$permissions/selected-actions" "$(policy selected-actions)"
+    else
+        # GitHub exposes the allowlist only after switching to selected actions.
+        compare "Actions allowlist (inactive)" '{}' "$(policy selected-actions)" PUT "$permissions/selected-actions"
+    fi
+else
+    unverified "Actions policy"
+fi
+for section in workflow fork-pr-contributor-approval; do
+    setting "$permissions/$section" "$(policy "$section")"
+done
+repositories
+rulesets
+echo "MANUAL Confirm secure-only 2FA, security reporting and scanning, and enforcement tests per docs/github-governance.md."
+if (( blocked )); then
+    echo "Incomplete preflight; no changes made." >&2
+    exit 2
+fi
+case "$mode" in
+    verify) exit "$drift" ;;
+    apply)
+        for i in "${!methods[@]}"; do
+            echo "${methods[i]} ${endpoints[i]}"
+            api -X "${methods[i]}" "${endpoints[i]}" --input - --silent <<<"${payloads[i]}"
+        done
+        echo "Checking API settings after apply"
+        cd ../..
+        exec ./scripts/github-governance verify
+        ;;
+esac
