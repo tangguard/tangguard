@@ -1,0 +1,62 @@
+# GitHub governance for the public v1 launch
+
+[GOV-001](decisions/0032-github-governance.md) applies to **every existing and future repository** in the public TangGuard organization. The [organization policy](../.github/governance/organization.json) and organization rulesets define the target state. The [repository inventory](../.github/governance/repositories.json) tracks individual settings and CI readiness; it is not a ruleset allowlist.
+
+**Visibility is per repository.** Making organization membership or a profile public does not publish the repositories. When v1 is ready, review and change each repository separately. No template changes visibility or publishes software.
+
+## Before opening access
+
+1. Review the complete history, branches, tags, issues, PRs, attachments, Actions logs and artifacts for private material. Resolve disclosure, credential and [redistribution](licensing.md) issues first. Verify a private reporting channel and update each `SECURITY.md` with supported versions and reporting instructions.
+2. In **Organization settings → Authentication security**, verify owner recovery codes, a backup authentication method and affected members, collaborators and bots. Require 2FA and **only secure methods**. Prefer passkeys or hardware security keys for maintainers. Verify access after enforcement.
+3. Under **Member privileges**, set base permissions to **None**. Reserve repository creation, visibility changes, deletion and transfer for owners. Grant only necessary access per repository or team. Review owners, outside collaborators, installed apps and token permissions before launch and on access changes.
+4. Under **Actions → General**, allow only reviewed actions and reusable workflows (initially `actions/checkout`), require full commit SHA pins, select read-only default token permissions and disable Actions approval of PRs. Require approval for all external contributors' fork workflows. Use GitHub-hosted runners and read-only `pull_request` jobs without secrets. Do not execute untrusted checkout code under `pull_request_target`. Inspect workflow changes before approving a run. Keep credentials and publication in separate jobs outside PR verification.
+5. Under **Repository → General → Releases**, select **All repositories** for [immutable releases](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes) before publishing anything, including prereleases. This applies only to future releases.
+
+## Prepare the merge gate
+
+Run CI on every PR to the default branch. The intended stable check is `ci-required`, from GitHub Actions (GitHub.com app ID `15368`). Before enabling a rule, verify that the exact check exists on a recent PR and is unique across workflows. **Do not require a check that has not been installed.** A missing check can block every merge; a skipped job can count as success.
+
+Use the [shared job pattern](../.github/workflows/ci.yml): run `ci-required` with `always()` and no token permissions. Accept only `success` from `verify`, including the entire Python matrix. Bootstrap new projects with this workflow in the initial commit.
+
+Keep required matrix legs unconditional, with no `continue-on-error`. Include every additional mandatory job in `needs` and explicitly test each result. A matrix result alone cannot detect a missing interpreter; review the matrix against the supported versions. Test failed, cancelled and skipped dependencies on disposable PRs.
+
+For action upgrades, review and add the new SHA to the organization allowlist before updating consumers. Remove the old SHA after all workflows migrate.
+
+## Enforce organization rules and repository settings
+
+Configure both rulesets once in **Organization settings → Repository → Rulesets**, targeting all repositories (`~ALL`). Apply merge preferences and verify security features on each repository.
+
+| Settings | Required outcome |
+|---|---|
+| General → Pull Requests | [Repository settings](../.github/governance/repository.json): squash only, PR title and description, delete merged branches. Preserve contributor attribution and [DCO evidence](../CONTRIBUTING.md). Link the owning issue. |
+| Rules → Rulesets → Branch | [Default branch](../.github/governance/rulesets/default-branch.json): active, target the default branch, require PRs, resolved conversations, linear history, up-to-date branch and successful checks. Block deletion and force pushes. No bypass list. |
+| Rules → Rulesets → Tag | [Release tags](../.github/governance/rulesets/release-tags.json): active, block updates and deletion of `v*` tags. This does **not** restrict creation. Before delegating write access, restrict creation separately to authorized release actors; never give them a bypass on the update/deletion rule. |
+| Security settings | Enable private vulnerability reporting, dependency graph, Dependabot alerts and security update PRs, secret scanning and push protection. Enable code scanning for supported languages. Verify delivery to a monitored account. Retain independent [engineering checks](secure-engineering.md). |
+
+Confirm that repository Actions settings inherit the intended restrictions. Do not auto-merge dependency PRs.
+
+With one maintainer require a PR but zero approvals. When a second trusted maintainer joins, require at least one independent approval, dismiss stale approvals, require approval of the latest push and assign reviewers for workflows, governance and release tooling. Record exceptions and restoration evidence in an issue.
+
+## Owner deployment and verification
+
+Deployment prerequisite: [organization rulesets](https://docs.github.com/en/organizations/managing-organization-settings/creating-rulesets-for-repositories-in-your-organization) require GitHub Team or Enterprise even for public repositories. Record unavailable controls as outstanding. Visibility alone does not enforce them.
+
+From a reviewed checkout use Bash, `jq` and `gh` authenticated to GitHub.com with access to the full inventory, organization settings, Actions policies and repository administration. Never run privileged commands from a proposed change or PR workflow.
+
+```sh
+./scripts/github-governance audit   # default, read only
+./scripts/github-governance diff    # actual and desired values
+./scripts/github-governance verify  # exit 1 for drift, 2 for incomplete preflight
+```
+
+After review, the owner runs `./scripts/github-governance apply`. It refuses writes on incomplete reads, inventory mismatches, ambiguous rulesets or missing successful default-branch gates. It updates managed settings, creates missing organization rulesets and replaces same-name rulesets by ID, including their bypass lists. Review unrelated rules separately. Writes are sequential, not transactional: on failure inspect `diff` before retrying. It runs `verify` after writes.
+
+Complete owner controls in the UI: secure-only authentication (the API flag checks basic 2FA only), visibility and deletion restrictions, and repository security features including Dependabot security updates. API verification cannot certify these manual steps or actual merge behavior.
+
+Expect `all` at organization level and both `enabled` and `enforced_by_owner` true on each repository. Confirm effective protections as a maintainer using a disposable public test repository with identical settings. Verify direct pushes, force pushes, tag changes and merges with pending or failed CI are rejected. Verify a current green PR can squash-merge. Record the date, ruleset IDs, check names, evidence and gaps in the owning issue. Recheck on workflow, membership, visibility or plan changes and before release.
+
+## Publish once
+
+Create a draft from the reviewed commit. Attach and independently verify every artifact, checksum, SBOM, signed provenance, license, notice and required corresponding source before publishing. Verify the [immutable release and attestation](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases) after publication. Published tag and assets are locked; release notes remain editable. Treat deletion as an exceptional incident, not a correction mechanism. Correct artifacts with a new version.
+
+GitHub release protection does not lock external registries. Record and sign OCI digests, never repoint version tags, use unique PyPI versions with trusted publishing, and match the Home Assistant manifest version to its release. Follow the [release gates](secure-engineering.md#ci-and-release-gates-sec-eng-004).

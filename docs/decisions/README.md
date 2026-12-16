@@ -33,3 +33,4 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0029 · Minimize dependencies and prefer upstream-aligned maintenance](0029-upstream-maintenance.md) — Accepted
 - [0030 · License original work under Apache-2.0](0030-project-licensing.md) — Accepted
 - [0031 · Use a two-minute retry window for protected recovery](0031-protected-retry-window.md) — Accepted
+- [0032 · Share GitHub policy across public repositories](0032-github-governance.md) — Accepted
