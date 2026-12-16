@@ -2,7 +2,7 @@
   "name": "TangGuard Go",
   "build": {
     "dockerfile": "../containers/Containerfile",
-    "context": "../containers",
+    "context": "..",
     "target": "dev"
   },
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",

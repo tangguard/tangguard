@@ -5,17 +5,34 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
 func TestStartupFailsVisibly(t *testing.T) {
 	var out, diag bytes.Buffer
-	if code := run(nil, &out, &diag); code != 1 || out.Len() != 0 {
+	if code := run([]string{"--config", filepath.Join(t.TempDir(), "absent")}, &out, &diag); code != 1 || out.Len() != 0 {
 		t.Fatalf("exit %d, stdout %q", code, out.String())
 	}
 	var log struct{ Level, Msg string }
 	if err := json.Unmarshal(diag.Bytes(), &log); err != nil || log.Level != "ERROR" || log.Msg == "" {
 		t.Fatalf("expected JSON error, got %q", diag.String())
+	}
+}
+
+func TestValidFileCannotStartService(t *testing.T) {
+	raw, err := os.ReadFile("../../examples/config/unattended.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "test.yaml")
+	if err := os.WriteFile(path, append(raw, []byte("\nlogging: {format: text, level: warn}\n")...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out, diag bytes.Buffer
+	if code := run([]string{"--config", path}, &out, &diag); code != 1 || out.Len() != 0 || json.Valid(diag.Bytes()) || !bytes.Contains(diag.Bytes(), []byte("registrations not checked")) {
+		t.Fatal(code, diag.String())
 	}
 }
 

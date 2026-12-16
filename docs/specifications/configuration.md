@@ -1,8 +1,19 @@
-# Server configuration v1 — proposed contract
+# Server configuration v1
 
 [TG-002](https://github.com/tangguard/tangguard/issues/10) · [CFG-001](operations.md) · [POL-001](authorization.md) · [Storage](storage.md)
 
-This is a review draft, not a released configuration interface. The [JSON Schema](../../schemas/config-v1.schema.json) describes the **decoded structure** for editors and automation. A schema pass alone cannot authorize an assignment or prove the original YAML was safe. The following checks are cumulative.
+The [JSON Schema](../../schemas/config-v1.schema.json) describes the **decoded structure** for editors and automation. A schema pass alone cannot authorize an assignment or prove the original YAML was safe. The following checks are cumulative.
+
+## Offline validation
+
+```sh
+tangguardctl config validate --file examples/config/unattended.yaml
+tangguardctl config validate --file examples/config/fleet.yaml --json
+```
+
+Omit `--file` to read `/etc/tangguard/config.yaml`. Exit 0 means file checks passed, 1 means failure and 2 means invalid usage. JSON results go to stdout, for example `{"schema_version":1,"file_valid":true,"registrations_checked":false}`. A rejected file sets `file_valid` to false and adds `error` with `path` and `reason`. Policy indexes are zero-based in sorted name order. Diagnostics omit supplied values, input lines and parser messages.
+
+`tangguard [--config PATH]` runs the same preflight. It reports startup failure even on valid input until the service and storage checks exist. The in-memory `File.ValidateSnapshot` API requires an explicit registration snapshot, including for a new empty installation. The CLI does not yet read persistent registrations; automated deployment must not interpret a valid file as an activation decision.
 
 ## What goes in the file
 
@@ -22,7 +33,7 @@ Use plain decimal integers without signs or leading zeroes for counts and versio
 | `version` | Required integer `1`. Reject unsupported versions before activation. |
 | `recovery.listen`, `recovery.public_url` | Required HTTP origin listener and advertised `http` or `https` origin. HTTPS requires proxy mode. |
 | `recovery.trusted_proxies` | Omit for direct TCP peer matching. A nonempty CIDR list explicitly enables proxy mode. Never trust a whole address family. Apply [NET-002](devices.md) even for loopback. |
-| `admin.socket` | Default `/run/tangguard/admin.sock`. Absolute, clean Unix socket path below `/run/tangguard/`; reject traversal, empty segments and NUL. Verify private ownership and permissions at startup. |
+| `admin.socket` | Default `/run/tangguard/admin.sock`. Absolute, clean Unix socket path below `/run/tangguard/` (at most 107 bytes on Linux); reject traversal, empty segments and NUL. Verify private ownership and permissions before serving. |
 | `logging.format`, `logging.level` | Defaults `json`, `info`. Also allow `text` and levels `debug`, `warn`, `error`; identical redaction at every level. |
 | `backend.listen`, `backend.public_url` | Omit the entire section to disable WSS. Otherwise require both and a `wss` origin. Never derive identity from HTTP headers. Validate private TLS material separately before serving. |
 | `policies` | Required nonempty mapping. Each name and backend alias matches `[a-z][a-z0-9_-]{0,62}`. No implicit default policy. |
