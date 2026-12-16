@@ -1,0 +1,60 @@
+# Server configuration v1 — proposed contract
+
+[TG-002](https://github.com/tangguard/tangguard/issues/10) · [CFG-001](operations.md) · [POL-001](authorization.md) · [Storage](storage.md)
+
+This is a review draft, not a released configuration interface. The [JSON Schema](../../schemas/config-v1.schema.json) describes the **decoded structure** for editors and automation. A schema pass alone cannot authorize an assignment or prove the original YAML was safe. The following checks are cumulative.
+
+## What goes in the file
+
+Distribute `/etc/tangguard/config.yaml` read-only. Render one complete document per server. No imports, environment expansion, secrets, device lists, backend registrations, source grants or policy inheritance between named policies. Paths for private state and PKI belong to the [storage layout](storage.md). Worker and listener resource controls require separate specification before becoming accepted keys.
+
+- [Unattended](../../examples/config/unattended.yaml): direct HTTP, one policy, no backend listener, certificates or Home Assistant. For example, assign `automation-01` to `unattended` with source `192.0.2.15/32` via the local CLI. The file alone exposes no devices.
+- [Mixed fleet](../../examples/config/fleet.yaml): HTTPS via a same-namespace proxy, an independent private-mTLS WSS listener and three policies. Assign automation to `automation` with a restricted subnet; enroll `home` locally and grant it explicit device scopes before activating protected assignments. Use `protected-redundant` only for [separate redundant bindings](../deployment/independent-bindings.md). Each server resolves its own registrations.
+
+## Input and fields
+
+Project limits: at most 1 MiB of UTF-8 before parsing, one nonempty YAML document, at most eight nested collections counting the root. Reject invalid encoding, directives, anchors, aliases, merges, explicit tags, complex/non-string keys, duplicate decoded keys at any depth and unknown fields. Check the original node stream before converting to maps or expanding references. Block and flow collections and comments are allowed.
+
+Use plain decimal integers without signs or leading zeroes for counts and version, lowercase `true`/`false` for booleans. Do not coerce strings, nulls, floats, timestamps or YAML 1.1 boolean spellings. Quote ambiguous strings, including names such as `"on"`. Only omission selects a default. Field names and enum values are case-sensitive.
+
+| Path | Rule |
+|---|---|
+| `version` | Required integer `1`. Reject unsupported versions before activation. |
+| `recovery.listen`, `recovery.public_url` | Required HTTP origin listener and advertised `http` or `https` origin. HTTPS requires proxy mode. |
+| `recovery.trusted_proxies` | Omit for direct TCP peer matching. A nonempty CIDR list explicitly enables proxy mode. Never trust a whole address family. Apply [NET-002](devices.md) even for loopback. |
+| `admin.socket` | Default `/run/tangguard/admin.sock`. Absolute, clean Unix socket path below `/run/tangguard/`; reject traversal, empty segments and NUL. Verify private ownership and permissions at startup. |
+| `logging.format`, `logging.level` | Defaults `json`, `info`. Also allow `text` and levels `debug`, `warn`, `error`; identical redaction at every level. |
+| `backend.listen`, `backend.public_url` | Omit the entire section to disable WSS. Otherwise require both and a `wss` origin. Never derive identity from HTTP headers. Validate private TLS material separately before serving. |
+| `policies` | Required nonempty mapping. Each name and backend alias matches `[a-z][a-z0-9_-]{0,62}`. No implicit default policy. |
+| `policies.<name>.approval` | Required mapping. `mode: none` accepts no other approval keys. `mode: required` requires one `backend` alias and permits the settings below. |
+| `policies.<name>.key_rotation` | Optional [advisory schedule](../security-defaults.md). Defaults: `enabled: true`, `recommended_interval: 365d`, `warning_period: 30d`, `historical_review_after: 90d`. Even if disabled, validate supplied values and require warning shorter than interval. |
+
+Listeners use `:port`, `IPv4:port` or `[IPv6]:port`, numeric port 1–65535 without leading zeroes. No DNS resolution for binds. Reject overlapping binds, including a wildcard on the same port; treat unspecified addresses conservatively across both families. Origins use a lowercase scheme, ASCII DNS hostname or IP literal (bracket IPv6), optional port with the same bounds, **no** credentials, path (even `/`), escapes, query or fragment. Reject whitespace, zones and mapped IPv6 literals. An external port need not equal the bind port. Verify actual source preservation when [commissioning](../deployment/podman-networking.md).
+
+## Effective approval settings
+
+| Required-mode key | Default | CLI device override |
+|---|---|---|
+| `inactivity_timeout` | `30s` | Yes |
+| `absolute_lifetime` | No cap | Yes, may introduce or shorten a cap |
+| `denial_cooldown` | `12h` | Yes |
+| `grant_lifetime` | `30s` (maximum `120s`) | No |
+| `max_recoveries` | `1` (maximum `10`) | No |
+
+Durations are positive whole decimal numbers with one unit: `s`, `m`, `h` or `d` (24 hours); rotation uses `d` only. No leading zeroes, fractions, compound units or implicit units. Reject overflow before multiplication into signed 64-bit nanoseconds or deadline arithmetic. Validate each policy independently, then apply explicit overrides to resolved defaults. A cap must be at least the inactivity timeout at both stages. Removing an override restores inheritance. Neither inactivity nor an absolute cap changes a grant already issued.
+
+## Validation and activation
+
+1. **File preflight:** apply all syntax, structure and field checks, including unassigned policies. An unassigned protected policy may await enrollment. A file-only result must explicitly report that registrations were not checked; it cannot substitute for pre-activation validation.
+2. **Effective preflight:** validate a consistent snapshot of CLI-owned state with the same rules on startup, restore and mutation. Reject duplicate IDs or aliases within each namespace, dangling assignments, unknown scope targets, invalid overrides and unauthorized active assignments. Pin the immutable backend ID at assignment: alias reuse or a different backend requires explicit reassignment. Active protected assignments require a configured listener, enabled registration and approval scope for that device. A disconnected backend blocks protected recovery at runtime, not configuration validation. Keep incomplete provisioning disabled. Never reinterpret missing storage as an empty fleet.
+3. **Source rules:** require nonempty CIDRs per assigned device. Parse with `net/netip`; reject host bits, zones, mapped IPv6, duplicates and overlaps within one list. Different devices may share sources. Detect coverage of a whole family even via adjacent prefixes (e.g. both IPv4 `/1`s). Reject such proxy trust outright. For unattended devices require a separate explicit CLI acknowledgment for each unrestricted family, bound to the device, policy assignment and source set. Revalidate on edits; a protected-to-unattended change cannot inherit consent. Never infer consent from `mode: none`.
+4. **Commit or reject:** reject the entire candidate on any error. Apply YAML only on restart; serialize CLI changes against the validated revision. Preserve denial deadlines and other prohibitions. Report a stable field path and reason, never raw parser output, input lines, credentials or binding URLs. See [operations](operations.md) for CLI conventions.
+
+## Acceptance cases for the validator
+
+Both example files must pass file preflight. Test each rejection independently, including mutations of otherwise valid fixtures:
+
+- Duplicate `mode` using a quoted second key, unknown nested field, `devices` or `backends` at root, second document, anchor/merge, tag, oversized or deeply nested input.
+- `version: "1"`, `mode: off`, a backend on `none`, a missing backend on `required`, `max_recoveries: 0` or `11`, `121s` grant, `0s`, `106752d`, cap below overridden inactivity, warning equal to interval.
+- Empty proxy list, overlapping bind, origin with userinfo, proxy trust composed of two `/1`s, non-network CIDR, mapped address, broad unattended assignment without confirmation.
+- Zero registered backends with only unattended assignments succeeds. Reject missing policy, stale backend identity, wrong scope or attempted cap extension without partial activation. A disconnected authorized backend never converts a protected assignment to unattended.

@@ -21,6 +21,18 @@ For each admission add a record here or link a version-controlled record in the 
 - Approved upstream owner, channel, supported range, exact pin/lock location, authenticity checks, license and redistribution obligations.
 - Direct and transitive inventory reference including linked or bundled code, required regression tests, replacement strategy and approval link. Track exact resolved versions in the build inventory rather than copying every lock entry here.
 
+### TG-002 YAML candidate — pending administrator approval
+
+For [configuration v1](specifications/configuration.md), prefer **`go.yaml.in/yaml/v4` v4.0.0**, tier 2 runtime, maintained by the YAML organization. TangGuard server maintainers own updates. The parser runs in-process in the CLI and daemon, with the caller's privileges. Give it only bounded local configuration bytes, never PKI, device keys or network payloads. Treat even invalid input as sensitive. Keep the node-to-policy conversion separate so a replacement can run against the same fixtures.
+
+Review on 2026-12-16:
+
+- The [v4 documentation](https://github.com/yaml/go-yaml/blob/v4.0.0/README.md) describes a stable, actively maintained API, node inspection, single-document loading and built-in loader limits. [v3.0.6](https://github.com/yaml/go-yaml/blob/v3.0.6/go.mod) is security-fixes-only. [goccy v1.19.2](https://github.com/goccy/go-yaml/blob/v1.19.2/option.go) offers strict decoding under MIT, but v4 documents the depth controls we need. None of the three tagged `go.mod` files requires another module. Standard Go JSON alone cannot parse the documented YAML examples; a bespoke parser would make us responsible for YAML syntax and parser security.
+- The [Go vulnerability index](https://vuln.go.dev/index/modules.json) listed no entries under these three module paths at review. Older related paths have advisories including [GO-2022-0603](https://pkg.go.dev/vuln/GO-2022-0603); absence of entries does not establish safety. Require byte and nesting limits, node-level checks before decoding, malformed-input fuzzing, redacted diagnostics and reachable vulnerability scans.
+- Proposed upstream [tag](https://github.com/yaml/go-yaml/tree/v4.0.0) `f2f9563503f11b7a60da0c532175dcc693ce8d5a`; [checksum log](https://sum.golang.org/lookup/go.yaml.in/yaml/v4@v4.0.0). If approved, pin via `go.mod`/`go.sum`, verify through the Go checksum database and `go mod verify`, prepare offline builds and inspect both binary inventories. Review updates separately. Include Apache-2.0, the MIT terms for embedded libyaml ports and [NOTICE](https://github.com/yaml/go-yaml/blob/v4.0.0/NOTICE) in distribution artifacts. No additional plugin modules proposed.
+
+Record explicit admission in [TG-002](https://github.com/tangguard/tangguard/issues/10) before adding any runtime module. This comparison is not approval.
+
 ### TG-001 build and verification inputs
 
 The [development toolchain](../containers/Containerfile) and [workflow](../.github/workflows/ci.yml) pin the inputs for [TG-001](https://github.com/tangguard/tangguard/issues/9). Maintainers review changes in dedicated PRs. Build tools read source and can execute code; do not provide deployment credentials. The dev image is local only.

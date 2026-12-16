@@ -1,6 +1,6 @@
 # Configuration, storage and operations
 
-Illustrative only; schema not frozen. An unattended-only deployment needs no certificates, backend listener or reverse proxy:
+See the [proposed v1 configuration contract](configuration.md) for field definitions, complete examples and effective validation rules. An unattended-only deployment needs no certificates, backend listener or reverse proxy:
 
 ```yaml
 version: 1
