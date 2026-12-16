@@ -1,6 +1,6 @@
 # Configuration, storage and operations
 
-See the [proposed v1 configuration contract](configuration.md) for field definitions, complete examples and effective validation rules. An unattended-only deployment needs no certificates, backend listener or reverse proxy:
+See the [v1 configuration contract](configuration.md) for field definitions, complete examples and effective validation rules. An unattended-only deployment needs no certificates, backend listener or reverse proxy:
 
 ```yaml
 version: 1
@@ -54,7 +54,7 @@ Validate a candidate against **all** assignments before activation. Reject unres
 
 **CLI-001.** The local CLI is the administrative authority. Specify provisioning, inspection, backend registration/revocation and suspension workflows with non-secret output, stable failure codes and explicit handling of partial writes. No arbitrary remote command execution. Key deletion, private export and root CA management remain local.
 
-Illustrative CLI contract (not yet implemented):
+The first command performs [file preflight](configuration.md#offline-validation). Device operations below are planned:
 
 ```text
 tangguardctl config validate

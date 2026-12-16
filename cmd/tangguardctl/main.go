@@ -3,10 +3,13 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 
+	"github.com/tangguard/tangguard/internal/config"
 	"github.com/tangguard/tangguard/internal/version"
 )
 
@@ -14,7 +17,8 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-const usage = "Usage: tangguardctl --help | --version | version [--json]"
+const usage = `Usage: tangguardctl --help | --version | version [--json]
+       tangguardctl config validate [--file PATH] [--json]`
 
 func run(args []string, stdout, stderr io.Writer) int {
 	var err error
@@ -25,12 +29,58 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = version.Current().Write(stdout, false)
 	case len(args) == 2 && args[0] == "version" && args[1] == "--json":
 		err = version.Current().Write(stdout, true)
+	case len(args) >= 2 && args[0] == "config" && args[1] == "validate":
+		return validate(args[2:], stdout, stderr)
 	default:
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, "cannot write output")
+		return 1
+	}
+	return 0
+}
+
+func validate(args []string, stdout, stderr io.Writer) int {
+	path := config.DefaultPath
+	var jsonOutput, hasPath bool
+	for len(args) > 0 {
+		switch {
+		case args[0] == "--json" && !jsonOutput:
+			jsonOutput = true
+			args = args[1:]
+		case args[0] == "--file" && !hasPath && len(args) > 1 && args[1] != "" && args[1][0] != '-':
+			path, hasPath = args[1], true
+			args = args[2:]
+		default:
+			fmt.Fprintln(stderr, usage)
+			return 2
+		}
+	}
+	_, err := config.ReadFile(path)
+	var writeErr error
+	if jsonOutput {
+		result := struct {
+			SchemaVersion        int                     `json:"schema_version"`
+			FileValid            bool                    `json:"file_valid"`
+			RegistrationsChecked bool                    `json:"registrations_checked"`
+			Error                *config.ValidationError `json:"error,omitempty"`
+		}{SchemaVersion: 1, FileValid: err == nil}
+		if err != nil && !errors.As(err, &result.Error) {
+			result.Error = &config.ValidationError{Path: "file", Reason: "validation failed"}
+		}
+		writeErr = json.NewEncoder(stdout).Encode(result)
+	} else if err != nil {
+		fmt.Fprintln(stderr, err)
+	} else {
+		_, writeErr = fmt.Fprintln(stdout, "Configuration file valid; registrations not checked.")
+	}
+	if writeErr != nil {
+		fmt.Fprintln(stderr, "cannot write output")
+		return 1
+	}
+	if err != nil {
 		return 1
 	}
 	return 0
