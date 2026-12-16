@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/tangguard/tangguard/internal/storage"
 )
 
 func TestStartupFailsVisibly(t *testing.T) {
@@ -22,6 +24,7 @@ func TestStartupFailsVisibly(t *testing.T) {
 }
 
 func TestValidFileCannotStartService(t *testing.T) {
+	t.Setenv(storage.PinEnv, "")
 	raw, err := os.ReadFile("../../examples/config/unattended.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -33,6 +36,24 @@ func TestValidFileCannotStartService(t *testing.T) {
 	var out, diag bytes.Buffer
 	if code := run([]string{"--config", path}, &out, &diag); code != 1 || out.Len() != 0 || json.Valid(diag.Bytes()) || !bytes.Contains(diag.Bytes(), []byte("registrations not checked")) {
 		t.Fatal(code, diag.String())
+	}
+}
+
+func TestPinnedStartup(t *testing.T) {
+	root := t.TempDir()
+	info, _, err := storage.Init(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ pin, msg string }{
+		{"", "invalid_instance_pin"}, {"secret-canary", "invalid_instance_pin"},
+		{info.InstanceID, "storage verified; recovery service is not implemented"},
+	} {
+		t.Setenv(storage.PinEnv, tc.pin)
+		var out, diag bytes.Buffer
+		if code := run([]string{"--data-dir", filepath.Join(root, "data"), "--config", filepath.Join(root, "config.yaml")}, &out, &diag); code != 1 || out.Len() != 0 || !bytes.Contains(diag.Bytes(), []byte(tc.msg)) || bytes.Contains(diag.Bytes(), []byte("secret-canary")) {
+			t.Fatal(code, diag.String())
+		}
 	}
 }
 

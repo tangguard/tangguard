@@ -2,16 +2,17 @@
 
 Design requirements for OPS-002, not released CLI commands. Ansible can install the same image, Quadlet and read-only policies on a fleet. Each independent server needs its own registrations. A replacement serving **existing** bindings must recover the original identity, addresses and keys.
 
-Illustrative Quadlet mounts for separate local volumes on each host:
+Keep one [installation directory](../decisions/0034-portable-installations.md) per independent server. Illustrative system Quadlet fragment, with the example pin replaced by the one printed at commissioning:
 
 ```ini
 [Container]
-Volume=/etc/tangguard:/etc/tangguard:ro,Z
-Volume=/var/lib/tangguard:/var/lib/tangguard:Z
+Environment=TANGGUARD_EXPECTED_INSTANCE_ID=6f0b2c85-84ae-4389-bbd0-f77f336b7d86
+Volume=/srv/tangguard/config.yaml:/etc/tangguard/config.yaml:ro,Z
+Volume=/srv/tangguard/data:/var/lib/tangguard:Z
 Tmpfs=/run/tangguard:rw,nosuid,nodev,noexec
 ```
 
-Provide the expected instance identity separately from shared policy YAML. Restrict the socket directory to the administrative identity and use the local CLI inside the container. Enforce worker read-only access independently of the daemon's writable metadata mount.
+Provide the expected instance identity separately from shared policy YAML. Restrict the socket directory to the administrative identity and use the local CLI inside the container. Enforce worker read-only access independently of the daemon's writable metadata mount. Borgmatic can capture `/srv/tangguard` at a coordinated recovery point; include the installed service definition or retain its pin independently. Never treat a live directory traversal or `provisional.db` as a recovery point.
 
 ## Capture one recovery point
 
