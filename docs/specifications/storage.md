@@ -28,7 +28,7 @@ Use an existing, dedicated local installation directory with trusted ancestors, 
 
 ```sh
 install_dir=$(mktemp -d)
-./bin/tangguardctl storage init "$install_dir"
+./bin/tangguardctl init "$install_dir"
 ./bin/tangguardctl storage inspect "$install_dir" --json
 ./bin/tangguardctl storage check "$install_dir"
 ```

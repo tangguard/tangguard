@@ -15,10 +15,6 @@ import (
 
 func storageCommand(args []string, out, diag io.Writer) int {
 	action := args[0]
-	if action != "init" && action != "inspect" && action != "check" {
-		fmt.Fprintln(diag, usage)
-		return 2
-	}
 	var root string
 	var jsonOutput bool
 	for _, arg := range args[1:] {

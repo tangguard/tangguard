@@ -17,8 +17,8 @@ func TestStorageCLI(t *testing.T) {
 	t.Setenv(storage.PinEnv, "")
 	var id string
 	for i, args := range [][]string{
-		{"storage", "init", "--json"},
-		{"storage", "init", root, "--json"},
+		{"init", "--json"},
+		{"init", root, "--json"},
 		{"storage", "inspect", "--json", root},
 		{"storage", "check", root, "--json"},
 	} {
