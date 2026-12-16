@@ -3,12 +3,29 @@ set -eu
 cd "$(dirname "$0")/.."
 engine=${CONTAINER_ENGINE:-}
 if [ -z "$engine" ]; then
-    if command -v podman >/dev/null; then engine=podman; else engine=docker; fi
+    if command -v docker >/dev/null; then
+        engine=docker
+    elif command -v podman >/dev/null; then
+        engine=podman
+    else
+        echo "Install Docker or Podman and make it available on PATH" >&2
+        exit 2
+    fi
 fi
 case "$engine" in
-    podman|docker) ;;
+    podman) runtime=podman ;;
+    docker) runtime=docker ;;
     *) echo "CONTAINER_ENGINE must be podman or docker" >&2; exit 2 ;;
 esac
+if ! command -v "$engine" >/dev/null; then
+    echo "Requested container engine '$engine' not found on PATH" >&2
+    exit 2
+fi
+# Keep the selected CLI, but use Podman's UID mapping for podman-docker.
+if [ "$engine" = docker ]; then
+    cli_version=$(docker --version)
+    case "$cli_version" in [Pp]odman\ *) runtime=podman ;; esac
+fi
 target=${1:-check}
 case "$target" in
     image|rebuild|shell|build|cross|test|test-race|check|fmt|fmt-check|vet|lint|modules|vulncheck|secrets|clean) ;;
@@ -32,7 +49,7 @@ mkdir -p "$cache"
 set -- run --rm --cap-drop=ALL --security-opt=no-new-privileges \
     -v "$PWD:/workspace:z" -v "$cache:/cache:z" -w /workspace \
     -e HOME=/tmp -e XDG_CACHE_HOME=/cache -e GOPATH=/cache/go
-if [ "$engine" = podman ]; then
+if [ "$runtime" = podman ]; then
     set -- "$@" --userns=keep-id
 else
     set -- "$@" --user "$(id -u):$(id -g)"
