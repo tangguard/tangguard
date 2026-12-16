@@ -37,6 +37,7 @@ type Store struct {
 	mu   sync.Mutex
 	dir  string
 	lock *os.File
+	file os.FileInfo
 	conn *sql.Conn
 	info Info
 }
@@ -114,10 +115,10 @@ func Open(data, pin string) (*Store, error) {
 	if !uuid.MatchString(pin) {
 		return nil, ErrPin
 	}
-	return open(data, pin)
+	return open(data, pin, false)
 }
 
-func open(data, pin string) (*Store, error) {
+func open(data, pin string, offline bool) (*Store, error) {
 	dir, err := absolute(data)
 	if err != nil {
 		return nil, err
@@ -136,14 +137,14 @@ func open(data, pin string) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{dir: dir, lock: lock}
-	if err = s.validate(pin); err != nil {
+	if err = s.validate(pin, offline); err != nil {
 		s.Close()
 		return nil, err
 	}
 	return s, nil
 }
 
-func (s *Store) validate(pin string) error {
+func (s *Store) validate(pin string, offline bool) error {
 	path := filepath.Join(s.dir, "state.db")
 	if err := private(path, 0600); err != nil {
 		return err
@@ -151,19 +152,29 @@ func (s *Store) validate(pin string) error {
 	// SQLite owns hot journal recovery. Reject unsafe sidecars before opening.
 	if err := private(path+"-journal", 0600); err != nil && err != ErrMissing {
 		return err
+	} else if err == nil && offline {
+		return ErrUncertain
 	}
 	for _, suffix := range []string{"-wal", "-shm"} {
 		if _, err := os.Lstat(path + suffix); !os.IsNotExist(err) {
 			return ErrUnsafe
 		}
 	}
-	// SQLite can fall back to a read-only handle when a write open fails.
-	// Probe before opening SQLite, never close an extra fd over live POSIX locks.
-	probe, err := os.OpenFile(path, os.O_RDWR|syscall.O_NOFOLLOW, 0)
-	if err != nil || probe.Close() != nil {
-		return ErrWrite
+	openDB := sqlite.Inspect
+	if !offline {
+		// Probe before opening SQLite; closing an extra fd releases POSIX locks.
+		probe, err := os.OpenFile(path, os.O_RDWR|syscall.O_NOFOLLOW, 0)
+		if err != nil || probe.Close() != nil {
+			return ErrWrite
+		}
+		openDB = sqlite.Open
 	}
-	conn, err := sqlite.Open(path)
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return ErrUnsafe
+	}
+	s.file = fi
+	conn, err := openDB(path)
 	if err != nil {
 		return ErrInvalid
 	}
@@ -173,11 +184,36 @@ func (s *Store) validate(pin string) error {
 }
 
 func Inspect(data, pin string) (Info, error) {
-	s, err := open(data, pin)
+	s, err := open(data, pin, true)
 	if err != nil {
 		return Info{}, err
 	}
 	return s.info, s.Close()
+}
+
+// Snapshot serializes diagnostics with mutations. Check also verifies the
+// live handle and refuses to certify a database replaced under our feet.
+func (s *Store) Snapshot(check bool) (Info, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.conn == nil {
+		return Info{}, ErrUncertain
+	}
+	if check {
+		path := filepath.Join(s.dir, "state.db")
+		if err := private(path, 0600); err != nil {
+			return Info{}, err
+		}
+		fi, err := os.Lstat(path)
+		if err != nil || !os.SameFile(s.file, fi) {
+			return Info{}, ErrUncertain
+		}
+		info, err := verify(s.conn, s.info.InstanceID)
+		if err != nil || info != s.info {
+			return Info{}, ErrInvalid
+		}
+	}
+	return s.info, nil
 }
 
 // Event fields are internal identifiers and reason codes, never free text.
