@@ -1,7 +1,7 @@
 {
   "name": "TangGuard Go",
   "build": {
-    "dockerfile": "../containers/Containerfile",
+    "dockerfile": "../Containerfile",
     "context": "..",
     "target": "dev"
   },

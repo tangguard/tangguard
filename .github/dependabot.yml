@@ -9,6 +9,6 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: docker
-    directory: /containers
+    directory: /
     schedule:
       interval: weekly
