@@ -27,12 +27,20 @@ The wrapper mounts the checkout writable and caches under `${XDG_CACHE_HOME:-$HO
 
 ## Native Linux and CI
 
+The [SQLite build](dependencies.md#tg-003a-system-sqlite--approved) requires CGO, binutils (`readelf`), `libsqlite3-dev` and a compatible `libsqlite3.so.0` at execution. Make and the development image select `libsqlite3,sqlite_omit_load_extension`; for direct Go commands set `CGO_ENABLED=1` and `GOFLAGS=-tags=libsqlite3,sqlite_omit_load_extension`. Missing tags or disabled CGO must fail compilation. `build` checks ELF imports and runs both version commands. `cross` checks imports without executing foreign code. The reference image includes Debian multiarch SQLite development packages, GCC and libc headers for both targets; native cross builds need `x86_64-linux-gnu-gcc` and `aarch64-linux-gnu-gcc` with the corresponding libraries. Use `./scripts/dev rebuild` to refresh cached Debian packages.
+
 Use the exact Go version in [go.mod](../go.mod), Git, Make, GCC, libc headers and the [pinned tools](dependencies.md#tg-001-build-and-verification-inputs) on PATH. Populate the native module cache with `GOTOOLCHAIN=local GOWORK=off go mod download` after reviewing the lock. Use `make build`, `make check`, `make cross` and `make vulncheck`. Native Make disables automatic toolchain and network module downloads, not host networking. Do not use a parent Go workspace. Nested research modules are not production inputs; use their own reproduction instructions.
 
 GitHub-hosted Linux CI runs the same container commands on PRs, main pushes and weekly. Dependabot proposes updates; review compiler, tool and image changes explicitly. Follow **one stable Go release family**. Review new families for compatibility before switching; expedite security fixes and assess rebuilding shipped binaries even when application code is unchanged. Change `go.mod`, image tag, multi-platform digest and register together. Verify both builds and native tests; never silently fetch another compiler.
 
+## TG-003A verification (2026-12-16)
+
+With Go 1.27.5 and Debian `libsqlite3-0` and `libsqlite3-dev` `3.46.1-7+deb13u2`, the AMD64 reference build passed the disposable database profile and SQL extension denial tests. Both binaries imported `sqlite3_libversion` from system SQLite builds for AMD64 and ARM64. Removing CGO or either required tag independently prevented compilation.
+
+The [RFC-004](research/RFC-004.md) Go restart, process crash and restore tests also passed on AMD64 with `go test -race -tags libsqlite3,sqlite_omit_load_extension ./...` from `experiments/RFC-004`. This rerun did not exercise the VM or production storage. ARM64 execution, full-volume and abrupt restart tests, migration and coordinated restore remain acceptance work.
+
 ## Compatibility
 
-Exit codes: 0 success, 1 operational failure, 2 usage error. Results use stdout, diagnostics stderr. Local version JSON v1 has `schema_version`, `version`, `revision` (Git HEAD or null without VCS metadata), `go_version`, `os` and `arch`. HEAD does not attest a clean tree. `dev` is not a release. Runtime component inventory belongs to later packaging work.
+Exit codes: 0 success, 1 operational failure, 2 usage error. Results use stdout, diagnostics stderr. Local version JSON v1 has `schema_version`, `version`, `revision` (Git HEAD or null without VCS metadata), `go_version`, `sqlite_version` (loaded engine), `os` and `arch`. HEAD does not attest a clean tree. `dev` is not a release. Full runtime component inventory belongs to later packaging work.
 
 Use SemVer for releases, independent of protocol, configuration, backup, database and CLI schemas. Document breaking pre-1.0 API changes. Preserve existing keys and Clevis recovery through supported migration procedures even before 1.0. Validate storage versions before serving, require a recovery point before incompatible migrations and document rollback limits. Rolling back an image does not roll back persistent state.

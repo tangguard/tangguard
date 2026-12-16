@@ -13,6 +13,8 @@ With Git and rootless Podman or Docker:
 ./scripts/dev check
 ```
 
+The binaries now require a compatible Linux libc and `libsqlite3.so.0`. Use `./scripts/dev shell` to run them inside the reference environment.
+
 For example, a home automation host can recover unattended from a specific IPv6 address. A laptop can request approval from any network. Both use ordinary Clevis bindings. A device URL selects keys; it does not prove which computer is calling.
 
 The [standalone design](docs/decisions/0023-standalone-transport.md) needs one container and no public CA. Clevis uses HTTP directly or HTTPS through an optional reverse proxy. Prefer HTTPS or a protected tunnel over untrusted networks. Approval backends connect separately using private mTLS. Unattended-only installations need no backend or certificates.

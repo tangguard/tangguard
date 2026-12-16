@@ -7,6 +7,8 @@ import (
 	"io"
 	"runtime"
 	"runtime/debug"
+
+	"github.com/tangguard/tangguard/internal/sqlite"
 )
 
 // Info is the version command's schema v1. A nil revision means no VCS stamp.
@@ -15,6 +17,7 @@ type Info struct {
 	Version       string  `json:"version"`
 	Revision      *string `json:"revision"`
 	GoVersion     string  `json:"go_version"`
+	SQLiteVersion string  `json:"sqlite_version"`
 	OS            string  `json:"os"`
 	Arch          string  `json:"arch"`
 }
@@ -24,6 +27,7 @@ func Current() Info {
 		SchemaVersion: 1,
 		Version:       "dev",
 		GoVersion:     runtime.Version(),
+		SQLiteVersion: sqlite.Version(),
 		OS:            runtime.GOOS,
 		Arch:          runtime.GOARCH,
 	}
@@ -45,7 +49,7 @@ func (i Info) Write(w io.Writer, structured bool) error {
 	if i.Revision != nil {
 		revision = *i.Revision
 	}
-	_, err := fmt.Fprintf(w, "TangGuard %s\nRevision: %s\nGo: %s\nPlatform: %s/%s\n",
-		i.Version, revision, i.GoVersion, i.OS, i.Arch)
+	_, err := fmt.Fprintf(w, "TangGuard %s\nRevision: %s\nGo: %s\nSQLite: %s\nPlatform: %s/%s\n",
+		i.Version, revision, i.GoVersion, i.SQLiteVersion, i.OS, i.Arch)
 	return err
 }
