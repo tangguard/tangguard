@@ -20,7 +20,9 @@ func main() {
 const usage = `Usage: tangguardctl --help | --version | version [--json]
        tangguardctl init [DIRECTORY] [--json]
        tangguardctl config validate [--file PATH] [--json]
-       tangguardctl storage inspect|check [DIRECTORY] [--json]`
+       tangguardctl status [--socket PATH] [--json]
+       tangguardctl config check [--socket PATH] [--json]
+       tangguardctl storage inspect|check [--socket PATH | --offline [DIRECTORY]] [--json]`
 
 func run(args []string, stdout, stderr io.Writer) int {
 	var err error
@@ -33,8 +35,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = version.Current().Write(stdout, true)
 	case len(args) >= 2 && args[0] == "config" && args[1] == "validate":
 		return validate(args[2:], stdout, stderr)
-	case len(args) >= 1 && args[0] == "init":
+	case len(args) >= 1 && (args[0] == "init" || args[0] == "status"):
 		return storageCommand(args, stdout, stderr)
+	case len(args) >= 2 && args[0] == "config" && args[1] == "check":
+		return storageCommand(append([]string{"config-check"}, args[2:]...), stdout, stderr)
 	case len(args) >= 2 && args[0] == "storage" && (args[1] == "inspect" || args[1] == "check"):
 		return storageCommand(args[1:], stdout, stderr)
 	default:

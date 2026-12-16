@@ -22,6 +22,33 @@ func installation(t *testing.T) (string, Info) {
 	return filepath.Join(root, "data"), info
 }
 
+func TestOfflineInspectionCannotWriteOrRecover(t *testing.T) {
+	dir, info := installation(t)
+	s, err := open(dir, info.InstanceID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.conn.ExecContext(t.Context(), "DELETE FROM administrative_events"); err == nil {
+		t.Fatal("offline write")
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	journal := filepath.Join(dir, "state.db-journal")
+	if err := os.WriteFile(journal, []byte("fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Inspect(dir, ""); err != ErrUncertain {
+		t.Fatal(err)
+	}
+	if _, _, err := Init(filepath.Dir(dir), ""); err != ErrUncertain {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(journal); err != nil || string(b) != "fixture" {
+		t.Fatal("offline journal modified")
+	}
+}
+
 func TestInitAndOwnership(t *testing.T) {
 	dir, info := installation(t)
 	root := filepath.Dir(dir)

@@ -38,6 +38,13 @@ type Info struct {
 
 var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
+// Valid checks the metadata shared across schema versions. A client does
+// not need support for the daemon's database layout to display its status.
+func (i Info) Valid() bool {
+	_, err := time.Parse(time.RFC3339Nano, i.CreatedAt)
+	return err == nil && uuid.MatchString(i.InstanceID) && i.Schema > 0 && i.Revision >= 0
+}
+
 func create(conn *sql.Conn) (string, error) {
 	var b [16]byte
 	rand.Read(b[:])
@@ -87,10 +94,7 @@ func verify(conn *sql.Conn, pin string) (Info, error) {
 		row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql IN (?,?)", instanceSQL, eventsSQL).Scan(&count) != nil || count != 2 {
 		return Info{}, ErrInvalid
 	}
-	if row("SELECT id, created_at, revision FROM instance WHERE singleton=1").Scan(&info.InstanceID, &info.CreatedAt, &info.Revision) != nil || !uuid.MatchString(info.InstanceID) {
-		return Info{}, ErrInvalid
-	}
-	if _, err := time.Parse(time.RFC3339Nano, info.CreatedAt); err != nil {
+	if row("SELECT id, created_at, revision FROM instance WHERE singleton=1").Scan(&info.InstanceID, &info.CreatedAt, &info.Revision) != nil || !info.Valid() {
 		return Info{}, ErrInvalid
 	}
 	if pin != "" && pin != info.InstanceID {
