@@ -1,0 +1,6 @@
+*
+!containers/
+containers/*
+!containers/Containerfile
+!go.mod
+!go.sum

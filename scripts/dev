@@ -34,13 +34,13 @@ esac
 if [ "$#" -gt 1 ]; then echo "Use one target per invocation" >&2; exit 2; fi
 
 # Key both the local image and writable caches by the toolchain definition.
-key=$(git hash-object containers/Containerfile)
+key=$(cat containers/Containerfile go.mod go.sum | git hash-object --stdin)
 image="localhost/tangguard-dev:$key"
 if [ "$target" = rebuild ]; then
-    exec "$engine" build --no-cache --target dev -t "$image" -f containers/Containerfile containers
+    exec "$engine" build --no-cache --target dev -t "$image" -f containers/Containerfile .
 fi
 if [ "$target" = image ] || ! "$engine" image inspect "$image" >/dev/null 2>&1; then
-    "$engine" build --target dev -t "$image" -f containers/Containerfile containers
+    "$engine" build --target dev -t "$image" -f containers/Containerfile .
 fi
 if [ "$target" = image ]; then exit 0; fi
 
