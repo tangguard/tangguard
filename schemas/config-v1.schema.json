@@ -88,13 +88,13 @@
       "properties": {
         "mode": { "const": "required" },
         "backend": { "$ref": "#/$defs/name" },
-        "inactivity_timeout": { "$ref": "#/$defs/duration", "default": "30s" },
+        "inactivity_timeout": { "$ref": "#/$defs/duration", "default": "120s" },
         "absolute_lifetime": { "$ref": "#/$defs/duration" },
         "denial_cooldown": { "$ref": "#/$defs/duration", "default": "12h" },
         "grant_lifetime": {
           "type": "string",
           "pattern": "^([1-9][0-9]?s|1[01][0-9]s|120s|[12]m)$",
-          "default": "30s"
+          "default": "120s"
         },
         "max_recoveries": { "type": "integer", "minimum": 1, "maximum": 10, "default": 1 }
       }

@@ -26,9 +26,10 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0022 · Migrate with parallel Clevis bindings](0022-parallel-bindings.md) — Accepted
 - [0023 · Standalone HTTP recovery and private mTLS backend transport](0023-standalone-transport.md) — Accepted
 - [0024 · Prefer explicit rootless pasta and verify source preservation](0024-podman-source-address.md) — Accepted
-- [0025 · Return immediately and authorize a later retry](0025-recovery-request-lifecycle.md) — Accepted
-- [0026 · Independent bindings provide alternate recovery paths](0026-independent-bindings.md) — Accepted
+- [0025 · Return immediately and authorize a later retry](0025-recovery-request-lifecycle.md) — Accepted; timing defaults superseded by 0031
+- [0026 · Independent bindings provide alternate recovery paths](0026-independent-bindings.md) — Accepted; separate timing profile superseded by 0031
 - [0027 · Offline issuance and explicit backend certificate registration](0027-private-backend-pki.md) — Accepted
 - [0028 · Recover backend credentials, never approvals](0028-backend-credential-recovery.md) — Accepted
 - [0029 · Minimize dependencies and prefer upstream-aligned maintenance](0029-upstream-maintenance.md) — Accepted
 - [0030 · License original work under Apache-2.0](0030-project-licensing.md) — Accepted
+- [0031 · Use a two-minute retry window for protected recovery](0031-protected-retry-window.md) — Accepted

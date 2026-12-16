@@ -25,11 +25,3 @@ policies:
     approval:
       mode: required
       backend: home
-  protected-redundant:
-    approval:
-      mode: required
-      backend: home
-      inactivity_timeout: 120s
-      denial_cooldown: 12h
-      grant_lifetime: 120s
-      max_recoveries: 1
