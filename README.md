@@ -2,7 +2,15 @@
 
 TangGuard is a proposed server for network-bound disk encryption with [Clevis](https://github.com/latchset/clevis) and [Tang](https://github.com/latchset/tang). Each device gets its own Tang URL and keys. A policy can restrict source networks, require human approval, or combine both.
 
-**Design stage.** No server, supported deployment or release yet. Start with the [feasibility work](https://github.com/tangguard/tangguard/issues?q=is%3Aissue+milestone%3AM0).
+**Early development.** The Linux executables support help and local version reporting only. There is no recovery service or supported release yet. See [development and CI](docs/development.md) and the [roadmap](ROADMAP.md).
+
+With Git and rootless Podman or Docker:
+
+```sh
+./scripts/dev build
+./bin/tangguardctl version --json
+./scripts/dev check
+```
 
 For example, a home automation host can recover unattended from a specific IPv6 address. A laptop can request approval from any network. Both use ordinary Clevis bindings. A device URL selects keys; it does not prove which computer is calling.
 
