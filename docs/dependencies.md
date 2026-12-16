@@ -35,7 +35,7 @@ Review on 2026-12-16:
 
 ### TG-001 build and verification inputs
 
-The [development toolchain](../containers/Containerfile) and [workflow](../.github/workflows/ci.yml) pin the inputs for [TG-001](https://github.com/tangguard/tangguard/issues/9). Maintainers review changes in dedicated PRs. Build tools read source and can execute code; do not provide deployment credentials. The dev image is local only.
+The [development toolchain](../Containerfile) and [workflow](../.github/workflows/ci.yml) pin the inputs for [TG-001](https://github.com/tangguard/tangguard/issues/9). Maintainers review changes in dedicated PRs. Build tools read source and can execute code; do not provide deployment credentials. The dev image is local only.
 
 | Input | Purpose and terms |
 |---|---|
