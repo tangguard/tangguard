@@ -4,7 +4,9 @@ The server and CLI target Linux. Build targets are `linux/amd64` and `linux/arm6
 
 ## Reference environment
 
-Use Git, a POSIX shell and rootless Podman or Docker with Linux containers. Run from a trusted checkout. `./scripts/dev` prefers Podman; set `CONTAINER_ENGINE=docker` to override. The first run builds the pinned `dev` stage locally with network access. The build context is limited to `containers/`. The `build` stage provides the compiler without the additional check tools. Neither is a production image.
+Use Git, a POSIX shell and Docker or rootless Podman with Linux containers. Run from a trusted checkout. `./scripts/dev` uses `docker` if present on `PATH`, otherwise `podman`. Set `CONTAINER_ENGINE=podman` or `CONTAINER_ENGINE=docker` to select the CLI explicitly. `podman-docker` automatically gets Podman's `--userns=keep-id` for writable mounts.
+
+The first run builds the pinned `dev` stage locally with network access. The build context is limited to `containers/`. The `build` stage provides the compiler without the additional check tools. Neither is a production image.
 
 ```sh
 ./scripts/dev image
