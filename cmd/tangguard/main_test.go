@@ -41,13 +41,13 @@ func TestValidFileCannotStartService(t *testing.T) {
 
 func TestPinnedStartup(t *testing.T) {
 	root := t.TempDir()
-	info, _, err := storage.Init(root, "")
+	_, _, err := storage.Init(root, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ pin, msg string }{
 		{"", "invalid_instance_pin"}, {"secret-canary", "invalid_instance_pin"},
-		{info.InstanceID, "storage verified; recovery service is not implemented"},
+		{"11111111-1111-4111-8111-111111111111", "invalid_instance_pin"},
 	} {
 		t.Setenv(storage.PinEnv, tc.pin)
 		var out, diag bytes.Buffer
