@@ -18,7 +18,9 @@ func main() {
 }
 
 const usage = `Usage: tangguardctl --help | --version | version [--json]
-       tangguardctl config validate [--file PATH] [--json]`
+       tangguardctl config validate [--file PATH] [--json]
+       tangguardctl storage init [DIRECTORY] [--json]
+       tangguardctl storage inspect|check [DIRECTORY] [--json]`
 
 func run(args []string, stdout, stderr io.Writer) int {
 	var err error
@@ -31,6 +33,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = version.Current().Write(stdout, true)
 	case len(args) >= 2 && args[0] == "config" && args[1] == "validate":
 		return validate(args[2:], stdout, stderr)
+	case len(args) >= 2 && args[0] == "storage":
+		return storageCommand(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintln(stderr, usage)
 		return 2

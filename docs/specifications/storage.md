@@ -22,6 +22,29 @@ Persist original generation times by device and role and the supersession time f
 3. Use local storage with working locking and sync semantics. Configure and verify SQLite `foreign_keys=ON`, `journal_mode=DELETE`, `synchronous=EXTRA` and `trusted_schema=OFF` on every applicable connection, including replacements. Keep extension loading disabled. Bound lock waits. Transactionally migrate a supported schema under the exclusive lock after backup; reject newer versions. Never discard a recovery journal to force startup.
 4. On failed or uncertain writes, block affected recovery, report degradation and reconcile committed state before reuse. Never acknowledge a denial or clear operation before durable commit. An ambiguous response requires inspection by revision, not a blind inverse operation. If integrity cannot be localized, stop serving. No durable write is needed for routine retries.
 
+## Offline CLI
+
+Use an existing, dedicated local installation directory with trusted ancestors, no symlinks and no group or other write access. Run as the intended data owner. Example for a **new disposable** installation:
+
+```sh
+install_dir=$(mktemp -d)
+./bin/tangguardctl storage init "$install_dir"
+./bin/tangguardctl storage inspect "$install_dir" --json
+./bin/tangguardctl storage check "$install_dir"
+```
+
+`init` defaults to the current directory. It accepts a new empty directory or a valid administrator-provided `config.yaml`. Review the example public URL in the generated file. Existing configuration is never rewritten. Initialization generates no device keys, credentials or service definitions. Keep the printed UUID in the service definition as `TANGGUARD_EXPECTED_INSTANCE_ID`; never derive the pin from mounted data during startup. A supplied pin prevents creating a new installation. Repeating initialization on healthy existing state returns `changed: false`. Missing metadata in an existing `data/`, unexplained files on first use and interrupted staging require inspection, never automatic replacement.
+
+`inspect` and `check` both perform full schema-1 validation. An explicit argument names the installation **parent** of `data/`; without one they use the mounted `/var/lib/tangguard` directly. They require exclusive offline access and a writable volume for journal recovery. A supplied pin must match. Without one these discovery commands report `identity_pinned: false`. CLI JSON v1 includes `schema_version`, `instance_id`, `database_schema`, `revision`, `initialized_at`, `sqlite_version`, `identity_pinned` and `changed` on success; on operational failure only `schema_version` and a stable `error` code. If output or sync fails after publication, inspect before retrying.
+
+For native daemon preflight, pass `--config PATH --data-dir PATH` (the latter points **inside** the installation at `data/`) and the independently recorded pin. Without overrides use the paths above. The daemon never initializes; schema 1 has an empty registration snapshot and startup still exits 1 after successful verification. `config validate` remains file-only.
+
+## Schema 1 and provisional upgrades
+
+`data/`, `devices/` and `pki/` are private directories (0700); `state.lock` and `state.db` are single-link regular files (0600). Keep the persistent lock inode, including on restore. The lock is kernel-held, not a PID marker. The database has application ID `0x54474c31`, SQLite `user_version` 1, one UUIDv4 instance and a contiguous administrative event sequence from initialization at revision zero. Every successful mutation advances the revision and appends its event together. A failed or uncertain commit closes the connection; reconcile under exclusive ownership. No recovery requests or temporary authorization are recorded.
+
+The [provisional upgrade protocol](../decisions/0035-unattended-updates.md) uses filenames as the durable phase marker. While holding the instance lock, close the verified database cleanly and require no outstanding journal. `state.db` stays authoritative. Copy it to `provisional.db`, sync and compare a read-back SHA-256, validate and migrate the copy transactionally, and run target validation and local readiness before atomic rename and parent sync. Never promote a leftover candidate on restart. The next migration discards only abandoned candidate state, not the authoritative journal. No writes or forwards before finalization and reopening. Schema 1 has no earlier production migration; tests exercise a synthetic successor. Unknown schema versions are refused, never downgraded.
+
 ## Key publication
 
 Generate a complete new generation in a private staging directory on the same filesystem. Include all retained historical keys in the form expected by Tang. Validate types, permissions, thumbprints and exact inventory. Sync files and directory, rename to a fresh immutable generation and sync its parent (including newly created ancestors). Only then commit the registration, generation pointer and inventory together. A failed initial create exposes no endpoint. A failed rotation before commit leaves the old pointer authoritative. Quarantine unreferenced staging or final generations; never auto-adopt or delete them.
