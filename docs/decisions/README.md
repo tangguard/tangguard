@@ -35,3 +35,5 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0031 · Use a two-minute retry window for protected recovery](0031-protected-retry-window.md) — Accepted
 - [0032 · Share GitHub policy across public repositories](0032-github-governance.md) — Accepted
 - [0033 · Design for one volunteer maintainer](0033-sustainable-maintenance.md) — Accepted
+- [0034 · Portable installations with a pinned identity](0034-portable-installations.md) — Accepted
+- [0035 · Provisional migrations and bounded shutdown](0035-unattended-updates.md) — Accepted
