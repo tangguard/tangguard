@@ -34,3 +34,4 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0030 · License original work under Apache-2.0](0030-project-licensing.md) — Accepted
 - [0031 · Use a two-minute retry window for protected recovery](0031-protected-retry-window.md) — Accepted
 - [0032 · Share GitHub policy across public repositories](0032-github-governance.md) — Accepted
+- [0033 · Design for one volunteer maintainer](0033-sustainable-maintenance.md) — Accepted
