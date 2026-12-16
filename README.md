@@ -2,13 +2,14 @@
 
 TangGuard is a proposed server for network-bound disk encryption with [Clevis](https://github.com/latchset/clevis) and [Tang](https://github.com/latchset/tang). Each device gets its own Tang URL and keys. A policy can restrict source networks, require human approval, or combine both.
 
-**Early development.** The Linux executables support help and local version reporting only. There is no recovery service or supported release yet. See [development and CI](docs/development.md) and the [roadmap](ROADMAP.md).
+**Early development.** The Linux CLI validates configuration files offline. This checks the file only, not device assignments, storage or credentials. The daemon checks its configuration and exits without serving recovery. See [development and CI](docs/development.md) and the [roadmap](ROADMAP.md).
 
 With Git and rootless Podman or Docker:
 
 ```sh
 ./scripts/dev build
 ./bin/tangguardctl version --json
+./bin/tangguardctl config validate --file examples/config/fleet.yaml --json
 ./scripts/dev check
 ```
 
@@ -22,7 +23,7 @@ The [standalone design](docs/decisions/0023-standalone-transport.md) needs one c
 - [Architecture and vocabulary](docs/architecture.md) · [Threat model](docs/threat-model.md) · [Decision records](docs/decisions/README.md)
 - [Security defaults, rotation reminders and their rationale](docs/security-defaults.md)
 - Server requirements: [devices and workers](docs/specifications/devices.md) · [authorization](docs/specifications/authorization.md) · [configuration and operations](docs/specifications/operations.md)
-- Configuration draft: [v1 contract](docs/specifications/configuration.md) · [unattended example](examples/config/unattended.yaml) · [mixed fleet](examples/config/fleet.yaml) · [editor schema](schemas/config-v1.schema.json)
+- Configuration: [v1 contract](docs/specifications/configuration.md) · [unattended example](examples/config/unattended.yaml) · [mixed fleet](examples/config/fleet.yaml) · [editor schema](schemas/config-v1.schema.json)
 - [Backend protocol draft](docs/protocol/README.md) · [Acceptance tests and migration](docs/testing.md)
 - [RFC-001: Tang worker results and reproduction](docs/research/RFC-001.md)
 - [RFC-003: Native Go mTLS and private trust](docs/research/RFC-003.md) · [Built-in and external PKI enrollment](docs/deployment/private-pki.md)
