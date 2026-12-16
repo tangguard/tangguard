@@ -29,7 +29,7 @@ Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the productio
 
 ## Activity-driven approval checks
 
-Use a fake clock and independent interactions. Confirm one ID and one acknowledged notification across 24 hours of matching retries; separately approve after 12 hours and consume exactly once within 30 seconds. Test inactivity exactly at 30 seconds before a retry or decision, a configured absolute cap despite activity, and fresh IDs after expiry. Invalid or mismatched traffic cannot extend a request. Bound failed dispatch attempts and notification churn across gaps and reconnects.
+Use a fake clock and independent interactions. Confirm one ID and one acknowledged notification across 24 hours of matching retries; separately approve after 12 hours and consume exactly once within 120 seconds. With both fields omitted, test just before and exactly at each 120-second deadline: inactivity from last matching activity, grant expiry from approval. Expire before refresh, decision or consumption. Test a configured absolute cap despite activity and fresh IDs after expiry. Invalid or mismatched traffic cannot extend a request. Bound failed dispatch attempts and notification churn across gaps and reconnects.
 
 Verify explicit denial suppresses traffic-triggered prompts for 12 hours across restart without extending the deadline. Test a new POST after expiry and after audited local reset, failed writes, clock jumps, restore and reset races. Neither reset nor dismissal grants access. Reject remote reset. Verify null and fixed absolute deadlines, no per-retry events, stale actions and terminal cleanup.
 
@@ -37,7 +37,7 @@ Verify explicit denial suppresses traffic-triggered prompts for 12 hours across 
 
 Repeat the [dual-slot fixture](../experiments/RFC-012/README.md) with two disposable server instances. Prove each slot alone, manual recovery, independent denial, one-sided rotation and replacement. Measure time to B with A refusing, dropping packets or stalling. Test two backend sessions with colliding local IDs and delayed terminal events. Do not accept one successful boot as evidence for both slots.
 
-Compare the default missed grant with 120-second inactivity and single-use grant settings under a silent B. Approve A at +5 and +60 seconds. Test both 120-second boundaries with a fake clock. Separately exercise explicit Home Assistant groups, mapped IPv4 normalization, native family mismatch, session invalidation, partial results and a late member whose grant must end by the original deadline.
+Compare explicit 30-second controls with omitted (120-second) defaults under a silent B. In separate trials approve A at +5 and +60 seconds; a matching retry at +77 seconds should consume the default grant once without another prompt. Repeat the gap on a single server with the backend session intact. Verify a lost response after debit cannot reuse the grant. Separately exercise explicit Home Assistant groups, mapped IPv4 normalization, native family mismatch, session invalidation, partial results and a late member whose grant must end by the original deadline.
 
 ## Operator-only migration plan
 

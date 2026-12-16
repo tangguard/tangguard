@@ -24,9 +24,9 @@ policies:
     approval:
       mode: required
       backend: home
-      inactivity_timeout: 30s
+      inactivity_timeout: 120s
       denial_cooldown: 12h
-      grant_lifetime: 30s
+      grant_lifetime: 120s
       max_recoveries: 1
       # Optional: absolute_lifetime: 1h
 ```

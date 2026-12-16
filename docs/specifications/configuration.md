@@ -9,7 +9,7 @@ This is a review draft, not a released configuration interface. The [JSON Schema
 Distribute `/etc/tangguard/config.yaml` read-only. Render one complete document per server. No imports, environment expansion, secrets, device lists, backend registrations, source grants or policy inheritance between named policies. Paths for private state and PKI belong to the [storage layout](storage.md). Worker and listener resource controls require separate specification before becoming accepted keys.
 
 - [Unattended](../../examples/config/unattended.yaml): direct HTTP, one policy, no backend listener, certificates or Home Assistant. For example, assign `automation-01` to `unattended` with source `192.0.2.15/32` via the local CLI. The file alone exposes no devices.
-- [Mixed fleet](../../examples/config/fleet.yaml): HTTPS via a same-namespace proxy, an independent private-mTLS WSS listener and three policies. Assign automation to `automation` with a restricted subnet; enroll `home` locally and grant it explicit device scopes before activating protected assignments. Use `protected-redundant` only for [separate redundant bindings](../deployment/independent-bindings.md). Each server resolves its own registrations.
+- [Mixed fleet](../../examples/config/fleet.yaml): HTTPS via a same-namespace proxy, an independent private-mTLS WSS listener and two policies. Assign automation to `automation` with a restricted subnet; enroll `home` locally and grant it explicit device scopes before activating protected assignments. Use `protected` for both single-server and [redundant bindings](../deployment/independent-bindings.md). Each server resolves its own registrations.
 
 ## Input and fields
 
@@ -35,13 +35,25 @@ Listeners use `:port`, `IPv4:port` or `[IPv6]:port`, numeric port 1–65535 with
 
 | Required-mode key | Default | CLI device override |
 |---|---|---|
-| `inactivity_timeout` | `30s` | Yes |
+| `inactivity_timeout` | `120s` | Yes |
 | `absolute_lifetime` | No cap | Yes, may introduce or shorten a cap |
 | `denial_cooldown` | `12h` | Yes |
-| `grant_lifetime` | `30s` (maximum `120s`) | No |
+| `grant_lifetime` | `120s` (maximum `120s`) | No |
 | `max_recoveries` | `1` (maximum `10`) | No |
 
 Durations are positive whole decimal numbers with one unit: `s`, `m`, `h` or `d` (24 hours); rotation uses `d` only. No leading zeroes, fractions, compound units or implicit units. Reject overflow before multiplication into signed 64-bit nanoseconds or deadline arithmetic. Validate each policy independently, then apply explicit overrides to resolved defaults. A cap must be at least the inactivity timeout at both stages. Removing an override restores inheritance. Neither inactivity nor an absolute cap changes a grant already issued.
+
+The [two-minute defaults](../decisions/0031-protected-retry-window.md) apply only to omitted fields. To limit exposure where retries are reliably fast, explicitly shorten both timers:
+
+```yaml
+policies:
+  protected-strict:
+    approval:
+      mode: required
+      backend: home
+      inactivity_timeout: 30s
+      grant_lifetime: 30s
+```
 
 ## Validation and activation
 
