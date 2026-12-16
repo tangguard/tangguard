@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+# Inspect foreign architectures without executing them. Require an imported
+# engine symbol as well as a direct dependency on the system SQLite ABI.
+for binary in "$1/tangguard" "$1/tangguardctl"; do
+    echo "Checking system SQLite linkage: $binary"
+    readelf -d "$binary" | grep -E 'NEEDED.*\[libsqlite3\.so\.0\]'
+    readelf --dyn-syms --wide "$binary" | grep -E 'UND +sqlite3_libversion$'
+done

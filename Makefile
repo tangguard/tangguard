@@ -1,13 +1,16 @@
 export GOTOOLCHAIN := local
 export GOWORK := off
 export GOPROXY := $(or $(TANGGUARD_MODULE_PROXY),off)
-export GOFLAGS := -mod=readonly
+export CGO_ENABLED := 1
+export GOFLAGS := -mod=readonly -tags=libsqlite3,sqlite_omit_load_extension
 
 .PHONY: build cross test test-race fmt fmt-check vet lint modules secrets vulncheck check clean toolchain
 
 define notices
 	cp LICENSE $(1)/LICENSE
 	cp "$$(go env GOROOT)/LICENSE" $(1)/LICENSE-Go
+	sqlite_dir=$$(go list -m -f '{{.Dir}}' github.com/mattn/go-sqlite3) && \
+		install -m 0644 "$$sqlite_dir/LICENSE" $(1)/LICENSE-go-sqlite3
 	mkdir -p $(1)/go-yaml
 	yaml_dir=$$(go list -m -f '{{.Dir}}' go.yaml.in/yaml/v4) && \
 		install -m 0644 "$$yaml_dir/LICENSE" "$$yaml_dir/NOTICE" third_party/go-yaml/LICENSE-MIT $(1)/go-yaml/
@@ -19,13 +22,18 @@ toolchain:
 	test "$$(go env GOVERSION)" = "go$$(awk '/^go / {print $$2}' go.mod)"
 
 build:
-	CGO_ENABLED=0 go build -trimpath -o bin/ ./cmd/...
+	go build -trimpath -o bin/ ./cmd/...
+	./scripts/check-linkage bin
+	./bin/tangguardctl version --json
+	./bin/tangguard --version
 	$(call notices,bin)
 
 cross:
 	@set -e; for arch in amd64 arm64; do \
 		dir=bin/linux-$$arch; \
-		GOOS=linux GOARCH=$$arch CGO_ENABLED=0 go build -trimpath -o "$$dir/" ./cmd/...; \
+		case $$arch in amd64) cc=x86_64-linux-gnu-gcc ;; arm64) cc=aarch64-linux-gnu-gcc ;; esac; \
+		GOOS=linux GOARCH=$$arch CC=$$cc go build -trimpath -o "$$dir/" ./cmd/...; \
+		./scripts/check-linkage "$$dir"; \
 		go version -m "$$dir/tangguard" "$$dir/tangguardctl"; \
 	done
 	$(call notices,bin/linux-amd64)
@@ -47,20 +55,20 @@ vet:
 	go vet ./...
 
 lint:
-	staticcheck ./...
+	staticcheck -tags libsqlite3,sqlite_omit_load_extension ./...
 
 modules:
 	test -f experiments/go.mod
 	go mod download
 	go mod verify
 	go mod tidy -diff
-	test "$$(go list -m all)" = "$$(printf '%s\n' github.com/tangguard/tangguard 'go.yaml.in/yaml/v4 v4.0.0')"
+	test "$$(go list -m all)" = "$$(printf '%s\n' github.com/tangguard/tangguard 'github.com/mattn/go-sqlite3 v1.14.55' 'go.yaml.in/yaml/v4 v4.0.0')"
 
 secrets:
 	gitleaks dir --redact --no-banner .
 
 vulncheck:
-	govulncheck ./...
+	govulncheck -tags libsqlite3,sqlite_omit_load_extension ./...
 
 check: modules fmt-check vet lint test test-race build secrets
 

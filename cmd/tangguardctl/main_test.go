@@ -22,7 +22,8 @@ func TestVersionJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, revision := fields["revision"]
-	if len(fields) != 6 || !revision || fields["schema_version"] != float64(1) ||
+	sqliteVersion, _ := fields["sqlite_version"].(string)
+	if len(fields) != 7 || !revision || sqliteVersion == "" || fields["schema_version"] != float64(1) ||
 		fields["version"] == nil || fields["go_version"] != runtime.Version() ||
 		fields["os"] != "linux" || fields["arch"] != runtime.GOARCH {
 		t.Fatalf("unexpected version schema: %v", fields)
