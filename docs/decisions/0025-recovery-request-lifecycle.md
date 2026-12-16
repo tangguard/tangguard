@@ -2,6 +2,8 @@
 
 Accepted · 2026-12-15 · [RFC-006](../research/RFC-006.md)
 
+**Timing defaults superseded by [ADR-0031](0031-protected-retry-window.md).** The original 30-second settings below are historical.
+
 ## Context
 
 The tested systemd password agents keep retrying while a request is outstanding. One-shot decrypt commands do not. Holding a request would tie up a connection per waiter and rely on client and proxy timeouts outside our control.

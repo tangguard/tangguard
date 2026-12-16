@@ -40,4 +40,4 @@ Inspect the named installation and device. Verify manual recovery and a current 
 
 ## Recovery interaction
 
-The [30-second inactivity and one-forward grant defaults](decisions/0025-recovery-request-lifecycle.md) balance measured retries against exposure. The [120-second redundant profile](deployment/independent-bindings.md) is opt-in because it also lengthens exposure. The default 12-hour denial cooldown is an operator policy, not a cryptographic requirement. See [policy and timing overrides](specifications/operations.md).
+The [protected defaults](decisions/0031-protected-retry-window.md) allow 120 seconds of inactivity and one forward within 120 seconds of approval on every server. [RFC-012](research/RFC-012.md) measured retry gaps around 75 seconds. Avoiding unnecessary repeat prompts is a project judgment: an unused grant also remains exposed longer to a matching requester. The default 12-hour denial cooldown is an operator policy, not a cryptographic requirement. See [shorter settings and overrides](specifications/configuration.md#effective-approval-settings).

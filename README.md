@@ -22,6 +22,7 @@ The [standalone design](docs/decisions/0023-standalone-transport.md) needs one c
 - [Architecture and vocabulary](docs/architecture.md) · [Threat model](docs/threat-model.md) · [Decision records](docs/decisions/README.md)
 - [Security defaults, rotation reminders and their rationale](docs/security-defaults.md)
 - Server requirements: [devices and workers](docs/specifications/devices.md) · [authorization](docs/specifications/authorization.md) · [configuration and operations](docs/specifications/operations.md)
+- Configuration draft: [v1 contract](docs/specifications/configuration.md) · [unattended example](examples/config/unattended.yaml) · [mixed fleet](examples/config/fleet.yaml) · [editor schema](schemas/config-v1.schema.json)
 - [Backend protocol draft](docs/protocol/README.md) · [Acceptance tests and migration](docs/testing.md)
 - [RFC-001: Tang worker results and reproduction](docs/research/RFC-001.md)
 - [RFC-003: Native Go mTLS and private trust](docs/research/RFC-003.md) · [Built-in and external PKI enrollment](docs/deployment/private-pki.md)

@@ -11,18 +11,14 @@ Use this design when either server may independently facilitate recovery. It pro
 
 ## Protected redundancy
 
-The normal 30-second settings can be shorter than a single stalled connection. Where the extra exposure is acceptable, assign this illustrative RFC-004 policy independently on each server and verify effective timing overrides:
+Assign the ordinary protected policy independently on each server. Both timers default to [120 seconds](../decisions/0031-protected-retry-window.md), with one forward per grant. Check effective settings: explicit shorter values still apply.
 
 ```yaml
 policies:
-  protected-redundant:
+  protected:
     approval:
       mode: required
       backend: home
-      inactivity_timeout: 120s
-      grant_lifetime: 120s
-      max_recoveries: 1
-      denial_cooldown: 12h
 ```
 
 Inactivity runs from the last eligible request; grant lifetime runs from approval. Neither timer makes Clevis retry faster. Test both an early approval and one made while the alternate connection is stalled.
@@ -38,7 +34,7 @@ Optionally link the exact entry and registration pairs in [Home Assistant](https
 - For an unexpected request or lost laptop, restrict **every** independent registration. A denial cooldown on one does not propagate. Check for additional slots and old header copies. A shared Home Assistant, DNS resolver, gateway, CA or power supply can still take both paths down.
 - If an unresponsive path blocks boot, use the manual prompt or the installation's recovery procedure. Do not remove approval requirements to improve availability.
 
-Also test the reverse order: if A requests approval and B then stalls, the client can stop retrying A long enough for its 30-second inactivity timer or an approved grant to expire. A later interaction may trigger a fresh notification. A notification from A does not guarantee that the unlocker can immediately return to A. Verify this with actual server timers before relying on delayed approvals.
+Also test the reverse order: if A requests approval and B then stalls, the client can stop retrying A long enough for its inactivity timer or an approved grant to expire. A later interaction may trigger a fresh notification. A notification from A does not guarantee that the unlocker can immediately return to A. Verify this with actual server timers before relying on delayed approvals.
 
 If measured gaps exceed the grant window, treat protected automatic failover as unverified. Investigate client-side connection and overall request deadlines on the specific boot image. Do not silently lengthen grants or assume that a reverse proxy can time out traffic it never receives.
 
