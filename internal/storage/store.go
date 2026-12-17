@@ -236,9 +236,14 @@ func (s *Store) checkPath() error {
 	return nil
 }
 
-// Event fields are internal identifiers and reason codes, never free text.
+// Reason is an internal code. Only Comment carries local administrator text.
 type Event struct {
 	Operation, ResourceType, ResourceID, Reason string
+	Comment                                     *string
+}
+
+func deviceEvent(operation, id string, comment *string) Event {
+	return Event{Operation: operation, ResourceType: "device", ResourceID: id, Reason: "admin", Comment: comment}
 }
 
 var eventCode = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
@@ -257,6 +262,9 @@ func (s *Store) update(expected int64, event Event, change func(*sql.Tx) error) 
 	}
 	if expected != s.info.Revision {
 		return ErrStale
+	}
+	if event.Comment != nil && !validReason(*event.Comment) {
+		return ErrInvalid
 	}
 	if event.ResourceType == "device" {
 		if !encoded(event.ResourceID, 16) {
@@ -290,8 +298,8 @@ func (s *Store) update(expected int64, event Event, change func(*sql.Tx) error) 
 		}
 	}
 	if err == nil {
-		_, err = tx.Exec("INSERT INTO administrative_events VALUES(?,?,?,?,?,?)",
-			expected+1, time.Now().UTC().Format(time.RFC3339Nano), event.Operation, event.ResourceType, event.ResourceID, event.Reason)
+		_, err = tx.Exec("INSERT INTO administrative_events VALUES(?,?,?,?,?,?,?)",
+			expected+1, time.Now().UTC().Format(time.RFC3339Nano), event.Operation, event.ResourceType, event.ResourceID, event.Reason, event.Comment)
 	}
 	if err != nil {
 		tx.Rollback()

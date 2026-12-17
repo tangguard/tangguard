@@ -19,14 +19,17 @@ const (
  created_at TEXT NOT NULL,
  revision INTEGER NOT NULL CHECK(revision>=0)
 ) STRICT`
-	eventsSQL = `CREATE TABLE administrative_events (
+	eventColumns = `CREATE TABLE administrative_events (
  revision INTEGER PRIMARY KEY CHECK(revision>=0),
  occurred_at TEXT NOT NULL,
  operation TEXT NOT NULL,
  resource_type TEXT NOT NULL,
  resource_id TEXT NOT NULL,
  reason TEXT NOT NULL
-) STRICT`
+`
+	legacyEventsSQL = eventColumns + ") STRICT"
+	// Match SQLite's stored SQL after ADD COLUMN, including whitespace.
+	eventsSQL = eventColumns + ", comment TEXT) STRICT"
 )
 
 type Info struct {
@@ -69,7 +72,7 @@ func create(conn *sql.Conn) (string, error) {
 	if _, err := tx.Exec("INSERT INTO instance VALUES(1,?,?,0)", id, now); err != nil {
 		return "", err
 	}
-	if _, err := tx.Exec("INSERT INTO administrative_events VALUES(0,?,'initialize','instance',?,'initial')", now, id); err != nil {
+	if _, err := tx.Exec("INSERT INTO administrative_events VALUES(0,?,'initialize','instance',?,'initial',NULL)", now, id); err != nil {
 		return "", err
 	}
 	return id, tx.Commit()
@@ -108,10 +111,14 @@ func verify(conn *sql.Conn, pin string) (Info, error) {
 			return Info{}, ErrInvalid
 		}
 	}
+	events := eventsSQL
+	if info.Schema < 3 {
+		events = legacyEventsSQL
+	}
 	if row("PRAGMA integrity_check").Scan(&healthy) != nil || healthy != "ok" ||
 		row("PRAGMA foreign_key_check").Scan() != sql.ErrNoRows ||
 		row("SELECT count(*) FROM sqlite_schema").Scan(&count) != nil || count != objects ||
-		row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql IN (?,?)", instanceSQL, eventsSQL).Scan(&count) != nil || count != 2 {
+		row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql IN (?,?)", instanceSQL, events).Scan(&count) != nil || count != 2 {
 		return Info{}, ErrInvalid
 	}
 	if row("SELECT id, created_at, revision FROM instance WHERE singleton=1").Scan(&info.InstanceID, &info.CreatedAt, &info.Revision) != nil || !info.Valid() {

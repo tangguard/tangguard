@@ -161,7 +161,7 @@ func TestConcurrentRevisionAndRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	event := Event{"verify", "instance", info.InstanceID, "test"}
+	event := Event{"verify", "instance", info.InstanceID, "test", nil}
 	reject := errors.New("rejected")
 	if err := s.Update(0, event, func(tx *sql.Tx) error {
 		if _, err := tx.Exec("DELETE FROM administrative_events"); err != nil {
@@ -227,7 +227,7 @@ func TestProvisionalCrash(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if err := s.Update(0, Event{"verify", "instance", info.InstanceID, "test"}, func(*sql.Tx) error { return nil }); err != nil {
+	if err := s.Update(0, Event{"verify", "instance", info.InstanceID, "test", nil}, func(*sql.Tx) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Migrate(candidate(func(_ *sql.Conn, source Info) error {
@@ -301,10 +301,10 @@ func TestAuditWriteFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	event := Event{"verify", "instance", info.InstanceID, "test"}
+	event := Event{"verify", "instance", info.InstanceID, "test", nil}
 	// Force a duplicate audit key after a change, inside the same transaction.
 	err = s.Update(0, event, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO administrative_events SELECT 1,occurred_at,operation,resource_type,resource_id,reason FROM administrative_events`)
+		_, err := tx.Exec(`INSERT INTO administrative_events SELECT 1,occurred_at,operation,resource_type,resource_id,reason,comment FROM administrative_events`)
 		return err
 	})
 	if err != ErrUncertain {

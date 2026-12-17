@@ -75,11 +75,11 @@ type Request struct {
 }
 
 func (r Request) Valid() bool {
-	if r.Reason != nil && (!validReason(*r.Reason) || !(r.Action == "disable" || r.Action == "create" && r.Disabled)) {
+	if r.Reason != nil && !validReason(*r.Reason) {
 		return false
 	}
 	if r.Action == "list" {
-		return r.Name == "" && r.NewName == "" && !r.Disabled && !r.IfAbsent && r.Policy == "" && len(r.Sources) == 0
+		return r.Reason == nil && r.Name == "" && r.NewName == "" && !r.Disabled && !r.IfAbsent && r.Policy == "" && len(r.Sources) == 0
 	}
 	if !namePattern.MatchString(r.Name) {
 		return false
@@ -107,7 +107,7 @@ func (r Request) Valid() bool {
 	if r.Action == "rename" {
 		return namePattern.MatchString(r.NewName)
 	}
-	return r.Action == "inspect" || r.Action == "binding" || r.Action == "disable" || r.Action == "keys.list"
+	return r.Action == "disable" || r.Reason == nil && (r.Action == "inspect" || r.Action == "binding" || r.Action == "keys.list")
 }
 
 func encoded(text string, size int) bool {
@@ -200,6 +200,9 @@ func (s *Store) Prepare(f config.File) error {
 			}
 		}
 		err := s.Migrate(Migration{From: from, To: Schema, Apply: func(tx *sql.Tx) error {
+			if _, err := tx.Exec("ALTER TABLE administrative_events ADD COLUMN comment TEXT"); err != nil {
+				return err
+			}
 			if from == 2 {
 				if _, err := tx.Exec("ALTER TABLE devices RENAME TO old_devices"); err != nil {
 					return err
@@ -324,7 +327,7 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 			return nil, false, ErrDisabled
 		}
 	case "create":
-		if !r.IfAbsent || d.Policy != r.Policy || d.Enabled == r.Disabled || !sameReason(d.Reason, r.Reason) || !slices.Equal(d.Sources, r.Sources) {
+		if !r.IfAbsent || d.Policy != r.Policy || d.Enabled == r.Disabled || (r.Disabled && !sameReason(d.Reason, r.Reason)) || !slices.Equal(d.Sources, r.Sources) {
 			return nil, false, ErrConflict
 		}
 	case "rename":
@@ -332,7 +335,7 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 			return nil, false, ErrUncertain
 		}
 		d.Name = r.NewName
-		err = s.update(s.info.Revision, Event{"rename", "device", d.ID, "admin"}, func(tx *sql.Tx) error {
+		err = s.update(s.info.Revision, deviceEvent("rename", d.ID, r.Reason), func(tx *sql.Tx) error {
 			_, err := tx.Exec("UPDATE devices SET name=? WHERE id=?", d.Name, d.ID)
 			return err
 		})
@@ -377,7 +380,7 @@ func (s *Store) provision(ctx context.Context, f config.File, r Request, ds []De
 	if ctx.Err() != nil || s.checkPath() != nil {
 		return nil, false, ErrUncertain
 	}
-	err := s.update(s.info.Revision, Event{"create", "device", d.ID, "admin"}, func(tx *sql.Tx) error {
+	err := s.update(s.info.Revision, deviceEvent("create", d.ID, r.Reason), func(tx *sql.Tx) error {
 		_, err := tx.Exec("INSERT INTO devices VALUES(?,?,?,?,?,?,?,?,?,?,?)", d.ID, d.Name, d.Enabled, d.Policy, string(src), d.Created, d.Generation, d.Signing, d.Exchange, d.DisabledAt, d.Reason)
 		return err
 	})

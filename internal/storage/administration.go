@@ -100,7 +100,7 @@ func (s *Store) changeDevice(ctx context.Context, f config.File, ds []Device, d 
 		return nil, false, ErrUncertain
 	}
 	src, _ := json.Marshal(d.Sources)
-	err := s.update(s.info.Revision, Event{op, "device", d.ID, "admin"}, func(tx *sql.Tx) error {
+	err := s.update(s.info.Revision, deviceEvent(op, d.ID, r.Reason), func(tx *sql.Tx) error {
 		_, err := tx.Exec(`UPDATE devices SET enabled=?,disabled_at=?,disabled_reason=?,policy=?,sources=? WHERE id=?`, d.Enabled, d.DisabledAt, d.Reason, d.Policy, string(src), d.ID)
 		return err
 	})

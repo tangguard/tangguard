@@ -93,6 +93,53 @@ func TestReasonLimits(t *testing.T) {
 	}
 }
 
+func TestDeviceAuditComments(t *testing.T) {
+	s, f := setupDevices(t)
+	ctx := t.Context()
+	call := func(r Request, text string, changed bool) Device {
+		t.Helper()
+		if text != "" {
+			r.Reason = &text
+		}
+		ds, got, err := s.Devices(ctx, f, r)
+		if err != nil || got != changed {
+			t.Fatal(r.Action, got, err)
+		}
+		return ds[0]
+	}
+	create := Request{Action: "create", Name: "nas", Policy: "unattended", Sources: []string{"192.0.2.1/32"}}
+	d := call(create, "Initial setup", true)
+	create.IfAbsent = true
+	call(create, "Ignored retry", false)
+	call(Request{Action: "disable", Name: "nas"}, "Missing", true)
+	call(Request{Action: "disable", Name: "nas"}, "Confirmed stolen", true)
+	got := call(Request{Action: "rename", Name: "nas", NewName: "server"}, "Owner's request", true)
+	if *got.Reason != "Confirmed stolen" {
+		t.Fatal("rename replaced disable reason")
+	}
+	call(Request{Action: "source.set", Name: "server", Sources: []string{"192.0.2.2/32"}}, "Move to VLAN 2", true)
+	got = call(Request{Action: "enable", Name: "server"}, "Recovered and inspected", true)
+	if got.Reason != nil || got.DisabledAt != nil {
+		t.Fatal("enable comment persisted on device")
+	}
+	call(Request{Action: "disable", Name: "server"}, "", true)
+	rows, err := s.conn.QueryContext(ctx, "SELECT operation,comment FROM administrative_events WHERE resource_id=? AND reason='admin' ORDER BY revision", d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for _, want := range [][2]string{{"create", "Initial setup"}, {"disable", "Missing"}, {"disable.reason", "Confirmed stolen"}, {"rename", "Owner's request"}, {"source.set", "Move to VLAN 2"}, {"enable", "Recovered and inspected"}, {"disable", ""}} {
+		var op string
+		var comment *string
+		if !rows.Next() || rows.Scan(&op, &comment) != nil || op != want[0] || (comment == nil) != (want[1] == "") || comment != nil && *comment != want[1] {
+			t.Fatal("incorrect audit history for", want[0])
+		}
+	}
+	if rows.Next() || rows.Err() != nil {
+		t.Fatal("unexpected history", rows.Err())
+	}
+}
+
 func TestUpgradeWithRegistrations(t *testing.T) {
 	s, f := setupDevices(t)
 	for _, r := range []Request{{Action: "create", Name: "a", Disabled: true}, {Action: "create", Name: "b", Policy: "unattended", Sources: []string{"192.0.2.1/32"}}} {
@@ -104,7 +151,7 @@ func TestUpgradeWithRegistrations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, stmt := range []string{"ALTER TABLE devices RENAME TO fixture", devicesV2,
+	for _, stmt := range []string{"ALTER TABLE administrative_events DROP COLUMN comment", "ALTER TABLE devices RENAME TO fixture", devicesV2,
 		"INSERT INTO devices SELECT id,name,enabled,policy,sources,created_at,generation,signing,exchange FROM fixture", "DROP TABLE fixture", "PRAGMA user_version=2"} {
 		if _, err := s.conn.ExecContext(t.Context(), stmt); err != nil {
 			t.Fatal(err)
@@ -122,6 +169,10 @@ func TestUpgradeWithRegistrations(t *testing.T) {
 	defer next.Close()
 	if err := next.Prepare(f); err != nil {
 		t.Fatal(err)
+	}
+	var legacy int
+	if err := next.conn.QueryRowContext(t.Context(), "SELECT count(*) FROM administrative_events WHERE comment IS NULL").Scan(&legacy); err != nil || legacy != 3 {
+		t.Fatal(legacy, err)
 	}
 	after, _, err := next.Devices(t.Context(), f, Request{Action: "list"})
 	if err != nil || next.Info().Revision != 2 || *after[0].DisabledAt != before[0].Created || after[0].Reason != nil || after[1].DisabledAt != nil || !after[1].Enabled {

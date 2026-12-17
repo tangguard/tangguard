@@ -47,6 +47,8 @@ The [provisional upgrade protocol](../decisions/0035-unattended-updates.md) uses
 
 Schema 3 adds `disabled_at` and `disabled_reason`. Existing disabled devices were disabled at creation; use their original creation timestamp and a null reason. Enabled rows require both fields to be null. Preserve all IDs, audit history, generation pointers, keys and revisions through migration.
 
+`administrative_events.comment` holds the optional administrator-provided `--reason` separately from the fixed `reason` code. Prior schema 1 and 2 events migrate with null comments. Commit each comment with its event and mutation. Retain the history in local storage and coordinated backups; never copy comments to operational logs or backend messages.
+
 Schema 2 adds a strict `devices` table. One row holds ID, unique name, enabled state, policy, canonical source list, generation `1`, shared creation time and both RFC 7638 SHA-256 thumbprints. Each registration has one create event. The generation directory (0500) contains only `ES512.jwk` and `ECMR.jwk` (0400). Validate the exact JOSE profile and derive the P-521 public point from each private scalar before trusting a thumbprint. Unreferenced device trees remain in place, excluded from every lookup and reported by `storage check`. On a damaged inventory local administration remains available for diagnosis.
 
 ## Key publication
