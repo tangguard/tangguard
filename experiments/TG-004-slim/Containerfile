@@ -1,0 +1,17 @@
+FROM docker.io/library/debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
+RUN set -eu; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) tang=15-2 ;; arm64) tang=15-2+b2 ;; *) exit 1 ;; \
+    esac; \
+    apt-get update -o APT::Update::Error-Mode=any; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      "tang-common=$tang" libhttp-parser2.9=2.9.4-6+b2 adduser=3.152 \
+      jose=14-2 libjose0=14-2 libjansson4=2.14-2+b3 libsqlite3-0=3.46.1-7+deb13u2; \
+    rm -rf /var/lib/apt/lists/*; \
+    install -d /etc/tangguard /var/lib/tangguard; \
+    install -d -m 0700 -o 10001 -g 10001 /run/tangguard
+COPY tangguard tangguardctl /usr/local/bin/
+COPY tangguard-worker /usr/libexec/
+COPY notices/ /usr/share/doc/tangguard/
+USER 10001:10001
+CMD ["/usr/local/bin/tangguard"]
