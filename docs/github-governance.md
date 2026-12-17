@@ -16,9 +16,17 @@
 
 Run CI on every PR to the default branch. The intended stable check is `ci-required`, from GitHub Actions (GitHub.com app ID `15368`). Before enabling a rule, verify that the exact check exists on a recent PR and is unique across workflows. **Do not require a check that has not been installed.** A missing check can block every merge; a skipped job can count as success.
 
-Use the [shared job pattern](../.github/workflows/ci.yml): run `ci-required` with `always()` and no token permissions. Accept only `success` from `verify`, including the entire Python matrix. Bootstrap new projects with this workflow in the initial commit.
+Use the [shared job pattern](../.github/workflows/ci.yml): run `ci-required` with `always()` and no token permissions. Require successful `preflight` and exactly one of `full` with successful `verify` (including the entire Python matrix), or `light` with skipped `verify`. Missing scope, failed classification, cancellation or any other combination fails. Bootstrap new projects with this workflow in the initial commit.
 
-Keep required matrix legs unconditional, with no `continue-on-error`. Include every additional mandatory job in `needs` and explicitly test each result. A matrix result alone cannot detect a missing interpreter; review the matrix against the supported versions. Test failed, cancelled and skipped dependencies on disposable PRs.
+Keep required matrix legs unconditional within full verification, with no `continue-on-error`. Include every additional mandatory job in `needs` and explicitly test each result. A matrix result alone cannot detect a missing interpreter; review the matrix against the supported versions. Test failed, cancelled and skipped dependencies on disposable PRs.
+
+### Selective verification (GOV-003)
+
+Never exclude paths at the workflow trigger. Use a full checkout and [local Git classification](../.github/preflight.py) of the tested PR merge against its base, or the whole main push against its previous tip. Disable rename detection so moving code into documentation still counts as a deletion. Empty diffs, absent base commits, scheduled and manual runs require full verification. Unexpected command errors fail the gate.
+
+Only allowlisted root documents, Markdown in `docs/` and files within isolated experiment directories qualify for lightweight checks. The Python client's packaged README and the server's `experiments/go.mod` boundary require full verification. Any other path, including workflow inputs, forces full verification. Keep the three local copies of the preflight and scanner scripts aligned; review allowlists whenever build inputs change.
+
+Check inline local Markdown file targets (not fragments or remote sites) and parse changed research shell, Python, Go and C files without running experiments. The lightweight path runs a [checksum-pinned Gitleaks binary](../.github/scan-secrets.sh) over the working tree; full jobs retain `make check` scanning. Domain-specific experiment verification remains the author's responsibility.
 
 For action upgrades, review and add the new SHA to the organization allowlist before updating consumers. Remove the old SHA after all workflows migrate.
 

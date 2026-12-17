@@ -55,6 +55,8 @@ Prefer the upstream CLI exercised in [RFC-001](research/RFC-001.md) over additio
 
 ### TG-001 build and verification inputs
 
+Lightweight CI in all three repositories uses the existing Tier 2 Gitleaks 8.30.1 scanner (MIT) from the [upstream Linux AMD64 release](https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1) with [SHA-256 verification before extraction](../.github/scan-secrets.sh). Refresh all three pins with the development tools.
+
 The [development toolchain](../Containerfile) and [workflow](../.github/workflows/ci.yml) pin the inputs for [TG-001](https://github.com/tangguard/tangguard/issues/9). Maintainers review changes in dedicated PRs. Build tools read source and can execute code; do not provide deployment credentials. The dev image is local only.
 
 | Input | Purpose and terms |
