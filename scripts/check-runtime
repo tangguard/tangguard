@@ -35,6 +35,8 @@ reject() {
 }
 reject "$image"
 grep -q 'Welcome to TangGuard' "$lab/error"
+grep -Fq -- "-w \"\$PWD\" $image init" "$lab/error"
+if grep -Fq '@IMAGE_REF@' "$lab/error"; then exit 1; fi
 run "$image" --help | grep 'Usage: tangguardctl'
 arch=$("$engine" image inspect --format '{{.Architecture}}' "$image")
 run "$image" version --json | python3 -c '

@@ -44,6 +44,11 @@ and notices from `production-build`, independently of `dev`. The source context
 omits Git metadata, so local runtime versions report an unknown revision.
 No image is pushed. This development build serves administration only.
 
+The build embeds `localhost/tangguard:dev` in the first-run `init` example.
+For another registry or release channel, pass `--build-arg IMAGE_REF=ghcr.io/tangguard/tangguard:1`
+to the image build. This changes the packaged text only; tagging or renaming
+an existing image does not rewrite it.
+
 `./scripts/dev runtime-check` builds and exercises the image with Bash, Python 3
 and rootless Podman or Docker Engine (volume subpath support required). Full CI
 runs this check. It requires a host permitting the [worker sandbox](decisions/0038-worker-confinement.md).

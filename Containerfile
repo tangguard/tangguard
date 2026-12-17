@@ -72,6 +72,12 @@ COPY --from=production-build /workspace/bin/tangguard-worker /usr/libexec/
 COPY --from=production-build /notices/ /usr/share/doc/tangguard/
 COPY --chmod=0755 containers/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY --chmod=0644 containers/getting-started.txt /usr/share/tangguard/getting-started.txt
+ARG IMAGE_REF=localhost/tangguard:dev
+# Keep the printed reference a single shell-safe argument, never an option.
+RUN case "$IMAGE_REF" in \
+      ''|[!a-z0-9]*|*[!a-zA-Z0-9._:/@-]*) echo "Invalid IMAGE_REF" >&2; exit 1 ;; \
+    esac && \
+    sed -i "s|@IMAGE_REF@|$IMAGE_REF|g" /usr/share/tangguard/getting-started.txt
 USER 10001:10001
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD []
