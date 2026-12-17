@@ -11,7 +11,27 @@ permissions:
   contents: read
 
 jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      scope: ${{ steps.classify.outputs.scope }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: classify
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+        run: python3 -I .github/preflight.py server
+      - name: Scan secrets without building the development image
+        if: steps.classify.outputs.scope == 'light'
+        run: bash .github/scan-secrets.sh
+
   verify:
+    needs: preflight
+    if: needs.preflight.outputs.scope == 'full'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -24,11 +44,17 @@ jobs:
       - run: ./scripts/dev vulncheck
 
   ci-required:
-    needs: [verify]
+    needs: [preflight, verify]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Require successful verification
-        run: test "${{ needs.verify.result }}" = success
+      - name: Require the expected verification path
+        env:
+          RESULT: ${{ needs.preflight.result }}:${{ needs.preflight.outputs.scope }}:${{ needs.verify.result }}
+        run: |
+          case "$RESULT" in
+            success:light:skipped|success:full:success) exit 0 ;;
+            *) exit 1 ;;
+          esac

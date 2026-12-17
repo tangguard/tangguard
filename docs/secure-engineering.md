@@ -33,7 +33,7 @@ Reference affected IDs in PRs and add executable tests as each path lands. Asser
 
 ## CI and release gates (SEC-ENG-004)
 
-- **Every PR:** read-only permissions by default, actions pinned to full commit SHAs, no production secrets or privileged execution of untrusted code. Check formatting, static analysis, tests, secret leakage and dependency changes. Use synthetic fixtures only. Report unavailable checks explicitly.
+- **Every PR:** read-only permissions by default, actions pinned to full commit SHAs, no production secrets or privileged execution of untrusted code. Scan for secrets and check local Markdown targets. Run formatting, static analysis, tests and dependency checks unless every changed path qualifies for [lightweight verification](github-governance.md#selective-verification-gov-003). Use synthetic fixtures only. Report unavailable checks explicitly.
 - **Go:** `gofmt`, `go vet`, Staticcheck, unit and race tests, `govulncheck`, committed `go.mod`/`go.sum`, `go mod verify` and clean `go mod tidy` diff. Justify project-owned `unsafe` or CGO in design review.
 - **Python:** Ruff, strict typing, async lifecycle and failure tests, dependency audit, hashed reproducible development locks and clean wheel installation for the standalone client. Declare compatible direct requirements. Test HA manifest, supported APIs, setup/unload, event validation and redaction under supported Core constraints. Keep blocking work off the event loop.
 - **Scheduled:** repeat vulnerability checks including toolchain and OS packages, propose updates, run extended fuzzing, state-machine sequences, fault injection and disposable Clevis compatibility checks. Assign findings to maintainers. Track changes in upstream support.
