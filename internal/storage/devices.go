@@ -18,7 +18,7 @@ import (
 
 // Schema 2 publishes exactly one pair per registration. Both roles share
 // the original creation timestamp. No historical generation can be selected.
-const devicesSQL = `CREATE TABLE devices (
+const deviceColumns = `CREATE TABLE devices (
  id TEXT PRIMARY KEY,
  name TEXT NOT NULL UNIQUE,
  enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
@@ -27,7 +27,14 @@ const devicesSQL = `CREATE TABLE devices (
  created_at TEXT NOT NULL,
  generation TEXT NOT NULL CHECK(generation='1'),
  signing TEXT NOT NULL,
- exchange TEXT NOT NULL CHECK(exchange<>signing)
+ exchange TEXT NOT NULL CHECK(exchange<>signing)`
+const devicesV2 = deviceColumns + `
+) STRICT, WITHOUT ROWID`
+const devicesSQL = deviceColumns + `,
+ disabled_at TEXT,
+ disabled_reason TEXT,
+ CHECK((enabled=1 AND disabled_at IS NULL AND disabled_reason IS NULL)
+    OR (enabled=0 AND disabled_at IS NOT NULL))
 ) STRICT, WITHOUT ROWID`
 
 var (
@@ -39,17 +46,20 @@ var (
 )
 
 type Device struct {
-	ID         string   `json:"device_id"`
-	Name       string   `json:"name"`
-	Enabled    bool     `json:"enabled"`
-	Policy     string   `json:"policy"`
-	Sources    []string `json:"allowed_sources"`
-	Created    string   `json:"created_at"`
-	Generation string   `json:"generation"`
-	Signing    string   `json:"signing_thumbprint"`
-	Exchange   string   `json:"exchange_thumbprint"`
-	Healthy    bool     `json:"inventory_verified"`
-	URL        string   `json:"url"`
+	ID          string              `json:"device_id"`
+	Name        string              `json:"name"`
+	Enabled     bool                `json:"enabled"`
+	DisabledAt  *string             `json:"disabled_at"`
+	Reason      *string             `json:"disabled_reason"`
+	Maintenance *config.Maintenance `json:"key_maintenance,omitempty"`
+	Policy      string              `json:"policy"`
+	Sources     []string            `json:"allowed_sources"`
+	Created     string              `json:"created_at"`
+	Generation  string              `json:"generation"`
+	Signing     string              `json:"signing_thumbprint"`
+	Exchange    string              `json:"exchange_thumbprint"`
+	Healthy     bool                `json:"inventory_verified"`
+	URL         string              `json:"url"`
 }
 
 type Request struct {
@@ -57,6 +67,7 @@ type Request struct {
 	Name     string   `json:"name,omitempty"`
 	NewName  string   `json:"new_name,omitempty"`
 	Disabled bool     `json:"disabled,omitempty"`
+	Reason   *string  `json:"reason,omitempty"`
 	IfAbsent bool     `json:"if_not_exists,omitempty"`
 	Policy   string   `json:"policy,omitempty"`
 	Sources  []string `json:"allowed_sources,omitempty"`
@@ -64,8 +75,11 @@ type Request struct {
 }
 
 func (r Request) Valid() bool {
+	if r.Reason != nil && !validReason(*r.Reason) {
+		return false
+	}
 	if r.Action == "list" {
-		return r.Name == "" && r.NewName == "" && !r.Disabled && !r.IfAbsent && r.Policy == "" && len(r.Sources) == 0
+		return r.Reason == nil && r.Name == "" && r.NewName == "" && !r.Disabled && !r.IfAbsent && r.Policy == "" && len(r.Sources) == 0
 	}
 	if !namePattern.MatchString(r.Name) {
 		return false
@@ -74,13 +88,26 @@ func (r Request) Valid() bool {
 		return r.NewName == "" && ((r.Disabled && r.Policy == "" && len(r.Sources) == 0) ||
 			(!r.Disabled && namePattern.MatchString(r.Policy) && len(r.Sources) > 0 && len(r.Sources) <= 32))
 	}
-	if r.Policy != "" || r.Disabled || r.IfAbsent || len(r.Sources) != 0 {
+	if r.Disabled || r.IfAbsent || len(r.Sources) > 32 || r.NewName != "" && r.Action != "rename" {
+		return false
+	}
+	switch r.Action {
+	case "enable":
+		return r.Policy == "" || namePattern.MatchString(r.Policy)
+	case "source.add", "source.remove":
+		return len(r.Sources) == 1 && r.Policy == ""
+	case "source.set":
+		return len(r.Sources) > 0 && r.Policy == ""
+	case "policy.set":
+		return len(r.Sources) == 0 && namePattern.MatchString(r.Policy)
+	}
+	if r.Policy != "" || len(r.Sources) != 0 {
 		return false
 	}
 	if r.Action == "rename" {
 		return namePattern.MatchString(r.NewName)
 	}
-	return (r.Action == "inspect" || r.Action == "binding") && r.NewName == ""
+	return r.Action == "disable" || r.Reason == nil && (r.Action == "inspect" || r.Action == "binding" || r.Action == "keys.list")
 }
 
 func encoded(text string, size int) bool {
@@ -100,8 +127,12 @@ func normalize(sources []string) error {
 	return nil
 }
 
-func registrations(conn *sql.Conn) ([]Device, error) {
-	rows, err := conn.QueryContext(context.Background(), "SELECT id,name,enabled,policy,sources,created_at,generation,signing,exchange FROM devices ORDER BY name LIMIT 1025")
+func registrations(conn *sql.Conn, schema int) ([]Device, error) {
+	fields := "disabled_at,disabled_reason"
+	if schema == 2 {
+		fields = "CASE WHEN enabled=0 THEN created_at END,NULL"
+	}
+	rows, err := conn.QueryContext(context.Background(), "SELECT id,name,enabled,policy,sources,created_at,generation,signing,exchange,"+fields+" FROM devices ORDER BY name LIMIT 1025")
 	if err != nil {
 		return nil, ErrInvalid
 	}
@@ -111,15 +142,14 @@ func registrations(conn *sql.Conn) ([]Device, error) {
 	for rows.Next() {
 		var d Device
 		var src string
-		if rows.Scan(&d.ID, &d.Name, &d.Enabled, &d.Policy, &src, &d.Created, &d.Generation, &d.Signing, &d.Exchange) != nil ||
+		if rows.Scan(&d.ID, &d.Name, &d.Enabled, &d.Policy, &src, &d.Created, &d.Generation, &d.Signing, &d.Exchange, &d.DisabledAt, &d.Reason) != nil ||
 			len(ds) >= 1024 || !encoded(d.ID, 16) || !encoded(d.Signing, 32) || !encoded(d.Exchange, 32) ||
 			d.Signing == d.Exchange || seen[d.Signing] || seen[d.Exchange] || d.Generation != "1" ||
 			len(src) > 2048 || json.Unmarshal([]byte(src), &d.Sources) != nil || normalize(d.Sources) != nil {
 			return nil, ErrInvalid
 		}
 		canonical, _ := json.Marshal(d.Sources)
-		r := Request{Action: "create", Name: d.Name, Disabled: !d.Enabled, Policy: d.Policy, Sources: d.Sources}
-		if _, err := time.Parse(time.RFC3339Nano, d.Created); err != nil || !r.Valid() || string(canonical) != src {
+		if _, err := time.Parse(time.RFC3339Nano, d.Created); err != nil || !d.validState(schema) || string(canonical) != src {
 			return nil, ErrInvalid
 		}
 		seen[d.Signing], seen[d.Exchange] = true, true
@@ -148,7 +178,7 @@ func (s *Store) ValidateConfig(f config.File) error {
 	if s.conn == nil {
 		return ErrUncertain
 	}
-	ds, err := registrations(s.conn)
+	ds, err := registrations(s.conn, s.info.Schema)
 	if err != nil {
 		return err
 	}
@@ -161,22 +191,45 @@ func (s *Store) Prepare(f config.File) error {
 	if !joseReady() {
 		return ErrUnsafe
 	}
-	if s.info.Schema == 1 {
+	if s.info.Schema < Schema {
 		pin := s.info.InstanceID
-		err := s.Migrate(Migration{From: 1, To: 2, Apply: func(tx *sql.Tx) error {
+		from := s.info.Schema
+		if from == 2 {
+			if _, err := registrations(s.conn, from); err != nil {
+				return err
+			}
+		}
+		err := s.Migrate(Migration{From: from, To: Schema, Apply: func(tx *sql.Tx) error {
+			if _, err := tx.Exec("ALTER TABLE administrative_events ADD COLUMN comment TEXT"); err != nil {
+				return err
+			}
+			if from == 2 {
+				if _, err := tx.Exec("ALTER TABLE devices RENAME TO old_devices"); err != nil {
+					return err
+				}
+			}
 			if _, err := tx.Exec(devicesSQL); err != nil {
 				return err
 			}
-			_, err := tx.Exec("PRAGMA user_version=2")
+			if from == 2 {
+				// Schema 2 only allowed disabling at creation.
+				if _, err := tx.Exec(`INSERT INTO devices SELECT *,CASE WHEN enabled=0 THEN created_at END,NULL FROM old_devices`); err != nil {
+					return err
+				}
+				if _, err := tx.Exec("DROP TABLE old_devices"); err != nil {
+					return err
+				}
+			}
+			_, err := tx.Exec("PRAGMA user_version=3")
 			return err
 		}, Ready: func(conn *sql.Conn, source Info) error {
 			got, err := verify(conn, pin)
-			source.Schema = 2
+			source.Schema = Schema
 			if err != nil || got != source {
 				return ErrInvalid
 			}
-			ds, err := registrations(conn)
-			if err != nil || len(ds) != 0 {
+			ds, err := registrations(conn, Schema)
+			if err != nil {
 				return ErrInvalid
 			}
 			if !s.inventory(ds) {
@@ -228,7 +281,7 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 	if err := s.checkPath(); err != nil {
 		return nil, false, err
 	}
-	ds, err := registrations(s.conn)
+	ds, err := registrations(s.conn, s.info.Schema)
 	if err != nil {
 		return nil, false, err
 	}
@@ -241,6 +294,9 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 		d.URL = f.Recovery.PublicURL + "/d/" + d.ID
 		if r.Action == "list" || d.Name == r.Name {
 			d.Healthy = s.healthy(*d)
+			if r.Action == "list" || r.Action == "inspect" || r.Action == "keys.list" {
+				d.Maintenance = f.Policies[d.Policy].Rotation.Status(d.Created, time.Now().UTC())
+			}
 		}
 		if d.Name == r.Name {
 			found = d
@@ -259,10 +315,10 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 		return s.provision(ctx, f, r, ds)
 	}
 	d := *found
-	if r.Action == "inspect" {
+	if r.Action == "inspect" || r.Action == "keys.list" {
 		return []Device{d}, false, nil
 	}
-	if !d.Healthy {
+	if !d.Healthy && r.Action != "disable" {
 		return nil, false, ErrKeys
 	}
 	switch r.Action {
@@ -271,7 +327,7 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 			return nil, false, ErrDisabled
 		}
 	case "create":
-		if !r.IfAbsent || d.Policy != r.Policy || d.Enabled == r.Disabled || !slices.Equal(d.Sources, r.Sources) {
+		if !r.IfAbsent || d.Policy != r.Policy || d.Enabled == r.Disabled || (r.Disabled && !sameReason(d.Reason, r.Reason)) || !slices.Equal(d.Sources, r.Sources) {
 			return nil, false, ErrConflict
 		}
 	case "rename":
@@ -279,7 +335,7 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 			return nil, false, ErrUncertain
 		}
 		d.Name = r.NewName
-		err = s.update(s.info.Revision, Event{"rename", "device", d.ID, "admin"}, func(tx *sql.Tx) error {
+		err = s.update(s.info.Revision, deviceEvent("rename", d.ID, r.Reason), func(tx *sql.Tx) error {
 			_, err := tx.Exec("UPDATE devices SET name=? WHERE id=?", d.Name, d.ID)
 			return err
 		})
@@ -287,6 +343,8 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 			return nil, false, err
 		}
 		return []Device{d}, true, nil
+	default:
+		return s.changeDevice(ctx, f, ds, found, r)
 	}
 	return []Device{d}, false, nil
 }
@@ -303,6 +361,10 @@ func (s *Store) provision(ctx context.Context, f config.File, r Request, ds []De
 		Created: time.Now().UTC().Format(time.RFC3339Nano),
 	}
 	d.URL = f.Recovery.PublicURL + "/d/" + d.ID
+	if !d.Enabled {
+		d.DisabledAt = &d.Created
+		d.Reason = r.Reason
+	}
 	if err := validate(f, append(ds, d)); err != nil {
 		return nil, false, err
 	}
@@ -318,8 +380,8 @@ func (s *Store) provision(ctx context.Context, f config.File, r Request, ds []De
 	if ctx.Err() != nil || s.checkPath() != nil {
 		return nil, false, ErrUncertain
 	}
-	err := s.update(s.info.Revision, Event{"create", "device", d.ID, "admin"}, func(tx *sql.Tx) error {
-		_, err := tx.Exec("INSERT INTO devices VALUES(?,?,?,?,?,?,?,?,?)", d.ID, d.Name, d.Enabled, d.Policy, string(src), d.Created, d.Generation, d.Signing, d.Exchange)
+	err := s.update(s.info.Revision, deviceEvent("create", d.ID, r.Reason), func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO devices VALUES(?,?,?,?,?,?,?,?,?,?,?)", d.ID, d.Name, d.Enabled, d.Policy, string(src), d.Created, d.Generation, d.Signing, d.Exchange, d.DisabledAt, d.Reason)
 		return err
 	})
 	if err != nil {

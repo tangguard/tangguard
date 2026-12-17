@@ -24,9 +24,16 @@ const usage = `Usage: tangguardctl --help | --version | version [--json]
        tangguardctl config check [--socket PATH] [--json]
        tangguardctl storage inspect|check [--socket PATH | --offline [DIRECTORY]] [--json]
        tangguardctl device create NAME (--disabled | --policy POLICY --allow-source CIDR ...) [--if-not-exists]
+       tangguardctl device disable NAME
+       tangguardctl device enable NAME [--policy POLICY] [--allow-source CIDR ...]
+       tangguardctl device source add|remove NAME CIDR
+       tangguardctl device source set NAME --allow-source CIDR ...
+       tangguardctl device policy set NAME --policy POLICY
+       tangguardctl device keys list NAME
        tangguardctl device list | inspect NAME | rename NAME NEW_NAME | binding NAME
        Device options: [--socket PATH] [--json]
-       Create and binding: [--luks-device /dev/PATH] [--luks-slot 0..31]`
+       Device mutations: [--reason TEXT] (persistent audit comment)
+       Create, enable and binding: [--luks-device /dev/PATH] [--luks-slot 0..31]`
 
 func run(args []string, stdout, stderr io.Writer) int {
 	var err error

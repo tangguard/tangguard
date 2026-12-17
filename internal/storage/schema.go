@@ -12,21 +12,24 @@ import (
 
 const (
 	applicationID = 0x54474c31 // TGL1
-	Schema        = 2
+	Schema        = 3
 	instanceSQL   = `CREATE TABLE instance (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
  id TEXT NOT NULL,
  created_at TEXT NOT NULL,
  revision INTEGER NOT NULL CHECK(revision>=0)
 ) STRICT`
-	eventsSQL = `CREATE TABLE administrative_events (
+	eventColumns = `CREATE TABLE administrative_events (
  revision INTEGER PRIMARY KEY CHECK(revision>=0),
  occurred_at TEXT NOT NULL,
  operation TEXT NOT NULL,
  resource_type TEXT NOT NULL,
  resource_id TEXT NOT NULL,
  reason TEXT NOT NULL
-) STRICT`
+`
+	legacyEventsSQL = eventColumns + ") STRICT"
+	// Match SQLite's stored SQL after ADD COLUMN, including whitespace.
+	eventsSQL = eventColumns + ", comment TEXT) STRICT"
 )
 
 type Info struct {
@@ -69,7 +72,7 @@ func create(conn *sql.Conn) (string, error) {
 	if _, err := tx.Exec("INSERT INTO instance VALUES(1,?,?,0)", id, now); err != nil {
 		return "", err
 	}
-	if _, err := tx.Exec("INSERT INTO administrative_events VALUES(0,?,'initialize','instance',?,'initial')", now, id); err != nil {
+	if _, err := tx.Exec("INSERT INTO administrative_events VALUES(0,?,'initialize','instance',?,'initial',NULL)", now, id); err != nil {
 		return "", err
 	}
 	return id, tx.Commit()
@@ -83,15 +86,19 @@ func verify(conn *sql.Conn, pin string) (Info, error) {
 	if row("PRAGMA application_id").Scan(&app) != nil || app != applicationID {
 		return Info{}, ErrInvalid
 	}
-	if row("PRAGMA user_version").Scan(&info.Schema) != nil || (info.Schema != 1 && info.Schema != Schema) {
+	if row("PRAGMA user_version").Scan(&info.Schema) != nil || info.Schema < 1 || info.Schema > Schema {
 		return Info{}, ErrSchema
 	}
 	var healthy string
 	var count int
 	objects := 2
-	if info.Schema == 2 {
+	if info.Schema >= 2 {
+		definition := devicesSQL
+		if info.Schema == 2 {
+			definition = devicesV2
+		}
 		objects += 2 // WITHOUT ROWID table and unique name index
-		if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql=?", devicesSQL).Scan(&count) != nil || count != 1 ||
+		if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql=?", definition).Scan(&count) != nil || count != 1 ||
 			row("SELECT count(*) FROM sqlite_schema WHERE type='index' AND tbl_name='devices' AND sql IS NULL").Scan(&count) != nil || count != 1 {
 			return Info{}, ErrInvalid
 		}
@@ -104,10 +111,14 @@ func verify(conn *sql.Conn, pin string) (Info, error) {
 			return Info{}, ErrInvalid
 		}
 	}
+	events := eventsSQL
+	if info.Schema < 3 {
+		events = legacyEventsSQL
+	}
 	if row("PRAGMA integrity_check").Scan(&healthy) != nil || healthy != "ok" ||
 		row("PRAGMA foreign_key_check").Scan() != sql.ErrNoRows ||
 		row("SELECT count(*) FROM sqlite_schema").Scan(&count) != nil || count != objects ||
-		row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql IN (?,?)", instanceSQL, eventsSQL).Scan(&count) != nil || count != 2 {
+		row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql IN (?,?)", instanceSQL, events).Scan(&count) != nil || count != 2 {
 		return Info{}, ErrInvalid
 	}
 	if row("SELECT id, created_at, revision FROM instance WHERE singleton=1").Scan(&info.InstanceID, &info.CreatedAt, &info.Revision) != nil || !info.Valid() {

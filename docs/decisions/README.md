@@ -38,3 +38,4 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0034 · Portable installations with a pinned identity](0034-portable-installations.md) — Accepted
 - [0035 · Provisional migrations and bounded shutdown](0035-unattended-updates.md) — Accepted
 - [0036 · One operational writer behind a local socket](0036-local-administration.md) — Accepted
+- [0037 · One local enablement flag and explicit permanent cleanup](0037-device-lifecycle.md) — Accepted
