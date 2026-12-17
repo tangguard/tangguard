@@ -34,7 +34,7 @@ static void allow(int fd, const char *path, unsigned long long rights)
     close(rule.parent_fd);
 }
 
-static void restrict_worker(void)
+static int restrict_worker(const char *dir)
 {
     int abi = syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION);
     CHECK(abi >= 1);
@@ -45,14 +45,14 @@ static void restrict_worker(void)
     if (abi >= 3) policy.handled_access_fs |= LANDLOCK_ACCESS_FS_TRUNCATE;
     int fd = syscall(SYS_landlock_create_ruleset, &policy, sizeof(policy.handled_access_fs), 0);
     CHECK(fd >= 0);
-    allow(fd, "A", LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR);
+    allow(fd, dir, LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR);
     allow(fd, "/usr/libexec/tangd", LANDLOCK_ACCESS_FS_EXECUTE | LANDLOCK_ACCESS_FS_READ_FILE);
     allow(fd, "/lib/x86_64-linux-gnu", LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_EXECUTE);
     allow(fd, "/lib64", LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_EXECUTE);
     CHECK(prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0);
     CHECK(syscall(SYS_landlock_restrict_self, fd, 0) == 0);
     close(fd);
-    printf("ABI=%d uid=%d ", abi, getuid());
+    return abi;
 }
 
 // Demonstrate composition for two specific calls, not a complete syscall policy.
@@ -72,6 +72,16 @@ static void filter_sample(void)
     CHECK(prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) == 0);
 }
 
+#ifdef RESOURCE_LAB
+int main(int argc, char **argv)
+{
+    CHECK(argc == 2 && getuid() != 0);
+    CHECK(restrict_worker(argv[1]) >= 6);
+    filter_sample();
+    execl("/usr/libexec/tangd", "tangd", argv[1], NULL);
+    return 1;
+}
+#else
 static const struct sockaddr_un address = { .sun_family = AF_UNIX, .sun_path = "B/test.sock" };
 
 static void worker(int filtered)
@@ -87,7 +97,7 @@ static void worker(int filtered)
     int writable = open("B/marker", O_WRONLY);
     CHECK(writable >= 0);
     close(writable);
-    restrict_worker();
+    printf("ABI=%d uid=%d ", restrict_worker("A"), getuid());
     if (filtered) filter_sample();
     int own = open("A/ES512.jwk", O_RDONLY);
     CHECK(own >= 0);
@@ -170,3 +180,4 @@ int main(void)
     if (getpid() == 1 && getuid() == 0) reboot(RB_POWER_OFF);
     return 0;
 }
+#endif
