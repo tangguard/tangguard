@@ -26,7 +26,9 @@ Use an exact bodyless GET without query or path normalization for these diagnost
 | `/v1/storage/check` | Recheck the open database, path identity, integrity, schema and audit consistency under serialization |
 | `/v1/config/check` | Validate configured YAML without activating it |
 
-For [device administration](devices.md#local-provisioning) use `POST /v1/devices` with `application/json`, a compact [Request](../../internal/storage/devices.go) without trailing newline, maximum 4096 bytes. Actions: create, list, inspect, rename, binding, enable, disable, source.add, source.remove, source.set, policy.set, keys.list. A supplied instance pin is checked before mutation. The daemon uses its active configuration. The optional `reason` on mutations is a persistent local audit comment.
+For [device administration](devices.md#local-provisioning) use `POST /v1/devices` with `application/json`, a compact [Request](../../internal/storage/devices.go) without trailing newline, maximum 4096 bytes. Actions: create, list, inspect, rename, binding, enable, disable, source.add, source.remove, source.set, policy.set, keys.list, purge.preview, purge.commit. A supplied instance pin is checked before mutation. The daemon uses its active configuration. The optional `reason` on mutations is a persistent local audit comment.
+
+`purge.preview` returns the revision and inventory digest under serialization. The CLI holds no transaction or lock during confirmation. `purge.commit` requires the instance pin, name, device ID, revision, digest and explicit key-loss acknowledgement, plus missing-key acknowledgement when applicable. The daemon rechecks the target and current inventory before committing intent. See [permanent cleanup](devices.md#permanent-cleanup).
 
 Use `tangguardctl` and `tangguard` from the same development build. Until the first supported release, the v1 administrative protocol may change between builds. From that release onward, breaking changes require a new protocol version.
 

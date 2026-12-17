@@ -12,7 +12,7 @@ import (
 
 const (
 	applicationID = 0x54474c31 // TGL1
-	Schema        = 3
+	Schema        = 4
 	instanceSQL   = `CREATE TABLE instance (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
  id TEXT NOT NULL,
@@ -63,7 +63,7 @@ func create(conn *sql.Conn) (string, error) {
 	defer tx.Rollback()
 	for _, stmt := range []string{
 		fmt.Sprintf("PRAGMA application_id=%d", applicationID),
-		fmt.Sprintf("PRAGMA user_version=%d", Schema), instanceSQL, eventsSQL, devicesSQL,
+		fmt.Sprintf("PRAGMA user_version=%d", Schema), instanceSQL, eventsSQL, devicesSQL, purgesSQL,
 	} {
 		if _, err := tx.Exec(stmt); err != nil {
 			return "", err
@@ -92,6 +92,12 @@ func verify(conn *sql.Conn, pin string) (Info, error) {
 	var healthy string
 	var count int
 	objects := 2
+	if info.Schema >= 4 {
+		objects++
+		if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql=?", purgesSQL).Scan(&count) != nil || count != 1 || !validPurgeHistory(conn) {
+			return Info{}, ErrInvalid
+		}
+	}
 	if info.Schema >= 2 {
 		definition := devicesSQL
 		if info.Schema == 2 {
@@ -103,11 +109,11 @@ func verify(conn *sql.Conn, pin string) (Info, error) {
 			return Info{}, ErrInvalid
 		}
 		var auditOK bool
-		if row(`SELECT count(*)=(SELECT count(*) FROM devices)
+		if info.Schema < 4 && (row(`SELECT count(*)=(SELECT count(*) FROM devices)
 			AND count(DISTINCT resource_id)=count(*)
 			AND count(devices.id)=count(*)
 			FROM administrative_events LEFT JOIN devices ON devices.id=resource_id
-			WHERE resource_type='device' AND operation='create'`).Scan(&auditOK) != nil || !auditOK {
+			WHERE resource_type='device' AND operation='create'`).Scan(&auditOK) != nil || !auditOK) {
 			return Info{}, ErrInvalid
 		}
 	}

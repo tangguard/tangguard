@@ -19,7 +19,7 @@ tangguardctl device rename homeserver nas
 tangguardctl device binding nas --luks-device /dev/example --luks-slot 1 --json
 ```
 
-Names are case-sensitive, 1–63 ASCII letters, digits, dots, underscores or hyphens starting with a letter or digit. Rename preserves the random 128-bit ID, URL suffix and keys. Limit 1024 devices and 32 repeatable `--allow-source` CIDRs per device. Enabled creation requires an effective assignment. Schema 3 supports restricted unattended recovery assignments; neither unrestricted consent nor approval backend enrollment is available yet. `create --disabled` takes no policy or sources and provisions keys without recovery.
+Names are case-sensitive, 1–63 ASCII letters, digits, dots, underscores or hyphens starting with a letter or digit. Rename preserves the random 128-bit ID, URL suffix and keys. Limit 1024 devices and 32 repeatable `--allow-source` CIDRs per device. Enabled creation requires an effective assignment. The daemon supports restricted unattended recovery assignments; neither unrestricted consent nor approval backend enrollment is available yet. `create --disabled` takes no policy or sources and provisions keys without recovery.
 
 Creation rejects duplicates. `--if-not-exists` accepts only an identical healthy registration (same state, current disable reason, policy and normalized source set) and reports `changed: false`. Audit-only comments do not affect matching. A mismatch returns `device_conflict`. After interrupted output inspect before retrying. Back up the installation after changes. `storage check` reports degraded inventories, including unpublished trees. Never move an unregistered tree into service.
 
@@ -44,9 +44,25 @@ An alternative to staged commissioning is `device enable workstation --policy un
 
 [Disabling](../decisions/0037-device-lifecycle.md) is possible even with unhealthy keys. It retains the name, keys, policy and sources. Repeating `disable` with a new `--reason` edits the current reason without changing `disabled_at`; omission preserves it. Local `list` and `inspect` expose the current reason; JSON uses `disabled_reason` and `disabled_at`, null when absent. Only enabling clears both.
 
-All device mutations accept `--reason TEXT`. Use 1–256 Unicode code points, nonblank, without controls, line separators or bidirectional controls. Each committed change retains its own comment in the local audit history, including after re-enablement and future purge. Keep secrets out of comments and command arguments. Only `disable` and `create --disabled` also set the current disable reason. Read-only operations reject `--reason`; no-op requests append no event.
+All device mutations accept `--reason TEXT`. Use 1–256 Unicode code points, nonblank, without controls, line separators or bidirectional controls. Each committed change retains its own comment in the local audit history, including after re-enablement and purge. Keep secrets out of comments and command arguments. Only `disable` and `create --disabled` also set the current disable reason. Read-only operations reject `--reason`; no-op requests append no event.
 
 `list`, `inspect` and `keys list` report [maintenance](../security-defaults.md) for the current pair using the assigned schedule or defaults for unassigned devices. Advisories never change eligibility.
+
+## Permanent cleanup
+
+Only a disabled registration can be purged. Preview the target without changing it:
+
+```sh
+tangguardctl device purge workstation --dry-run --json
+```
+
+**Deletion is irreversible through TangGuard.** Verify every dependent volume has another tested recovery method: an independent Tang binding, local passphrase or recovery key. The server cannot discover which volumes still depend on this registration.
+
+`tangguardctl device purge workstation --reason "Hardware recycled"` displays the identity, disable reason and inventory, then requires typing `purge workstation` at the controlling terminal. For automation supply both `--confirm-device-id ID` and `--acknowledge-key-loss`. Use the immutable ID from the commissioning record, not a fresh lookup by a potentially reused name. JSON commits require both flags. There is no force option.
+
+If registered keys are already missing, review the dry run and additionally supply `--acknowledge-missing-keys`. This cannot override corrupt keys, unexpected entries, links, ownership or permission errors, or an unsafe storage root. A stale preview requires a fresh review. On ambiguous output inspect the original ID and name before retrying.
+
+Once confirmed, deletion can resume automatically on restart. A blocked purge shows `purge_pending`, `purge_requested_at` and `purge_error` on inspection. Resolve the storage problem and restart or repeat the confirmed command without a new reason. While pending the registration cannot be changed or used for recovery. Only durable completion releases the name. A replacement gets a new ID, keys and assignments. Follow the [backup guidance](../deployment/backup-and-restore.md#after-a-device-purge).
 
 ## Workers and recovery
 

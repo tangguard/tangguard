@@ -29,6 +29,12 @@ Provide the expected instance identity separately from shared policy YAML. Restr
 4. Validate server time and denial remainders. Rehearse existing disposable bindings on the replacement using the original URLs in isolated DNS or an isolated network. Verify denial and manual recovery as well as successful old and new bindings. Confirm no pending authority survived.
 5. Promote one verified instance, restore routing and backend connectivity, then capture a new recovery point. Rebuild any returning former primary from the current authoritative state before reuse.
 
+## After a device purge
+
+Take a new coordinated backup after completion. Purge removes managed files and registrations from the active installation, not audit comments or earlier copies. Review Borgmatic retention, snapshots and replicas separately. Logical deletion is not forensic erasure.
+
+Before starting a restored instance reconcile purge history against independently retained device IDs and revisions. An earlier backup can restore deleted keys and authorization; keep it fenced until later restrictions and purges have been reapplied. A backup containing a committed purge intent resumes deletion at daemon startup. Never substitute a replacement device based on its name.
+
 ## Restoring an approval backend
 
 Home Assistant configuration backups can include the full client identity of each installation. Protect the live configuration directory, encrypted backups and downloaded copies; store the backup decryption capability separately. Treat an unprotected export like a private key. See [ADR-0028](../decisions/0028-backend-credential-recovery.md).
