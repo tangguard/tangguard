@@ -54,7 +54,7 @@ Validate a candidate against **all** assignments before activation. Reject unres
 
 **CLI-001.** The local CLI is the administrative authority. Specify provisioning, inspection, backend registration/revocation and suspension workflows with non-secret output, stable failure codes and explicit handling of partial writes. No arbitrary remote command execution. Key deletion, private export and root CA management remain local.
 
-The first command performs [file preflight](configuration.md#offline-validation). Device operations below are planned:
+The first command performs [file preflight](configuration.md#offline-validation). See [device administration](devices.md#ongoing-administration) for currently supported operations. Protected assignments and rotation are planned.
 
 ```text
 tangguardctl config validate
@@ -66,11 +66,11 @@ tangguardctl device inspect laptop --json
 tangguardctl device keys list laptop
 tangguardctl device rename laptop personal-laptop
 tangguardctl device keys rotate personal-laptop
-tangguardctl device suspend personal-laptop
-tangguardctl device resume personal-laptop
+tangguardctl device disable personal-laptop --reason "Reported missing"
+tangguardctl device enable personal-laptop
 ```
 
-Support structured JSON output for automation. Provide list, source add/remove, policy reassignment, timing overrides, retirement, key inventory and explicit historical key retirement. Return the immutable ID, recovery URL and verified signing thumbprint to the local operator; keep URLs out of logs. Register backends locally, grant explicit device scopes and revoke by stable identity. Stage scope and assignment together or keep a new device disabled until both validate. Rename preserves ID, keys and bindings. Retiring a device never deletes keys.
+Support structured JSON output for automation. Provide list, source add/remove/set, policy reassignment, timing overrides, disablement, key inventory and explicit historical key retirement. Return the immutable ID, recovery URL and verified signing thumbprint to the local operator; keep URLs out of logs. Register backends locally, grant explicit device scopes and revoke by stable identity. Stage scope and assignment together or keep a new device disabled until both validate. Rename preserves ID, keys and bindings. Disabling a device never deletes keys.
 
 **CLI-001 · Maintenance.** `device list`, `device inspect` and `device keys list` MUST surface the server's [rotation recommendations](../security-defaults.md) on demand, even on unattended-only installations. In human mode show a concise warning naming the device, affected roles and UTC due date for upcoming or due rotation; distinguish retained-key review and unknown age. Suggest migration verification, never deletion by age. Coalesce identical dates. Keep unrelated commands quiet.
 

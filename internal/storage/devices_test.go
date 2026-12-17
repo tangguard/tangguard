@@ -32,7 +32,7 @@ func setupDevices(t *testing.T) (*Store, config.File) {
 
 func TestRealUpgrade(t *testing.T) {
 	s, f := setupDevices(t)
-	if _, err := s.conn.ExecContext(t.Context(), "DROP TABLE devices; PRAGMA user_version=1"); err != nil {
+	if _, err := s.conn.ExecContext(t.Context(), "DROP TABLE devices; ALTER TABLE administrative_events DROP COLUMN comment; PRAGMA user_version=1"); err != nil {
 		t.Fatal(err)
 	}
 	dir, info := s.dir, s.Info()
@@ -57,7 +57,7 @@ func TestRealUpgrade(t *testing.T) {
 			if _, err := Inspect(dir, ""); err != ErrLocked {
 				t.Fatal("lost lock", err)
 			}
-			info.Schema = 2
+			info.Schema = Schema
 			if got, err := store.Snapshot(true); err != nil || got != info {
 				t.Fatal(got, err)
 			}

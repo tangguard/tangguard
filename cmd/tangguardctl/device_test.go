@@ -22,6 +22,24 @@ import (
 	"github.com/tangguard/tangguard/internal/storage"
 )
 
+func TestAuditReasonOptions(t *testing.T) {
+	for _, args := range [][]string{
+		{"create", "nas", "--disabled"}, {"create", "nas", "--policy", "unattended", "--allow-source", "192.0.2.1/32"},
+		{"enable", "nas"}, {"disable", "nas"}, {"rename", "nas", "new"}, {"policy", "set", "nas", "--policy", "unattended"},
+		{"source", "add", "nas", "192.0.2.1/32"}, {"source", "remove", "nas", "192.0.2.1/32"}, {"source", "set", "nas", "--allow-source", "192.0.2.1/32"},
+	} {
+		r, _, ok := parseDevice(append(args, "--reason", "Local comment"))
+		if !ok || r.Reason == nil || *r.Reason != "Local comment" {
+			t.Fatal(args)
+		}
+	}
+	for _, args := range [][]string{{"list"}, {"inspect", "nas"}, {"keys", "list", "nas"}, {"binding", "nas"}} {
+		if _, _, ok := parseDevice(append(args, "--reason", "ignored")); ok {
+			t.Fatal(args)
+		}
+	}
+}
+
 func TestBindingFormats(t *testing.T) {
 	d := storage.Device{Enabled: true, Healthy: true, URL: "http://example.test/d/foo", Signing: "thumb"}
 	b, text := makeBinding(d, options{})
