@@ -1,6 +1,6 @@
 # Redistribution checks
 
-[RFC-010 evidence](research/RFC-010.md) · [Dependency admission](dependencies.md)
+[RFC-010 evidence](research/RFC-010.md) · [AMD64 source collection trial](research/TG-004-sources.md) · [Dependency admission](dependencies.md)
 
 [ADR-0030](decisions/0030-project-licensing.md) selects [Apache-2.0](../LICENSE) for original project work. Give recipients the license, mark modified files prominently, retain relevant source notices and reproduce applicable NOTICE attribution under §4. Use `SPDX-License-Identifier: Apache-2.0` where a file needs an explicit identifier. Never replace upstream headers. These release requirements do not declare the research image ready to ship.
 
