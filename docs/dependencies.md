@@ -21,6 +21,10 @@ For each admission add a record here or link a version-controlled record in the 
 - Approved upstream owner, channel, supported range, exact pin/lock location, authenticity checks, license and redistribution obligations.
 - Direct and transitive inventory reference including linked or bundled code, required regression tests, replacement strategy and approval link. Track exact resolved versions in the build inventory rather than copying every lock entry here.
 
+### TG-004A Tang worker — approved
+
+[Administrator admission](https://github.com/tangguard/tangguard/issues/12#issuecomment-7804810886) covers the Debian 13 runtime graph and verified compatible security updates. See the [worker dependency and isolation review](research/TG-004A.md) for architecture-specific pins, parser risk and verification gates.
+
 ### TG-002 YAML parser — approved
 
 For [configuration v1](specifications/configuration.md), prefer **`go.yaml.in/yaml/v4` v4.0.0**, tier 2 runtime, maintained by the YAML organization. TangGuard server maintainers own updates. The parser runs in-process in the CLI and daemon, with the caller's privileges. Give it only bounded local configuration bytes, never PKI, device keys or network payloads. Treat even invalid input as sensitive. Keep the node-to-policy conversion separate so a replacement can run against the same fixtures.
