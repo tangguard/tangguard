@@ -53,6 +53,10 @@ After `./scripts/dev runtime` or `./scripts/dev runtime-check`, use
 `localhost/tangguard:dev` without rebuilding, executing or publishing it.
 See [release inventories](release.md) for output paths and scope. Run fixture
 tests with `python3 -IB -m unittest discover -s scripts/release/tests`.
+Run `./scripts/dev runtime-notices` after inventory generation to create
+`dist/linux-<arch>/notices.tar.gz` offline. This step only needs Python
+and the native platform export. Rebuild older images to include Go's
+`PATENTS` grant before generating a new inventory.
 
 ## Runtime image
 

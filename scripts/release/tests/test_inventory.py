@@ -12,6 +12,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import inventory as inv
+import notices
 
 
 def package(name, version, source=""):
@@ -27,6 +28,11 @@ def layer(files):
     with tarfile.open(fileobj=buffer, mode="w") as archive:
         for name, data in files.items():
             member = tarfile.TarInfo(name)
+            if isinstance(data, str):
+                member.type = tarfile.SYMTYPE
+                member.linkname = data
+                archive.addfile(member)
+                continue
             member.size = len(data)
             archive.addfile(member, io.BytesIO(data))
     return buffer.getvalue()
@@ -54,8 +60,86 @@ class InventoryTests(unittest.TestCase):
             layers=[self.put("layer.v1.tar+gzip", gzip.compress(data)) for data in layers],
         )
         descriptor = self.put("manifest.v1+json", json.dumps(manifest).encode())
+        descriptor["annotations"] = {"org.opencontainers.image.ref.name": "runtime"}
         (self.root / "index.json").write_text(json.dumps(dict(manifests=[descriptor])))
         return diffs
+
+    def test_notices(self):
+        prefix = "usr/share/doc/"
+        first = {
+            inv.STATUS: package("example", "1") + package("gone", "1"),
+            prefix + "example/copyright": b"old",
+            prefix + "gone": "example",
+        }
+        second = {
+            inv.STATUS: package("example", "2"),
+            prefix + "example/copyright": b"new",
+            **dict.fromkeys(inv.ARTIFACTS, b"app"),
+            **{f"usr/share/common-licenses/{name}": b"license" for name in notices.REQUIRED},
+            "usr/share/common-licenses/GPL": "GPL-3",
+        }
+        diffs = self.fixture(layer(first), layer(second))
+        report = inv.inventory(self.root, "arm64", diffs)
+        dest = self.root / "output"
+        dest.mkdir()
+        (dest / "image").symlink_to(self.root)
+        evidence = dest / "redistribution.json"
+        evidence.write_text(json.dumps(report))
+        output = dest / "notices.tar.gz"
+        notices.collect(dest)
+        original = output.read_bytes()
+        notices.collect(dest)
+        self.assertEqual(original, output.read_bytes())
+        with tarfile.open(output) as archive:
+            index = json.load(archive.extractfile("index.json"))
+            self.assertEqual(index["image"], report["image"])
+            self.assertTrue(all(m.isfile() and m.mtime == 0 for m in archive))
+            for row in index["packages"]:
+                data = archive.extractfile(row["notice"]).read()
+                self.assertEqual(data, b"old" if row["version"] == "1" else b"new")
+                self.assertEqual(index["sha256"][row["notice"]], hashlib.sha256(data).hexdigest())
+            self.assertEqual(archive.extractfile("common-licenses/GPL").read(), b"license")
+        report["packages"].pop()
+        evidence.write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, "inventory differs"):
+            notices.collect(dest)
+        self.assertFalse(output.exists())
+
+    def test_notice_failures(self):
+        doc = "usr/share/doc/example"
+        snapshot = inv.packages(package("example", "1"), "arm64")
+        for files in [
+            {},
+            {doc: "absent"},
+            {doc: "example"},
+            {doc: "../other"},
+            {doc + "/copyright": "/etc/passwd"},
+            {doc + "/copyright": b" "},
+            {"usr/share/.wh.common-licenses": b""},
+        ]:
+            with self.subTest(files=files), self.assertRaises(ValueError):
+                notices.Notices().visit(io.BytesIO(layer(files)), snapshot)
+        collector = notices.Notices()
+        collector.visit(io.BytesIO(layer({doc + "/copyright": b"one"})), snapshot)
+        with self.assertRaisesRegex(ValueError, "missing common license"):
+            collector.finish({})
+        with self.assertRaisesRegex(ValueError, "conflicting notice"):
+            collector.visit(io.BytesIO(layer({doc + "/copyright": b"two"})), None)
+
+    def test_reused_layout(self):
+        layers = self.fixture(
+            layer({inv.STATUS: package("example", "1"), **dict.fromkeys(inv.ARTIFACTS, b"data")})
+        )
+        index = self.root / "index.json"
+        selected = json.loads(index.read_bytes())["manifests"][0]
+        index.write_text(json.dumps(dict(manifests=[{"digest": "obsolete"}, selected])))
+        self.assertEqual(
+            inv.inventory(self.root, "arm64", layers)["image"]["digest"], selected["digest"]
+        )
+        for manifests in ([], [selected, selected]):
+            index.write_text(json.dumps(dict(manifests=manifests)))
+            with self.assertRaisesRegex(ValueError, "exactly one runtime"):
+                inv.inventory(self.root, "arm64", layers)
 
     def test_history(self):
         same = package("stable", "1:2.0-1")

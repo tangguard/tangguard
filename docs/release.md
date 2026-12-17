@@ -28,6 +28,35 @@ SHA-256 hashes, platform and decompressed layer hashes against the engine
 snapshot. It reads tar members without extracting them. This establishes
 internal consistency, not publisher identity. Use a single local writer.
 
+## Notice archive
+
+`./scripts/dev runtime-notices` checks the native platform's existing
+`redistribution.json` against a fresh reading of the unique `runtime`
+reference. It verifies the blobs and image digest without starting a
+container, accessing a network or extracting image paths on the host.
+Running the inventory command again invalidates the previous notice archive.
+
+The [collector](../scripts/release/notices.py) writes `notices.tar.gz`
+alongside the inventory. Its `index.json` identifies the platform manifest,
+maps each package record to its notice, and gives SHA-256 checksums for
+every payload. Contents:
+
+- `debian/<package>/<version>/<architecture>/copyright` preserves the
+  copyright text visible during each installation, including superseded
+  and removed revisions.
+- `common-licenses/` contains Debian's common texts and aliases. The
+  collector follows sibling links within its in-memory layer view. It
+  writes only regular files to the archive.
+- `tangguard/`, `go/`, `go-sqlite3/` and `go-yaml/` contain the application
+  licenses, Go patent grant and YAML notice copied from the build.
+
+Missing or conflicting evidence, unexpected documentation layouts, unsafe
+links and documentation whiteouts require review. The collector sorts paths,
+normalizes timestamps and ownership, and checks every member before replacing
+the output. Compare the archive digest across repeated runs with the same
+inputs and toolchain. This preserves the supplied texts; it does not infer
+license expressions or determine whether the complete release is compliant.
+
 ## Interpretation
 
 Each package record starts at the layer where the name/architecture first
