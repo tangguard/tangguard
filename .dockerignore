@@ -1,26 +1,25 @@
+# Only traverse the Go source trees. Podman prunes excluded parents
+# before it evaluates recursive exceptions for their children.
 *
+!cmd
+!internal
+**/*.*
+!cmd/**/*.go
+!internal/**/*.go
+**/*_test.go
+**/.*
+**/testdata
+**/secrets
+**/credentials
+**/id_rsa
+**/id_ed25519
+
+# Build inputs and runtime packaging
 !Containerfile
 !go.mod
 !go.sum
 !Makefile
 !LICENSE
-!cmd
-cmd/**
-!cmd/tangguard
-!cmd/tangguardctl
-cmd/*/**
-!cmd/*/*.go
-!internal
-internal/**
-!internal/admin
-!internal/config
-!internal/sqlite
-!internal/storage
-!internal/version
-!internal/worker
-internal/*/**
-!internal/*/*.go
-**/*_test.go
 !launcher/worker.c
 !scripts/check-linkage
 !third_party/go-yaml/LICENSE-MIT

@@ -1,0 +1,47 @@
+#!/bin/bash
+# Compare the builder's actual COPY result with synthetic inputs only.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+engine=${1:?specify docker or podman}
+lab=$(mktemp -d)
+trap 'rm -rf "$lab"' EXIT
+
+included=(
+    Containerfile Makefile LICENSE go.mod go.sum
+    cmd/new/main.go internal/new/nested/package/source.go
+    launcher/worker.c scripts/check-linkage third_party/go-yaml/LICENSE-MIT
+    containers/entrypoint.sh containers/getting-started.txt
+)
+excluded=(
+    .env config.yaml data/state.db .git/config bin/tangguard
+    experiments/lab/probe.go launcher/test/probe.c scripts/dev
+    containers/local.env third_party/local.key
+    cmd/new/main_test.go cmd/new/testdata/sample.go cmd/new/id_rsa
+    internal/new/nested/package/source_test.go internal/new/credentials
+    internal/new/secrets/private.go internal/new/.hidden.go
+    internal/new/.env.local internal/new/config.local.yaml
+    internal/new/nested/package/{key.jwk,client.pem,client.key,client.p12,client.pfx,state.db}
+)
+for file in "${included[@]}" "${excluded[@]}"; do
+    mkdir -p "$(dirname "$lab/context/$file")"
+    printf 'fixture\n' > "$lab/context/$file"
+done
+cp .dockerignore "$lab/context/"
+"$engine" build --network=none --output "type=local,dest=$lab/out" -f - "$lab/context" <<'EOF'
+FROM scratch
+COPY . /
+EOF
+export LC_ALL=C
+printf '%s\n' "${included[@]}" | sort > "$lab/expected"
+find "$lab/out" -type f -printf '%P\n' | sort > "$lab/actual"
+diff -u "$lab/expected" "$lab/actual"
+
+# An unrecognized extensionless file could also be a package directory.
+# Ensure the wrapper refuses this fixture before starting a real build.
+mkdir -p "$lab/guard/"{scripts,cmd,internal/new/nested}
+cp scripts/dev "$lab/guard/scripts/dev"
+touch "$lab/guard/internal/new/nested/token"
+if CONTAINER_ENGINE="$engine" "$lab/guard/scripts/dev" runtime >"$lab/log" 2>&1; then
+    exit 1
+fi
+grep -q 'extensionless files' "$lab/log"
