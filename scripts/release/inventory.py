@@ -203,6 +203,15 @@ def inventory(layout, arch, expected_layers, *, visit=None):
     )
 
 
+def verified_inventory(dest, *, visit=None):
+    expected = json.loads((dest / "redistribution.json").read_bytes())
+    arch = expected["image"]["platform"].removeprefix("linux/")
+    diffs = [layer["diff_id"] for layer in expected["image"]["layers"]]
+    report = inventory(dest / "image", arch, diffs, visit=visit)
+    check(report == expected, "redistribution inventory differs from image")
+    return report
+
+
 def main(engine, runtime):
     os.umask(0o077)
     tag = "localhost/tangguard:dev"
@@ -213,6 +222,7 @@ def main(engine, runtime):
     dest.mkdir(parents=True, exist_ok=True)
     output = dest / "redistribution.json"
     (dest / "notices.tar.gz").unlink(missing_ok=True)
+    (dest / "debian-sources.tar").unlink(missing_ok=True)
     output.unlink(missing_ok=True)
     transport = "containers-storage" if runtime == "podman" else "docker-daemon"
     layout = dest / "image"
