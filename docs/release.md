@@ -76,6 +76,36 @@ or packages installed and removed within one build step. Review layout
 changes together with the Containerfile and repeat independent checks
 against dpkg and the [source trial](research/TG-004-sources.md).
 
+## Application sources
+
+Use a clean checkout of the reviewed revision. Prepare `./scripts/dev image`
+and the native runtime inventory first. The following commands run without
+network access or host mounts:
+
+```sh
+./scripts/dev source-archive
+./scripts/dev source-verify
+```
+
+`source-archive` exports HEAD with `git archive` and adds `REVISION` plus
+a file-based Go module proxy from a fresh, verified module cache. The single
+`dist/tangguard-source.tar.gz` can be used on both supported architectures.
+Keep the archive from one build and verify that same file on each native
+platform before release. See [BUILDING.md](../BUILDING.md) for recipient
+instructions. Refresh the documented Go checksums with the compiler pin.
+
+`source-verify` runs the trusted archive's build in a fresh non-root
+development container with the image's module proxy hidden. It checks the
+revision against HEAD, verifies the module inputs, runs `make build` and
+compares all three executables and seven notice files byte-for-byte against
+the verified native OCI inventory. It tests reconstruction, not authenticity
+of an arbitrary archive or reproducibility of the full OCI manifest.
+
+In the AMD64 comparison, `go mod vendor` omitted the embedded `h1:` module
+checksums, changed both Go executable hashes and broke notice lookup with
+`go list -m`. The file proxy preserved both the original module archives
+and the existing build procedure. No vendored tree is tracked in Git.
+
 ## Debian source collection
 
 Run `./scripts/dev runtime-sources` after `runtime-inventory` on the native
