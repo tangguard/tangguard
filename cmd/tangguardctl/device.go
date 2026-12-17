@@ -152,6 +152,9 @@ func makeBinding(d storage.Device, o options) (*binding, string) {
 }
 
 func deviceCommand(args []string, out, diag io.Writer) int {
+	if args[0] == "purge" {
+		return purgeCommand(args[1:], out, diag)
+	}
 	r, o, ok := parseDevice(args)
 	if !ok {
 		fmt.Fprintln(diag, usage)
@@ -159,21 +162,25 @@ func deviceCommand(args []string, out, diag io.Writer) int {
 	}
 	res, err := admin.DeviceQuery(o.socket, r)
 	if err != nil {
-		if o.json {
-			_ = json.NewEncoder(out).Encode(struct {
-				Schema int    `json:"schema_version"`
-				Error  string `json:"error"`
-			}{1, err.Error()})
-		} else {
-			fmt.Fprintln(diag, "TangGuard:", err)
-		}
-		return 1
+		return deviceError(out, diag, o.json, err)
 	}
 	if err = writeDevices(out, r.Action, res, o); err != nil {
 		fmt.Fprintln(diag, "cannot write output")
 		return 1
 	}
 	return 0
+}
+
+func deviceError(out, diag io.Writer, machine bool, err error) int {
+	if machine {
+		_ = json.NewEncoder(out).Encode(struct {
+			Schema int    `json:"schema_version"`
+			Error  string `json:"error"`
+		}{1, err.Error()})
+	} else {
+		fmt.Fprintln(diag, "TangGuard:", err)
+	}
+	return 1
 }
 
 func writeDevices(out io.Writer, action string, res admin.Response, o options) error {
@@ -197,6 +204,10 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 			fmt.Fprintf(&text, "%s\t%t\t%s\t%t\t%s\t%s\n", d.Name, d.Enabled, d.Policy, d.Healthy, d.ID, reason)
 		}
 		for _, d := range res.Devices {
+			if d.Pending {
+				fmt.Fprintf(&text, "%s: permanent purge pending; name reserved\n", d.Name)
+				continue
+			}
 			maintenanceText(&text, d, false)
 		}
 	} else {
@@ -221,6 +232,9 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 		}
 		if d.Reason != nil {
 			fmt.Fprintln(&text, "Disable reason:", *d.Reason)
+		}
+		if d.Pending {
+			fmt.Fprintln(&text, "Permanent purge pending since:", d.RequestedAt, "\nPurge error:", d.PurgeError, "\nName reserved. Inspect storage and retry purge.")
 		}
 		maintenanceText(&text, d, true)
 		if d.Healthy {

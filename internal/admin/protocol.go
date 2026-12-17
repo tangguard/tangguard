@@ -236,7 +236,7 @@ func query(socket, endpoint string, body []byte) (Response, error) {
 	}
 	switch {
 	case endpoint == devices && resp.StatusCode == http.StatusUnprocessableEntity:
-		for _, e := range []error{storage.ErrRequest, storage.ErrDisabled, storage.ErrConflict, storage.ErrKeys, storage.ErrNotFound, storage.ErrConfig, storage.ErrPin, storage.ErrInvalid, storage.ErrUnsafe, storage.ErrWrite, storage.ErrMissing, storage.ErrUncertain} {
+		for _, e := range []error{storage.ErrEnabled, storage.ErrPending, storage.ErrMissingAck, storage.ErrStale, storage.ErrRequest, storage.ErrDisabled, storage.ErrConflict, storage.ErrKeys, storage.ErrNotFound, storage.ErrConfig, storage.ErrPin, storage.ErrInvalid, storage.ErrUnsafe, storage.ErrWrite, storage.ErrMissing, storage.ErrUncertain} {
 			if result.Error == e.Error() {
 				return Response{}, e
 			}

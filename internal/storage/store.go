@@ -34,12 +34,13 @@ var (
 )
 
 type Store struct {
-	mu   sync.Mutex
-	dir  string
-	lock *os.File
-	file os.FileInfo
-	conn *sql.Conn
-	info Info
+	mu         sync.Mutex
+	dir        string
+	lock       *os.File
+	file       os.FileInfo
+	devicesDir os.FileInfo
+	conn       *sql.Conn
+	info       Info
 }
 
 func (s *Store) Info() Info {
@@ -137,6 +138,11 @@ func open(data, pin string, offline bool) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{dir: dir, lock: lock}
+	s.devicesDir, err = os.Lstat(filepath.Join(dir, "devices"))
+	if err != nil {
+		s.Close()
+		return nil, ErrUnsafe
+	}
 	if err = s.validate(pin, offline); err != nil {
 		s.Close()
 		return nil, err
@@ -225,6 +231,11 @@ func (s *Store) Snapshot(check bool) (Info, error) {
 }
 
 func (s *Store) checkPath() error {
+	root := filepath.Join(s.dir, "devices")
+	dir, err := os.Lstat(root)
+	if err != nil || !os.SameFile(s.devicesDir, dir) || private(root, os.ModeDir|0700) != nil {
+		return ErrUnsafe
+	}
 	path := filepath.Join(s.dir, "state.db")
 	if err := private(path, 0600); err != nil {
 		return err

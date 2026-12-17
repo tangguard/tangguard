@@ -60,21 +60,40 @@ type Device struct {
 	Exchange    string              `json:"exchange_thumbprint"`
 	Healthy     bool                `json:"inventory_verified"`
 	URL         string              `json:"url"`
+	Pending     bool                `json:"purge_pending,omitempty"`
+	RequestedAt string              `json:"purge_requested_at,omitempty"`
+	PurgeError  string              `json:"purge_error,omitempty"`
+	Purge       *PurgePreview       `json:"purge,omitempty"`
+	intent      *purgeIntent
 }
 
 type Request struct {
-	Action   string   `json:"action"`
-	Name     string   `json:"name,omitempty"`
-	NewName  string   `json:"new_name,omitempty"`
-	Disabled bool     `json:"disabled,omitempty"`
-	Reason   *string  `json:"reason,omitempty"`
-	IfAbsent bool     `json:"if_not_exists,omitempty"`
-	Policy   string   `json:"policy,omitempty"`
-	Sources  []string `json:"allowed_sources,omitempty"`
-	Pin      string   `json:"instance_id,omitempty"`
+	Action       string        `json:"action"`
+	Name         string        `json:"name,omitempty"`
+	NewName      string        `json:"new_name,omitempty"`
+	Disabled     bool          `json:"disabled,omitempty"`
+	Reason       *string       `json:"reason,omitempty"`
+	IfAbsent     bool          `json:"if_not_exists,omitempty"`
+	Policy       string        `json:"policy,omitempty"`
+	Sources      []string      `json:"allowed_sources,omitempty"`
+	Pin          string        `json:"instance_id,omitempty"`
+	Confirmation *Confirmation `json:"confirmation,omitempty"`
 }
 
 func (r Request) Valid() bool {
+	if r.Action == "purge.preview" || r.Action == "purge.commit" {
+		if !namePattern.MatchString(r.Name) || r.Disabled || r.IfAbsent || r.NewName != "" || r.Policy != "" || len(r.Sources) > 0 {
+			return false
+		}
+		if r.Action == "purge.preview" {
+			return r.Confirmation == nil && r.Reason == nil
+		}
+		c := r.Confirmation
+		return c != nil && c.KeyLoss && encoded(c.ID, 16) && encoded(c.Digest, 32) && c.Revision > 0 && uuid.MatchString(r.Pin) && (r.Reason == nil || validReason(*r.Reason))
+	}
+	if r.Confirmation != nil {
+		return false
+	}
 	if r.Reason != nil && !validReason(*r.Reason) {
 		return false
 	}
@@ -158,12 +177,20 @@ func registrations(conn *sql.Conn, schema int) ([]Device, error) {
 	if rows.Err() != nil {
 		return nil, ErrInvalid
 	}
+	if schema >= 4 {
+		if err := loadIntents(conn, ds); err != nil {
+			return nil, err
+		}
+	}
 	return ds, nil
 }
 
 func validate(f config.File, ds []Device) error {
 	var snapshot config.Snapshot
 	for _, d := range ds {
+		if d.Pending {
+			continue
+		}
 		snapshot.Devices = append(snapshot.Devices, config.Device{ID: d.ID, Alias: d.Name, Enabled: d.Enabled, Policy: d.Policy, Sources: d.Sources})
 	}
 	if _, err := f.ValidateSnapshot(&snapshot); err != nil {
@@ -194,33 +221,38 @@ func (s *Store) Prepare(f config.File) error {
 	if s.info.Schema < Schema {
 		pin := s.info.InstanceID
 		from := s.info.Schema
-		if from == 2 {
+		if from >= 2 {
 			if _, err := registrations(s.conn, from); err != nil {
 				return err
 			}
 		}
 		err := s.Migrate(Migration{From: from, To: Schema, Apply: func(tx *sql.Tx) error {
-			if _, err := tx.Exec("ALTER TABLE administrative_events ADD COLUMN comment TEXT"); err != nil {
+			if from < 3 {
+				if _, err := tx.Exec("ALTER TABLE administrative_events ADD COLUMN comment TEXT"); err != nil {
+					return err
+				}
+				if from == 2 {
+					if _, err := tx.Exec("ALTER TABLE devices RENAME TO old_devices"); err != nil {
+						return err
+					}
+				}
+				if _, err := tx.Exec(devicesSQL); err != nil {
+					return err
+				}
+				if from == 2 {
+					// Schema 2 only allowed disabling at creation.
+					if _, err := tx.Exec(`INSERT INTO devices SELECT *,CASE WHEN enabled=0 THEN created_at END,NULL FROM old_devices`); err != nil {
+						return err
+					}
+					if _, err := tx.Exec("DROP TABLE old_devices"); err != nil {
+						return err
+					}
+				}
+			}
+			if _, err := tx.Exec(purgesSQL); err != nil {
 				return err
 			}
-			if from == 2 {
-				if _, err := tx.Exec("ALTER TABLE devices RENAME TO old_devices"); err != nil {
-					return err
-				}
-			}
-			if _, err := tx.Exec(devicesSQL); err != nil {
-				return err
-			}
-			if from == 2 {
-				// Schema 2 only allowed disabling at creation.
-				if _, err := tx.Exec(`INSERT INTO devices SELECT *,CASE WHEN enabled=0 THEN created_at END,NULL FROM old_devices`); err != nil {
-					return err
-				}
-				if _, err := tx.Exec("DROP TABLE old_devices"); err != nil {
-					return err
-				}
-			}
-			_, err := tx.Exec("PRAGMA user_version=3")
+			_, err := tx.Exec("PRAGMA user_version=4")
 			return err
 		}, Ready: func(conn *sql.Conn, source Info) error {
 			got, err := verify(conn, pin)
@@ -232,7 +264,7 @@ func (s *Store) Prepare(f config.File) error {
 			if err != nil {
 				return ErrInvalid
 			}
-			if !s.inventory(ds) {
+			if !s.upgradeInventory(ds) {
 				return ErrKeys
 			}
 			return validate(f, ds)
@@ -244,7 +276,10 @@ func (s *Store) Prepare(f config.File) error {
 			return err
 		}
 	}
-	return s.ValidateConfig(f)
+	if err := s.ValidateConfig(f); err != nil {
+		return err
+	}
+	return s.resumePurges()
 }
 
 // Unregistered trees remain isolated and cause a visible health failure.
@@ -258,7 +293,7 @@ func (s *Store) inventory(ds []Device) bool {
 		return false
 	}
 	for _, d := range ds {
-		if !s.healthy(d) {
+		if d.Pending || !s.healthy(d) {
 			return false
 		}
 	}
@@ -274,6 +309,9 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 	defer s.mu.Unlock()
 	if s.conn == nil || ctx.Err() != nil {
 		return nil, false, ErrUncertain
+	}
+	if s.info.Schema != Schema {
+		return nil, false, ErrSchema
 	}
 	if r.Pin != "" && r.Pin != s.info.InstanceID {
 		return nil, false, ErrPin
@@ -293,8 +331,14 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 		d := &ds[i]
 		d.URL = f.Recovery.PublicURL + "/d/" + d.ID
 		if r.Action == "list" || d.Name == r.Name {
-			d.Healthy = s.healthy(*d)
-			if r.Action == "list" || r.Action == "inspect" || r.Action == "keys.list" {
+			d.Healthy = !d.Pending && s.healthy(*d)
+			if d.Pending {
+				if _, err := s.purgeTree(*d, false); err != nil {
+					d.PurgeError = err.Error()
+				} else {
+					d.PurgeError = ErrPending.Error()
+				}
+			} else if r.Action == "list" || r.Action == "inspect" || r.Action == "keys.list" {
 				d.Maintenance = f.Policies[d.Policy].Rotation.Status(d.Created, time.Now().UTC())
 			}
 		}
@@ -317,6 +361,12 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 	d := *found
 	if r.Action == "inspect" || r.Action == "keys.list" {
 		return []Device{d}, false, nil
+	}
+	if r.Action == "purge.preview" || r.Action == "purge.commit" {
+		return s.purge(ctx, d, r)
+	}
+	if d.Pending {
+		return nil, false, ErrPending
 	}
 	if !d.Healthy && r.Action != "disable" {
 		return nil, false, ErrKeys
@@ -361,6 +411,10 @@ func (s *Store) provision(ctx context.Context, f config.File, r Request, ds []De
 		Created: time.Now().UTC().Format(time.RFC3339Nano),
 	}
 	d.URL = f.Recovery.PublicURL + "/d/" + d.ID
+	var reused bool
+	if err := s.conn.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM administrative_events WHERE resource_type='device' AND resource_id=?)", d.ID).Scan(&reused); err != nil || reused {
+		return nil, false, ErrInvalid
+	}
 	if !d.Enabled {
 		d.DisabledAt = &d.Created
 		d.Reason = r.Reason
