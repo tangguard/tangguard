@@ -13,6 +13,10 @@
 
 ## OCI images and binaries
 
+Use the [platform redistribution inventory](release.md) for the all-layer
+package history. The primary SPDX document describes the merged filesystem.
+Require both to identify the same platform manifest.
+
 Preserve Debian copyright files, their symlink targets and common licenses or provide verified equivalents. Include Go runtime and compiled dependency notices alongside standalone binaries and in the image. Keep package-level attribution even for tools that never run. Compare build graph, native linkage, dpkg records, filesystem and layers. Deleting a file in a later layer does not remove it from an earlier distributed layer.
 
 For network releases provide matching machine-readable source alongside binaries at no additional charge. Archive exact source packages (`.dsc` and every referenced file), patches, preferred modification sources, build and installation scripts and relevant configuration. Include our own release sources and build recipes. Ensure each archived item may itself be redistributed. Verify hashes and demonstrate reconstruction. Index by image digest and platform, not a moving tag. A public upstream URL or SBOM alone is insufficient.

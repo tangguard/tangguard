@@ -40,11 +40,13 @@ jobs:
           persist-credentials: false
       - run: bash scripts/check-build-context docker
       - run: bash scripts/check-build-context podman
+      - run: python3 -IB -m unittest discover -s scripts/release/tests
       - run: ./scripts/dev image
       - run: ./scripts/dev check
       - run: ./scripts/dev cross
       - run: ./scripts/dev vulncheck
       - run: ./scripts/dev runtime-check
+      - run: ./scripts/dev runtime-inventory
 
   ci-required:
     needs: [preflight, verify]

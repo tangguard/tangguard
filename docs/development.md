@@ -45,6 +45,15 @@ reproduce, run `bash scripts/check-build-context docker` or substitute `podman`.
 
 The wrapper mounts the checkout writable and caches under `${XDG_CACHE_HOME:-$HOME/.cache}/tangguard/` keyed by the Containerfile, `go.mod` and `go.sum`. Podman uses keep-id, Docker uses the caller UID/GID. Shared SELinux labels apply to these two paths. Do not mount credentials or a container engine socket. The optional [Dev Container](../.devcontainer/devcontainer.json) uses the same image and `/workspace`; use the wrapper for CI network isolation. On non-Linux hosts run the binaries from `./scripts/dev shell`.
 
+## Runtime inventory
+
+After `./scripts/dev runtime` or `./scripts/dev runtime-check`, use
+`./scripts/dev runtime-inventory` with the same local engine. Requires Python
+3.11+ and distribution-provided Skopeo. This exports the existing
+`localhost/tangguard:dev` without rebuilding, executing or publishing it.
+See [release inventories](release.md) for output paths and scope. Run fixture
+tests with `python3 -IB -m unittest discover -s scripts/release/tests`.
+
 ## Runtime image
 
 `./scripts/dev runtime` builds `localhost/tangguard:dev` for the native architecture.
