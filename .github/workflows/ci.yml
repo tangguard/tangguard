@@ -47,6 +47,7 @@ jobs:
       - run: ./scripts/dev vulncheck
       - run: ./scripts/dev runtime-check
       - run: ./scripts/dev runtime-inventory
+      - run: ./scripts/dev runtime-notices
 
   ci-required:
     needs: [preflight, verify]

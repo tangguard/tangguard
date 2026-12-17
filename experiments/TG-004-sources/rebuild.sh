@@ -21,5 +21,5 @@ podman run --rm --pull=never --network=none --cap-drop=ALL --security-opt=no-new
     make build
     go version -m bin/tangguard bin/tangguardctl > /audit/go-build.txt
     cd bin
-    sha256sum tangguard tangguardctl tangguard-worker LICENSE* go-yaml/* > /audit/rebuilt.sha256
+    sha256sum tangguard tangguardctl tangguard-worker LICENSE* PATENTS-Go go-yaml/* > /audit/rebuilt.sha256
 ' > "$lab/build.log" 2>&1

@@ -43,7 +43,7 @@ COPY internal/ internal/
 COPY scripts/check-linkage scripts/
 COPY launcher/worker.c launcher/
 COPY third_party/go-yaml/LICENSE-MIT third_party/go-yaml/
-RUN make build && mkdir /notices && mv bin/LICENSE* bin/go-yaml /notices/
+RUN make build && mkdir /notices && mv bin/LICENSE* bin/PATENTS-Go bin/go-yaml /notices/
 
 FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
 RUN set -eu; \

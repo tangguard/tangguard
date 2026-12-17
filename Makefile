@@ -9,6 +9,7 @@ export GOFLAGS := -mod=readonly -tags=libsqlite3,sqlite_omit_load_extension
 define notices
 	cp LICENSE $(1)/LICENSE
 	cp "$$(go env GOROOT)/LICENSE" $(1)/LICENSE-Go
+	cp "$$(go env GOROOT)/PATENTS" $(1)/PATENTS-Go
 	sqlite_dir=$$(go list -m -f '{{.Dir}}' github.com/mattn/go-sqlite3) && \
 		install -m 0644 "$$sqlite_dir/LICENSE" $(1)/LICENSE-go-sqlite3
 	mkdir -p $(1)/go-yaml

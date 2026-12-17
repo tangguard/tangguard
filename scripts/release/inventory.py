@@ -23,6 +23,7 @@ ARTIFACTS = {
         for name in (
             "LICENSE",
             "LICENSE-Go",
+            "PATENTS-Go",
             "LICENSE-go-sqlite3",
             "go-yaml/LICENSE",
             "go-yaml/LICENSE-MIT",
@@ -149,8 +150,16 @@ def inspect_layer(stream, arch):
     return snapshot, artifacts
 
 
-def inventory(layout, arch, expected_layers):
-    (descriptor,) = json.loads((layout / "index.json").read_bytes())["manifests"]
+def inventory(layout, arch, expected_layers, *, visit=None):
+    manifests = json.loads((layout / "index.json").read_bytes())["manifests"]
+    # Skopeo can retain previous untagged exports in a reused layout.
+    selected = [
+        item
+        for item in manifests
+        if item.get("annotations", {}).get("org.opencontainers.image.ref.name") == "runtime"
+    ]
+    check(len(selected) == 1, "expected exactly one runtime manifest")
+    descriptor = selected[0]
     manifest = json.loads(blob(layout, descriptor, "manifest.v1+json").read_bytes())
     config = json.loads(blob(layout, manifest["config"], "config.v1+json").read_bytes())
     check(
@@ -170,6 +179,9 @@ def inventory(layout, arch, expected_layers):
             check(digest(stream) == diff, "uncompressed layer hash mismatch")
             stream.seek(0)
             snapshot, changes = inspect_layer(stream, arch)
+            if visit is not None:
+                stream.seek(0)
+                visit(stream, snapshot)
         ident = layer["digest"]
         layers.append(dict(digest=ident, diff_id=diff))
         if snapshot is not None:
@@ -200,6 +212,7 @@ def main(engine, runtime):
     dest = Path("dist") / ("linux-" + arch)
     dest.mkdir(parents=True, exist_ok=True)
     output = dest / "redistribution.json"
+    (dest / "notices.tar.gz").unlink(missing_ok=True)
     output.unlink(missing_ok=True)
     transport = "containers-storage" if runtime == "podman" else "docker-daemon"
     layout = dest / "image"
