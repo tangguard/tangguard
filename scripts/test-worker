@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+engine=${CONTAINER_ENGINE:-docker}
+if [[ -z ${CONTAINER_ENGINE:-} ]] && ! command -v docker >/dev/null; then engine=podman; fi
+./scripts/dev worker-fixture
+run=("$engine" run --rm --pull=never --network=none --cap-drop=ALL
+     --security-opt=no-new-privileges --read-only --tmpfs /tmp:mode=1777
+     -v "$PWD/bin/tangguard-worker:/usr/libexec/tangguard-worker:ro,z")
+image=localhost/tg-rfc001
+# Expand status only in the disposable container.
+# shellcheck disable=SC2016
+"${run[@]}" -v "$PWD/bin/sandbox-probe:/usr/libexec/tangd:ro,z" \
+    --entrypoint /bin/sh "$image" -ec '
+    cd /tmp
+    mkdir generation
+    touch generation/ES512.jwk generation/ECMR.jwk other
+    chmod 400 generation/*
+    chmod 500 generation
+    TG_CANARY=private /usr/libexec/tangguard-worker 3<generation 9<other
+    chmod 700 generation
+    status=0
+    /usr/libexec/tangguard-worker 3<generation || status=$?
+    test "$status" = 125
+    echo "Post-exec confinement and unsafe generation refusal passed"'
+"${run[@]}" -v "$PWD/bin/fixture.test:/fixture.test:ro,z" -e TG_CLEVIS_FIXTURE=1 \
+    --entrypoint /fixture.test "$image" -test.run='^TestClevisFixture$' -test.v

@@ -9,15 +9,15 @@ import (
 
 // Each operation below uses one component relative to an open directory.
 // Never recurse through directory contents or delete names from a listing.
-type purgeDir struct {
+type keyDir struct {
 	*os.Root
 	file *os.File
 	info os.FileInfo
 }
 
-func (p *purgeDir) close() { p.file.Close(); p.Root.Close() }
+func (p *keyDir) close() { p.file.Close(); p.Root.Close() }
 
-func checkedDir(root *os.Root, expected os.FileInfo) (*purgeDir, error) {
+func checkedDir(root *os.Root, expected os.FileInfo) (*keyDir, error) {
 	f, err := root.Open(".")
 	if err != nil {
 		root.Close()
@@ -29,10 +29,10 @@ func checkedDir(root *os.Root, expected os.FileInfo) (*purgeDir, error) {
 		root.Close()
 		return nil, ErrUnsafe
 	}
-	return &purgeDir{root, f, fi}, nil
+	return &keyDir{root, f, fi}, nil
 }
 
-func (p *purgeDir) child(name string, mode os.FileMode, allowWritable bool) (*purgeDir, error) {
+func (p *keyDir) child(name string, mode os.FileMode, allowWritable bool) (*keyDir, error) {
 	fi, err := p.Lstat(name)
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -48,7 +48,7 @@ func (p *purgeDir) child(name string, mode os.FileMode, allowWritable bool) (*pu
 	return checkedDir(root, fi)
 }
 
-func (p *purgeDir) only(names ...string) bool {
+func (p *keyDir) only(names ...string) bool {
 	entries, err := p.file.ReadDir(len(names) + 1)
 	if err != nil && err != io.EOF {
 		return false
@@ -67,7 +67,7 @@ func (p *purgeDir) only(names ...string) bool {
 	return true
 }
 
-func (p *purgeDir) key(alg, want string) (os.FileInfo, error) {
+func (p *keyDir) key(alg, want string) (os.FileInfo, error) {
 	name := alg + ".jwk"
 	fi, err := p.Lstat(name)
 	if os.IsNotExist(err) {
@@ -100,7 +100,7 @@ func (p *purgeDir) key(alg, want string) (os.FileInfo, error) {
 	return fi, nil
 }
 
-func (p *purgeDir) remove(name string, expected os.FileInfo) error {
+func (p *keyDir) remove(name string, expected os.FileInfo) error {
 	fi, err := p.Lstat(name)
 	if err != nil || !os.SameFile(fi, expected) || (!fi.IsDir() && fi.Sys().(*syscall.Stat_t).Nlink != 1) {
 		return ErrUnsafe
@@ -131,7 +131,7 @@ func (s *Store) purgeTree(d Device, remove bool) (int, error) {
 		return 0, err
 	}
 	defer top.close()
-	dirs := []*purgeDir{top}
+	dirs := []*keyDir{top}
 	names := []string{d.ID, "generations", d.Generation}
 	for i, name := range names {
 		parent := dirs[i]
