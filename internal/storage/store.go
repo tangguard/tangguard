@@ -188,7 +188,11 @@ func Inspect(data, pin string) (Info, error) {
 	if err != nil {
 		return Info{}, err
 	}
-	return s.info, s.Close()
+	info, err := s.Snapshot(true)
+	if closeErr := s.Close(); err == nil {
+		err = closeErr
+	}
+	return info, err
 }
 
 // Snapshot serializes diagnostics with mutations. Check also verifies the
@@ -200,20 +204,36 @@ func (s *Store) Snapshot(check bool) (Info, error) {
 		return Info{}, ErrUncertain
 	}
 	if check {
-		path := filepath.Join(s.dir, "state.db")
-		if err := private(path, 0600); err != nil {
+		if err := s.checkPath(); err != nil {
 			return Info{}, err
-		}
-		fi, err := os.Lstat(path)
-		if err != nil || !os.SameFile(s.file, fi) {
-			return Info{}, ErrUncertain
 		}
 		info, err := verify(s.conn, s.info.InstanceID)
 		if err != nil || info != s.info {
 			return Info{}, ErrInvalid
 		}
+		if info.Schema == 2 {
+			ds, err := registrations(s.conn)
+			if err != nil {
+				return Info{}, err
+			}
+			if !s.inventory(ds) {
+				return Info{}, ErrKeys
+			}
+		}
 	}
 	return s.info, nil
+}
+
+func (s *Store) checkPath() error {
+	path := filepath.Join(s.dir, "state.db")
+	if err := private(path, 0600); err != nil {
+		return err
+	}
+	fi, err := os.Lstat(path)
+	if err != nil || !os.SameFile(s.file, fi) {
+		return ErrUncertain
+	}
+	return nil
 }
 
 // Event fields are internal identifiers and reason codes, never free text.
@@ -228,13 +248,24 @@ var eventCode = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
 func (s *Store) Update(expected int64, event Event, change func(*sql.Tx) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.update(expected, event, change)
+}
+
+func (s *Store) update(expected int64, event Event, change func(*sql.Tx) error) error {
 	if s.conn == nil {
 		return ErrUncertain
 	}
 	if expected != s.info.Revision {
 		return ErrStale
 	}
-	for _, field := range []string{event.Operation, event.ResourceType, event.ResourceID, event.Reason} {
+	if event.ResourceType == "device" {
+		if !encoded(event.ResourceID, 16) {
+			return ErrInvalid
+		}
+	} else if !eventCode.MatchString(event.ResourceID) {
+		return ErrInvalid
+	}
+	for _, field := range []string{event.Operation, event.ResourceType, event.Reason} {
 		if !eventCode.MatchString(field) {
 			return ErrInvalid
 		}
