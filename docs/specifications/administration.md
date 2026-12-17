@@ -1,4 +1,4 @@
-# Local administration v1
+# Local administration
 
 [ADR-0036](../decisions/0036-local-administration.md) · CLI-001 · STATE-001
 
@@ -26,8 +26,8 @@ Use an exact bodyless GET without query or path normalization for these diagnost
 | `/v1/storage/check` | Recheck the open database, path identity, integrity, schema and audit consistency under serialization |
 | `/v1/config/check` | Validate configured YAML without activating it |
 
-For [device administration](devices.md#local-provisioning) use `POST /v1/devices` with `application/json`, a compact [Request](../../internal/storage/devices.go) without trailing newline, maximum 4096 bytes. Actions: create, list, inspect, rename, binding. A supplied instance pin is checked before mutation. The daemon uses its active configuration. Only public metadata crosses the socket.
+For [device administration](devices.md#local-provisioning) use `POST /v2/devices` with `application/json`, a compact [Request](../../internal/storage/devices.go) without trailing newline, maximum 4096 bytes. Actions: create, list, inspect, rename, binding, enable, disable, source.add, source.remove, source.set, policy.set, keys.list. A supplied instance pin is checked before mutation. The daemon uses its active configuration. A separate path rejects incompatible device clients before mutation. Disable comments are local administrative data.
 
-The wire response is one compact newline-terminated JSON object in the fixed field order of [Response](../../internal/admin/protocol.go). Check `protocol_version: 1` independently of CLI JSON and database schema. No additional, duplicated or differently cased fields. The client limits diagnostic responses to 4096 bytes and device responses to 4 MiB. No persistent connections; at most 16 active administrative connections, 3-second request read and 10-second write/client timeouts. SIGTERM or SIGINT stops admission, allows up to five seconds for HTTP shutdown and releases the socket and instance lock. Recovery draining is separate future work.
+The wire response is one compact newline-terminated JSON object in the fixed field order of [Response](../../internal/admin/protocol.go). Check `protocol_version` (1 for diagnostics, 2 for devices) independently of CLI JSON and database schema. No additional, duplicated or differently cased fields. The client limits diagnostic responses to 4096 bytes and device responses to 8 MiB. No persistent connections; at most 16 active administrative connections, 3-second request read and 10-second write/client timeouts. SIGTERM or SIGINT stops admission, allows up to five seconds for HTTP shutdown and releases the socket and instance lock. Recovery draining is separate future work.
 
 Unknown routes and unsupported requests fail. CLI operational errors include `admin_unavailable`, `invalid_admin_response`, `storage_unhealthy`, `invalid_configuration` and `invalid_instance_pin`. Never echo raw wire, configuration or database errors. See [offline diagnostics](storage.md#offline-cli) for a stopped daemon.

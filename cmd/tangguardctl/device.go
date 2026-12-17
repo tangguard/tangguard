@@ -29,11 +29,28 @@ func parseDevice(args []string) (storage.Request, options, bool) {
 	r := storage.Request{Action: args[0], Pin: os.Getenv(storage.PinEnv)}
 	o := options{socket: config.Defaults().Admin.Socket}
 	args = args[1:]
+	if strings.Contains(r.Action, ".") {
+		return r, o, false
+	}
+	if r.Action == "source" || r.Action == "policy" || r.Action == "keys" {
+		if len(args) < 2 {
+			return r, o, false
+		}
+		r.Action += "." + args[0]
+		args = args[1:]
+	}
 	if r.Action != "list" && len(args) > 0 {
 		r.Name, args = args[0], args[1:]
 	}
 	if r.Action == "rename" && len(args) > 0 {
 		r.NewName, args = args[0], args[1:]
+	}
+	if r.Action == "source.add" || r.Action == "source.remove" {
+		if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+			return r, o, false
+		}
+		r.Sources = []string{args[0]}
+		args = args[1:]
 	}
 	seen := map[string]bool{}
 	for len(args) > 0 {
@@ -56,12 +73,14 @@ func parseDevice(args []string) (storage.Request, options, bool) {
 				r.IfAbsent = true
 			}
 		default:
-			if len(args) == 0 || args[0] == "" || strings.HasPrefix(args[0], "-") {
+			if len(args) == 0 || args[0] == "" || strings.HasPrefix(args[0], "--") {
 				return r, o, false
 			}
 			v := args[0]
 			args = args[1:]
 			switch opt {
+			case "--reason":
+				r.Reason = &v
 			case "--socket":
 				if !filepath.IsAbs(v) {
 					return r, o, false
@@ -87,7 +106,7 @@ func parseDevice(args []string) (storage.Request, options, bool) {
 			}
 		}
 	}
-	if (o.disk != "" || o.slot != nil) && (r.Disabled || (r.Action != "binding" && r.Action != "create")) {
+	if (o.disk != "" || o.slot != nil) && (r.Disabled || (r.Action != "binding" && r.Action != "create" && r.Action != "enable")) {
 		return r, o, false
 	}
 	return r, o, r.Valid()
@@ -169,15 +188,22 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 				Devices []storage.Device `json:"devices"`
 			}{1, res.Devices})
 		}
-		fmt.Fprintln(&text, "NAME\tENABLED\tPOLICY\tVERIFIED\tDEVICE ID")
+		fmt.Fprintln(&text, "NAME\tENABLED\tPOLICY\tVERIFIED\tDEVICE ID\tDISABLE REASON")
 		for _, d := range res.Devices {
-			fmt.Fprintf(&text, "%s\t%t\t%s\t%t\t%s\n", d.Name, d.Enabled, d.Policy, d.Healthy, d.ID)
+			reason := "—"
+			if d.Reason != nil {
+				reason = *d.Reason
+			}
+			fmt.Fprintf(&text, "%s\t%t\t%s\t%t\t%s\t%s\n", d.Name, d.Enabled, d.Policy, d.Healthy, d.ID, reason)
+		}
+		for _, d := range res.Devices {
+			maintenanceText(&text, d, false)
 		}
 	} else {
 		d := res.Devices[0]
 		var b *binding
 		var command string
-		if action == "create" || action == "binding" {
+		if action == "create" || action == "binding" || action == "enable" {
 			b, command = makeBinding(d, o)
 		}
 		if o.json {
@@ -190,6 +216,13 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 			}{1, res.Changed, res.RecoveryReady, d, b})
 		}
 		fmt.Fprintf(&text, "Name: %s\nDevice ID: %s\nEnabled: %t\nPolicy: %s\nAllowed sources: %s\nCreated: %s\nGeneration: %s\nInventory verified: %t\nChanged: %t\n", d.Name, d.ID, d.Enabled, d.Policy, strings.Join(d.Sources, ", "), d.Created, d.Generation, d.Healthy, res.Changed)
+		if d.DisabledAt != nil {
+			fmt.Fprintln(&text, "Disabled since:", *d.DisabledAt)
+		}
+		if d.Reason != nil {
+			fmt.Fprintln(&text, "Disable reason:", *d.Reason)
+		}
+		maintenanceText(&text, d, true)
 		if d.Healthy {
 			fmt.Fprintf(&text, "Tang URL: %s\nSigning thumbprint (SHA-256): %s\nExchange thumbprint (SHA-256): %s\n", d.URL, d.Signing, d.Exchange)
 		}
@@ -208,4 +241,27 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 	}
 	_, err := io.WriteString(out, text.String())
 	return err
+}
+
+func maintenanceText(out io.Writer, d storage.Device, detail bool) {
+	if d.Maintenance == nil {
+		return
+	}
+	key := d.Maintenance.Signing
+	if key.Due == nil && key.State != "disabled" {
+		key.State = "unknown"
+	}
+	if detail {
+		fmt.Fprintf(out, "Signing (ES512) and exchange (ECMR): %s\nRetained exchange keys: %d\n", key.State, d.Maintenance.Retained)
+	}
+	switch key.State {
+	case "unknown":
+		fmt.Fprintf(out, "%s: signing and exchange key age unknown; verify generation history.\n", d.Name)
+	case "upcoming", "due":
+		fmt.Fprintf(out, "%s: signing and exchange rotation %s (%s UTC); verify binding migration before retirement.\n", d.Name, key.State, key.Due.UTC().Format("2006-01-02"))
+	case "current":
+		if detail {
+			fmt.Fprintf(out, "Recommended rotation: %s UTC\n", key.Due.UTC().Format("2006-01-02"))
+		}
+	}
 }
