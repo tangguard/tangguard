@@ -31,7 +31,7 @@ Configure both rulesets once in **Organization settings → Repository → Rules
 | General → Pull Requests | [Repository settings](../.github/governance/repository.json): squash only, PR title and description, delete merged branches. Preserve contributor attribution and [DCO evidence](../CONTRIBUTING.md). Link the owning issue. |
 | Rules → Rulesets → Branch | [Default branch](../.github/governance/rulesets/default-branch.json): active, target the default branch, require PRs, resolved conversations, linear history, up-to-date branch and successful checks. Block deletion and force pushes. No bypass list. |
 | Rules → Rulesets → Tag | [Release tags](../.github/governance/rulesets/release-tags.json): active, block updates and deletion of `v*` tags. This does **not** restrict creation. Before delegating write access, restrict creation separately to authorized release actors; never give them a bypass on the update/deletion rule. |
-| Security settings | Enable private vulnerability reporting, dependency graph, Dependabot alerts and security update PRs, secret scanning and push protection. Enable code scanning for supported languages. Verify delivery to a monitored account. Retain independent [engineering checks](secure-engineering.md). |
+| Security settings | Enable private vulnerability reporting, dependency graph, Dependabot vulnerability and malware alerts, security update PRs, secret scanning and push protection. Enable code scanning for supported languages. Verify delivery to a monitored account. Retain independent [engineering checks](secure-engineering.md). |
 
 Confirm that repository Actions settings inherit the intended restrictions. Do not auto-merge dependency PRs.
 
@@ -52,6 +52,10 @@ From a reviewed checkout use Bash, `jq` and `gh` authenticated to GitHub.com wit
 After review, the owner runs `./scripts/github-governance apply`. It refuses writes on incomplete reads, inventory mismatches, ambiguous rulesets or missing successful default-branch gates. It updates managed settings, creates missing organization rulesets and replaces same-name rulesets by ID, including their bypass lists. Review unrelated rules separately. Writes are sequential, not transactional: on failure inspect `diff` before retrying. It runs `verify` after writes.
 
 Complete owner controls in the UI: secure-only authentication (the API flag checks basic 2FA only), visibility and deletion restrictions, and repository security features including Dependabot security updates. API verification cannot certify these manual steps or actual merge behavior.
+
+For each repository, check **Settings → Advanced Security → Dependabot alerts** and separately enable [Dependabot malware alerts](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/configure-malware-alerts). The audit checks vulnerability alerts through GraphQL; it cannot infer malware coverage from that flag. Weekly version updates are independent of both settings.
+
+On each repository choose **Watch → Custom → Security alerts** and save. In [personal notifications](https://github.com/settings/notifications) enable email for Dependabot alerts and failed Actions runs. Confirm routing to a monitored mailbox and verify delivery on the next alert. Record only verification status, never private findings. Repeat on maintainer changes. For Debian packages follow [native monitoring](native-monitoring.md).
 
 Expect `all` at organization level and both `enabled` and `enforced_by_owner` true on each repository. Confirm effective protections as a maintainer using a disposable public test repository with identical settings. Verify direct pushes, force pushes, tag changes and merges with pending or failed CI are rejected. Verify a current green PR can squash-merge. Record the date, ruleset IDs, check names, evidence and gaps in the owning issue. Recheck on workflow, membership, visibility or plan changes and before release.
 
