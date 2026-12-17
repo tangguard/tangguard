@@ -6,16 +6,14 @@ The server and CLI target Linux. Build targets are `linux/amd64` and `linux/arm6
 
 The daemon and provisioning tests require Debian `jose` and `libjose0` with `/usr/bin/jose` (included in the development image). See [dependency admission](dependencies.md#tg-003d-jose--approved).
 
-For optional end-to-end verification, build `go test -c -o bin/fixture.test ./cmd/tangguardctl` in the reference environment. With the [RFC-001 fixture image](../experiments/RFC-001/README.md) available, run from the repository root:
+`build` and `cross` also build the [C worker launcher](decisions/0038-worker-confinement.md). Native builds need GCC, glibc and Linux headers defining Landlock ABI 6. To test actual enforcement on AMD64, build the [RFC-001 fixture image](../experiments/RFC-001/README.md) and run from the repository root:
 
 ```sh
-podman run --rm --network=none --cap-drop=ALL --security-opt=no-new-privileges \
-  -v "$PWD/bin:/bin-test:ro,z" -e TG_CLEVIS_FIXTURE=1 \
-  --entrypoint /bin-test/fixture.test localhost/tg-rfc001 \
-  -test.run=TestClevisFixture -test.v
+podman build -t localhost/tg-rfc001 experiments/RFC-001
+CONTAINER_ENGINE=podman ./scripts/test-worker
 ```
 
-This uses the generated `binding.argv` configuration with real Clevis encrypt/decrypt against disposable one-shot Tang keys on loopback. It never invokes a LUKS operation.
+The first container substitutes a negative probe for `tangd` after confinement. The second uses real Tang and Clevis with the generated `binding.argv` configuration and disposable keys on loopback. Neither invokes a LUKS operation. The host must enforce Landlock ABI 6 or later and permit seccomp installation. A passing `check` or `cross` alone does not demonstrate confinement.
 
 Use Git, a POSIX shell and Docker or rootless Podman with Linux containers. Run from a trusted checkout. `./scripts/dev` uses `docker` if present on `PATH`, otherwise `podman`. Set `CONTAINER_ENGINE=podman` or `CONTAINER_ENGINE=docker` to select the CLI explicitly. `podman-docker` automatically gets Podman's `--userns=keep-id` for writable mounts.
 
