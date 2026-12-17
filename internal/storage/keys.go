@@ -140,15 +140,84 @@ func verifyPair(dir string, d Device) bool {
 	return true
 }
 
-func (s *Store) healthy(d Device) bool {
-	dir := s.dir
-	for _, name := range []string{"devices", d.ID, "generations"} {
-		dir = filepath.Join(dir, name)
-		if private(dir, os.ModeDir|0700) != nil {
-			return false
+// OpenGeneration returns an owned descriptor, never a path for a child to
+// resolve. This verifies storage only; it is not admission or a purge lease.
+func (s *Store) OpenGeneration(id string) (*os.File, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.conn == nil {
+		return nil, ErrUncertain
+	}
+	if s.info.Schema != Schema {
+		return nil, ErrSchema
+	}
+	if err := s.checkPath(); err != nil {
+		return nil, err
+	}
+	ds, err := registrations(s.conn, Schema)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range ds {
+		if d.ID == id {
+			if !d.Enabled || d.Pending {
+				return nil, ErrDisabled
+			}
+			return s.openGeneration(d)
 		}
 	}
-	return verifyPair(filepath.Join(dir, d.Generation), d)
+	return nil, ErrNotFound
+}
+
+func (s *Store) openGeneration(d Device) (*os.File, error) {
+	path := filepath.Join(s.dir, "devices")
+	if !encoded(d.ID, 16) || d.Generation != "1" || d.Signing == d.Exchange || private(path, os.ModeDir|0700) != nil {
+		return nil, ErrKeys
+	}
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return nil, ErrKeys
+	}
+	dir, err := checkedDir(root, s.devicesDir)
+	if err != nil {
+		return nil, ErrKeys
+	}
+	defer dir.close()
+	for i, name := range []string{d.ID, "generations", d.Generation} {
+		if i > 0 && !dir.only(name) {
+			return nil, ErrKeys
+		}
+		mode := os.FileMode(0700)
+		if i == 2 {
+			mode = 0500
+		}
+		dir, err = dir.child(name, mode, false)
+		if err != nil || dir == nil {
+			return nil, ErrKeys
+		}
+		defer dir.close()
+	}
+	if !dir.only("ES512.jwk", "ECMR.jwk") {
+		return nil, ErrKeys
+	}
+	for alg, want := range map[string]string{"ES512": d.Signing, "ECMR": d.Exchange} {
+		if fi, err := dir.key(alg, want); err != nil || fi == nil {
+			return nil, ErrKeys
+		}
+	}
+	f, err := dir.Open(".")
+	if err != nil {
+		return nil, ErrKeys
+	}
+	return f, nil
+}
+
+func (s *Store) healthy(d Device) bool {
+	f, err := s.openGeneration(d)
+	if err != nil {
+		return false
+	}
+	return f.Close() == nil
 }
 
 // Reserve an exclusive device directory. Uncommitted trees are quarantined

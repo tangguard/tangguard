@@ -21,7 +21,19 @@ build cross test test-race fmt fmt-check vet lint modules vulncheck: toolchain
 toolchain:
 	test "$$(go env GOVERSION)" = "go$$(awk '/^go / {print $$2}' go.mod)"
 
-build:
+WORKER_FLAGS := -std=c11 -O2 -Wall -Wextra -Werror -fstack-protector-strong \
+	-D_FORTIFY_SOURCE=3 -fPIE -pie -Wl,-z,relro,-z,now,-z,noexecstack
+
+bin/tangguard-worker: launcher/worker.c Makefile
+	mkdir -p bin
+	$(CC) $(WORKER_FLAGS) -o $@ $<
+
+.PHONY: worker-fixture
+worker-fixture: toolchain bin/tangguard-worker
+	$(CC) $(WORKER_FLAGS) -o bin/sandbox-probe launcher/test/probe.c
+	go test -c -o bin/fixture.test ./cmd/tangguardctl
+
+build: bin/tangguard-worker
 	go build -trimpath -o bin/ ./cmd/...
 	./scripts/check-linkage bin
 	./bin/tangguardctl version --json
@@ -33,6 +45,7 @@ cross:
 		dir=bin/linux-$$arch; \
 		case $$arch in amd64) cc=x86_64-linux-gnu-gcc ;; arm64) cc=aarch64-linux-gnu-gcc ;; esac; \
 		GOOS=linux GOARCH=$$arch CC=$$cc go build -trimpath -o "$$dir/" ./cmd/...; \
+		"$$cc" $(WORKER_FLAGS) -o "$$dir/tangguard-worker" launcher/worker.c; \
 		./scripts/check-linkage "$$dir"; \
 		go version -m "$$dir/tangguard" "$$dir/tangguardctl"; \
 	done

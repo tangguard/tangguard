@@ -28,7 +28,7 @@ if [ "$engine" = docker ]; then
 fi
 target=${1:-check}
 case "$target" in
-    image|rebuild|shell|build|cross|test|test-race|check|fmt|fmt-check|vet|lint|modules|vulncheck|secrets|clean) ;;
+    image|rebuild|shell|build|cross|test|test-race|worker-fixture|check|fmt|fmt-check|vet|lint|modules|vulncheck|secrets|clean) ;;
     *) echo "Unknown development target" >&2; exit 2 ;;
 esac
 if [ "$#" -gt 1 ]; then echo "Use one target per invocation" >&2; exit 2; fi

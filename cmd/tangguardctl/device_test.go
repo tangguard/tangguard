@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -20,6 +19,7 @@ import (
 
 	"github.com/tangguard/tangguard/internal/config"
 	"github.com/tangguard/tangguard/internal/storage"
+	"github.com/tangguard/tangguard/internal/worker"
 )
 
 func TestAuditReasonOptions(t *testing.T) {
@@ -103,6 +103,20 @@ func TestClevisFixture(t *testing.T) {
 	d := ds[0]
 	dir := filepath.Join(root, "data", "devices", d.ID, "generations", d.Generation)
 	defer os.Chmod(dir, 0700)
+	other, _, err := s.Devices(ctx, f, storage.Request{Action: "create", Name: "other", Policy: "unattended", Sources: []string{"127.0.0.1/32"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(filepath.Join(root, "data", "devices", other[0].ID, "generations", "1"), 0700)
+	fd, err := s.OpenGeneration(other[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := worker.Run(ctx, fd, worker.Request{Method: "GET", Path: "/adv/" + d.Signing})
+	fd.Close()
+	if err != nil || resp.Status != 404 {
+		t.Fatal("cross-device advertisement", resp.Status, err)
+	}
 	server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path, ok := strings.CutPrefix(r.RequestURI, "/d/"+d.ID)
 		if !ok || !(path == "/adv/"+d.Signing || strings.HasPrefix(path, "/rec/")) {
@@ -110,34 +124,22 @@ func TestClevisFixture(t *testing.T) {
 			return
 		}
 		body, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
-		req, err := http.NewRequest(r.Method, "http://worker"+path, bytes.NewReader(body))
+		generation, err := s.OpenGeneration(d.ID)
 		if err != nil {
-			w.WriteHeader(400)
+			t.Error(err)
+			w.WriteHeader(503)
 			return
 		}
-		req.Close = true
-		req.Header.Set("Content-Type", r.Header.Get("Content-Type"))
-		var wire bytes.Buffer
-		if req.Write(&wire) != nil {
-			w.WriteHeader(400)
-			return
-		}
-		cmd := exec.CommandContext(ctx, "/usr/libexec/tangd", dir)
-		cmd.Stdin = &wire
-		raw, err := cmd.Output()
+		defer generation.Close()
+		resp, err := worker.Run(ctx, generation, worker.Request{Method: r.Method, Path: path, ContentType: r.Header.Get("Content-Type"), Body: body})
 		if err != nil {
+			t.Error(err)
 			w.WriteHeader(502)
 			return
 		}
-		resp, err := http.ReadResponse(bufio.NewReader(bytes.NewReader(raw)), req)
-		if err != nil {
-			w.WriteHeader(502)
-			return
-		}
-		defer resp.Body.Close()
-		w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
-		w.WriteHeader(resp.StatusCode)
-		io.Copy(w, resp.Body)
+		w.Header().Set("Content-Type", resp.ContentType)
+		w.WriteHeader(resp.Status)
+		_, _ = w.Write(resp.Body)
 	})
 	server.Start()
 	defer server.Close()
