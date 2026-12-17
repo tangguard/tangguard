@@ -18,6 +18,9 @@ RUN set -eu; \
 ENV CGO_ENABLED=1 GOFLAGS=-tags=libsqlite3,sqlite_omit_load_extension
 
 FROM build AS dev
+RUN apt-get update -o APT::Update::Error-Mode=any \
+ && apt-get install -y --no-install-recommends jose libjose0 \
+ && dpkg-query -W jose libjose0 && rm -rf /var/lib/apt/lists/*
 RUN GOBIN=/usr/local/bin go install honnef.co/go/tools/cmd/staticcheck@v0.8.2 \
  && GOBIN=/usr/local/bin go install golang.org/x/vuln/cmd/govulncheck@v1.11.0 \
  && GOBIN=/usr/local/bin go install github.com/zricethezav/gitleaks/v8@v8.30.1 \
