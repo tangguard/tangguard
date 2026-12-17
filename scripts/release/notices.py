@@ -13,7 +13,7 @@ import tarfile
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from inventory import check, inventory
+from inventory import check, verified_inventory
 
 DOC = Path("usr/share/doc")
 COMMON = Path("usr/share/common-licenses")
@@ -132,12 +132,8 @@ class Notices:
 def collect(dest):
     output = dest / "notices.tar.gz"
     output.unlink(missing_ok=True)
-    expected = json.loads((dest / "redistribution.json").read_bytes())
-    arch = expected["image"]["platform"].removeprefix("linux/")
-    diffs = [layer["diff_id"] for layer in expected["image"]["layers"]]
     notices = Notices()
-    report = inventory(dest / "image", arch, diffs, visit=notices.visit)
-    check(report == expected, "redistribution inventory differs from image")
+    report = verified_inventory(dest, visit=notices.visit)
     files = notices.finish(report)
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
         path = Path(tmp) / "notices.tar.gz"

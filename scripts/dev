@@ -31,7 +31,7 @@ if [ "$engine" = docker ]; then
 fi
 target=${1:-check}
 case "$target" in
-    image|rebuild|runtime|runtime-check|runtime-inventory|shell|build|cross|test|test-race|worker-fixture|check|fmt|fmt-check|vet|lint|modules|vulncheck|secrets|clean) ;;
+    image|rebuild|runtime|runtime-check|runtime-inventory|runtime-sources|shell|build|cross|test|test-race|worker-fixture|check|fmt|fmt-check|vet|lint|modules|vulncheck|secrets|clean) ;;
     *) echo "Unknown development target" >&2; exit 2 ;;
 esac
 if [ "$#" -gt 1 ]; then echo "Use one target per invocation" >&2; exit 2; fi
@@ -50,6 +50,9 @@ build_image() {
 
 if [ "$target" = runtime-inventory ]; then
     exec python3 -I scripts/release/inventory.py "$engine" "$runtime"
+fi
+if [ "$target" = runtime-sources ]; then
+    exec python3 -IB scripts/release/sources.py "$engine"
 fi
 
 if [ "$target" = runtime ] || [ "$target" = runtime-check ]; then

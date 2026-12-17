@@ -6,7 +6,7 @@ index. The primary SPDX SBOM describes effective installed software. The
 [redistribution v1 schema](../schemas/redistribution-v1.schema.json) describes
 the package history and application files needed for [source and notice
 review](licensing.md). The inventory is the first step; SPDX generation,
-authenticated source collection and publication are separate gates.
+complete source reconstruction and publication are separate gates.
 
 ## Inspect a local build
 
@@ -76,19 +76,49 @@ or packages installed and removed within one build step. Review layout
 changes together with the Containerfile and repeat independent checks
 against dpkg and the [source trial](research/TG-004-sources.md).
 
-## Debian source collection policy
+## Debian source collection
 
-The [historical retrieval trial](research/TG-004-snapshot.md) informs the
-next collector. Save authenticated index evidence and exact revision
-references alongside the manifest while sources are available. Recheck
-cached bytes against that evidence. Use fresh signed repositories for live
-resolution and a separately verified, timestamped archive for historical
-misses. Failure to authenticate is a hard error, not a reason to downgrade
-verification or substitute another version.
+Run `./scripts/dev runtime-sources` after `runtime-inventory` on the native
+platform. The [collector](../scripts/release/sources.py) rechecks the OCI
+export and takes every distinct source name/version pair from the inventory.
+It runs `apt-get update` and `apt-get source --download-only --only-source`
+in a fresh container using the Containerfile's pinned Debian base. APT
+authenticates repository metadata and downloads. No checkout, engine socket
+or cache is mounted. Source packages are never installed or executed.
 
-Run synthetic resolver and integrity checks in full CI. When implemented,
-run complete Debian source collection on changes to source inputs (base
-digest, Debian package selection, collector or trust configuration), explicit
-manual requests and every release. Ordinary Go edits and the weekly
-verification schedule do not trigger it. Require independent offline source
-reconstruction before release. This is separate from the daily native watch.
+The collector checks each `.dsc` identity and its SHA-256 payload list,
+including sizes and shared originals. Missing, extra or conflicting files
+stop collection. On success `dist/linux-<arch>/debian-sources.tar` contains
+the original files, `IMAGE` (the OCI platform manifest digest) and
+`SHA256SUMS`. Check the digest against `redistribution.json` and run
+`sha256sum -c SHA256SUMS` inside a clean unpacked copy. Keep the verified
+archive with the release inputs; regenerating the inventory invalidates
+the working copy. Retain the actual source for recipients rather than
+relying on a future download. This is just the Debian part of the
+[corresponding source](licensing.md#oci-images-and-binaries).
+
+### When a revision is no longer available
+
+Check APT diagnostics. For a confirmed missing version, use the
+[historical retrieval procedure](research/TG-004-snapshot.md) to choose
+a reviewed UTC timestamp whose signed source index lists that revision.
+For example:
+
+```sh
+TANGGUARD_DEBIAN_SNAPSHOT=20260518T024057Z ./scripts/dev runtime-sources
+```
+
+This adds that Debian and Debian Security snapshot alongside the live
+repositories. Only those two historical entries ignore `Valid-Until`;
+signature checks and live repository freshness remain enabled. The timestamp
+selects an archive, not cryptographic proof of its date. If the combination
+cannot supply every exact version, stop and review the release inputs.
+Never substitute a newer revision or bypass signature failures.
+
+### Qualification
+
+Run full collection and independent offline reconstruction for every release
+platform before publication. For an on-demand download check, select
+`collect_sources` in the manual Go verification workflow. Its temporary
+archive stays on the runner. Ordinary PRs, pushes and weekly runs exercise
+offline fixtures only for this collector. The daily native watch is separate.
