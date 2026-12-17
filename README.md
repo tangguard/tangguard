@@ -29,7 +29,7 @@ The [standalone design](docs/decisions/0023-standalone-transport.md) needs one c
 - Configuration: [v1 contract](docs/specifications/configuration.md) · [unattended example](examples/config/unattended.yaml) · [mixed fleet](examples/config/fleet.yaml) · [editor schema](schemas/config-v1.schema.json)
 - [Backend protocol draft](docs/protocol/README.md) · [Acceptance tests and migration](docs/testing.md)
 - [RFC-001: Tang worker results and reproduction](docs/research/RFC-001.md)
-- TG-004: [worker isolation](docs/research/TG-004-landlock.md), [resource limits](docs/research/TG-004-limits.md) and [Debian slim runtime](docs/research/TG-004-slim.md)
+- TG-004: [worker isolation](docs/research/TG-004-landlock.md), [resource limits](docs/research/TG-004-limits.md), [Debian slim runtime](docs/research/TG-004-slim.md) and [image scanner comparison](docs/research/TG-004-scanners.md)
 - [RFC-003: Native Go mTLS and private trust](docs/research/RFC-003.md) · [Built-in and external PKI enrollment](docs/deployment/private-pki.md)
 - [RFC-004: Storage comparison](docs/research/RFC-004.md) · [State ownership](docs/specifications/storage.md) · [Backup and standby restore](docs/deployment/backup-and-restore.md)
 - [RFC-006: Clevis boot compatibility, retries and manual recovery](docs/research/RFC-006.md)
