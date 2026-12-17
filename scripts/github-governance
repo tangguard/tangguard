@@ -87,6 +87,24 @@ rulesets() {
     done
 }
 
+dependabot_alerts() {
+    local repo=$1 result
+    # REST returns 404 both for disabled alerts and inaccessible repositories.
+    # shellcheck disable=SC2016 # $repo is a GraphQL variable.
+    if ! result=$(api graphql -f repo="$repo" -f query='
+        query($repo:String!) {
+          repository(owner:"tangguard",name:$repo) { hasVulnerabilityAlertsEnabled }
+        }') || ! jq -e '(.errors == null) and
+          (.data.repository.hasVulnerabilityAlertsEnabled | type == "boolean")' \
+          <<<"$result" >/dev/null; then
+        unverified "$repo: Dependabot vulnerability alerts"
+        return
+    fi
+    compare "$repo: Dependabot vulnerability alerts" \
+        "$(jq -c '.data.repository' <<<"$result")" \
+        '{"hasVulnerabilityAlertsEnabled":true}' manual "repos/tangguard/$repo/vulnerability-alerts"
+}
+
 repositories() {
     local inventory repo base branch checks
     if ! inventory=$(api "$org/repos?type=all&per_page=100" --paginate --slurp); then
@@ -110,6 +128,8 @@ repositories() {
             unverified "$repo: require one successful GitHub Actions ci-required on the default branch"
         fi
         setting "$base/immutable-releases" '{"enabled":true,"enforced_by_owner":true}' manual
+        dependabot_alerts "$repo"
+        echo "MANUAL $repo: verify Dependabot malware alerts and security notification delivery."
         setting "$base/automated-security-fixes" '{"enabled":true}' manual
     done <<<"$names"
 }
