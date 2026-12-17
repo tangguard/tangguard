@@ -11,7 +11,7 @@ These are project choices for TG-004B/C, not upstream limits or a configuration 
 | Limit | Candidate | Rationale |
 |---|---:|---|
 | Running workers | 8 global, 2 per device | Near the throughput plateau on one CPU; one device cannot occupy the shared pool |
-| Reserved slots | 2 of 8 | Only unattended recovery POSTs may use the last two; they may also use shared slots |
+| Reserved slots | 2 of 8 for recovery, one of those unattended only | TG-004C adjustment below; the original lab reserved both for unattended POSTs |
 | Server wait queue | 0 | Reject promptly before spending a grant. Do not retry a forwarded POST |
 | Worker deadline | 5 s | Includes exec, pipe I/O and response handling; cancel sooner on disconnect or shutdown and always reap. Separate from approval timers |
 | Normalized request and response headers | 8 KiB each | Bound before parsing or buffering; bound incoming public requests separately |
@@ -20,6 +20,12 @@ These are project choices for TG-004B/C, not upstream limits or a configuration 
 | Diagnostics | 4 KiB per process | Bound during read, discard contents, cancel on overflow |
 
 Stream with hard limits rather than allocating the maximum per connection. Eight 264 KiB advertisement outputs would be 2.06 MiB of raw bytes before copies, parser overhead and diagnostics. Limit front-door connections and request rates separately: worker concurrency alone cannot constrain repeated cheap requests, slow inputs or sustained exec churn. Neither grant debit nor device fairness should depend on HTTP connection count.
+
+## TG-004C admission adjustment
+
+The original two unattended positions were a safety choice, not a measured optimum. Pending approvals do not occupy workers. Allow an approved POST to use the seventh position while retaining one for unattended infrastructure. An unattended request can still fail or retry. This is a concurrency reservation, not a latency or fairness guarantee.
+
+The [admission tests](../../internal/storage/admission_test.go) hold successful reservations while 100 distinct callers race per wave. Six advertisements admit one more approved POST and one more unattended POST. Starting with approved POSTs admits seven; starting with unattended POSTs admits eight. A simultaneous mixed wave fills eight with at most six advertisements and at least one unattended POST. A third request from one device fails across classes. These tests use synthetic reservations, not boot timings. The [Clevis fixture](../development.md#reference-environment) separately exercises real admission and execution. Protected assignments use a simulated grant at the debit boundary until backend enrollment is implemented.
 
 ## What ran
 

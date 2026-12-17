@@ -140,35 +140,6 @@ func verifyPair(dir string, d Device) bool {
 	return true
 }
 
-// OpenGeneration returns an owned descriptor, never a path for a child to
-// resolve. This verifies storage only; it is not admission or a purge lease.
-func (s *Store) OpenGeneration(id string) (*os.File, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.conn == nil {
-		return nil, ErrUncertain
-	}
-	if s.info.Schema != Schema {
-		return nil, ErrSchema
-	}
-	if err := s.checkPath(); err != nil {
-		return nil, err
-	}
-	ds, err := registrations(s.conn, Schema)
-	if err != nil {
-		return nil, err
-	}
-	for _, d := range ds {
-		if d.ID == id {
-			if !d.Enabled || d.Pending {
-				return nil, ErrDisabled
-			}
-			return s.openGeneration(d)
-		}
-	}
-	return nil, ErrNotFound
-}
-
 func (s *Store) openGeneration(d Device) (*os.File, error) {
 	path := filepath.Join(s.dir, "devices")
 	if !encoded(d.ID, 16) || d.Generation != "1" || d.Signing == d.Exchange || private(path, os.ModeDir|0700) != nil {

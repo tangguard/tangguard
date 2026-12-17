@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -108,12 +109,8 @@ func TestClevisFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chmod(filepath.Join(root, "data", "devices", other[0].ID, "generations", "1"), 0700)
-	fd, err := s.OpenGeneration(other[0].ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp, err := worker.Run(ctx, fd, worker.Request{Method: "GET", Path: "/adv/" + d.Signing})
-	fd.Close()
+	source := netip.MustParseAddr("127.0.0.1")
+	resp, err := s.Exchange(ctx, f, other[0].ID, source, worker.Request{Method: "GET", Path: "/adv/" + d.Signing}, nil)
 	if err != nil || resp.Status != 404 {
 		t.Fatal("cross-device advertisement", resp.Status, err)
 	}
@@ -124,14 +121,7 @@ func TestClevisFixture(t *testing.T) {
 			return
 		}
 		body, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
-		generation, err := s.OpenGeneration(d.ID)
-		if err != nil {
-			t.Error(err)
-			w.WriteHeader(503)
-			return
-		}
-		defer generation.Close()
-		resp, err := worker.Run(ctx, generation, worker.Request{Method: r.Method, Path: path, ContentType: r.Header.Get("Content-Type"), Body: body})
+		resp, err := s.Exchange(r.Context(), f, d.ID, source, worker.Request{Method: r.Method, Path: path, ContentType: r.Header.Get("Content-Type"), Body: body}, nil)
 		if err != nil {
 			t.Error(err)
 			w.WriteHeader(502)
