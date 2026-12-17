@@ -197,8 +197,8 @@ func TestConcurrentRevisionAndRollback(t *testing.T) {
 }
 
 func candidate(ready func(*sql.Conn, Info) error) Migration {
-	return Migration{From: 1, To: 2, Apply: func(tx *sql.Tx) error {
-		_, err := tx.Exec("PRAGMA user_version=2")
+	return Migration{From: 2, To: 3, Apply: func(tx *sql.Tx) error {
+		_, err := tx.Exec("PRAGMA user_version=3")
 		return err
 	}, Ready: ready}
 }
