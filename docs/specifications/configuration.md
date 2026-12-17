@@ -13,7 +13,7 @@ tangguardctl config validate --file examples/config/fleet.yaml --json
 
 Omit `--file` to read `/etc/tangguard/config.yaml`. Exit 0 means file checks passed, 1 means failure and 2 means invalid usage. JSON results go to stdout, for example `{"schema_version":1,"file_valid":true,"registrations_checked":false}`. A rejected file sets `file_valid` to false and adds `error` with `path` and `reason`. Policy indexes are zero-based in sorted name order. Diagnostics omit supplied values, input lines and parser messages.
 
-`tangguard [--config PATH]` runs the same preflight before verifying pinned storage and starting local administration. The in-memory `File.ValidateSnapshot` API requires an explicit registration snapshot, including for a new empty installation. `tangguardctl config check` asks the daemon to validate its configured file against the schema-1 empty snapshot without activating it. Automated deployment must not interpret a valid file as an activation decision.
+`tangguard [--config PATH]` runs the same preflight before verifying pinned storage and starting local administration. The in-memory `File.ValidateSnapshot` API requires an explicit registration snapshot, including for a new empty installation. `tangguardctl config check` asks the daemon to validate its configured file against the stored registrations without activating it. Automated deployment must not interpret a valid file as an activation decision.
 
 ## What goes in the file
 

@@ -22,7 +22,11 @@ const usage = `Usage: tangguardctl --help | --version | version [--json]
        tangguardctl config validate [--file PATH] [--json]
        tangguardctl status [--socket PATH] [--json]
        tangguardctl config check [--socket PATH] [--json]
-       tangguardctl storage inspect|check [--socket PATH | --offline [DIRECTORY]] [--json]`
+       tangguardctl storage inspect|check [--socket PATH | --offline [DIRECTORY]] [--json]
+       tangguardctl device create NAME (--disabled | --policy POLICY --allow-source CIDR ...) [--if-not-exists]
+       tangguardctl device list | inspect NAME | rename NAME NEW_NAME | binding NAME
+       Device options: [--socket PATH] [--json]
+       Create and binding: [--luks-device /dev/PATH] [--luks-slot 0..31]`
 
 func run(args []string, stdout, stderr io.Writer) int {
 	var err error
@@ -35,6 +39,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = version.Current().Write(stdout, true)
 	case len(args) >= 2 && args[0] == "config" && args[1] == "validate":
 		return validate(args[2:], stdout, stderr)
+	case len(args) >= 2 && args[0] == "device":
+		return deviceCommand(args[1:], stdout, stderr)
 	case len(args) >= 1 && (args[0] == "init" || args[0] == "status"):
 		return storageCommand(args, stdout, stderr)
 	case len(args) >= 2 && args[0] == "config" && args[1] == "check":

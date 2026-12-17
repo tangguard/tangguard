@@ -83,16 +83,9 @@ func startup(path, data string, stderr io.Writer) int {
 		log.Error("storage rejected; registrations not checked", "reason", err.Error())
 		return 1
 	}
-	// Schema 1 has no registrations. Load the snapshot under this same
-	// exclusive lock when the device tables are introduced.
-	if _, err := f.ValidateSnapshot(&config.Snapshot{}); err != nil {
-		store.Close()
-		log.Error("configuration rejected", "reason", err.Error())
-		return 1
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	err = admin.Serve(ctx, f.Admin.Socket, path, store, log)
+	err = admin.Serve(ctx, f, path, store, log)
 	closeErr := store.Close()
 	if err != nil || closeErr != nil {
 		log.Error("administration or storage unavailable")

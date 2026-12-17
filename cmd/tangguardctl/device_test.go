@@ -1,0 +1,140 @@
+//go:build linux
+
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tangguard/tangguard/internal/config"
+	"github.com/tangguard/tangguard/internal/storage"
+)
+
+func TestBindingFormats(t *testing.T) {
+	d := storage.Device{Enabled: true, Healthy: true, URL: "http://example.test/d/foo", Signing: "thumb"}
+	b, text := makeBinding(d, options{})
+	if b.Command != nil || b.Argv != nil || b.Device != nil || !strings.Contains(text, "/dev/DEVICE") {
+		t.Fatal(text)
+	}
+	for _, args := range [][]string{
+		{"binding", "foo", "--luks-device", "/dev/../bad"},
+		{"binding", "foo", "--luks-device", "/dev/bad;cmd"},
+		{"binding", "foo", "--luks-slot", "32"},
+		{"rename", "foo", "new", "--luks-slot", "1"},
+		{"create", "foo", "--disabled", "--policy", "test"},
+	} {
+		if _, _, ok := parseDevice(args); ok {
+			t.Fatal(args)
+		}
+	}
+	r, o, ok := parseDevice([]string{"binding", "foo", "--luks-device", "/dev/test", "--luks-slot", "0"})
+	if !ok {
+		t.Fatal("valid client options rejected")
+	}
+	wire, _ := json.Marshal(r)
+	if bytes.Contains(wire, []byte("/dev/")) || bytes.Contains(wire, []byte("slot")) {
+		t.Fatal("client arguments leaked")
+	}
+	b, text = makeBinding(d, o)
+	if !slices.Equal(b.Argv, []string{"clevis", "luks", "bind", "-d", "/dev/test", "-s", "0", "tang", `{"url":"http://example.test/d/foo","thp":"thumb"}`}) ||
+		text != `clevis luks bind -d /dev/test -s 0 tang '{"url":"http://example.test/d/foo","thp":"thumb"}'` {
+		t.Fatal(text)
+	}
+}
+
+// Run explicitly inside the isolated RFC-001 fixture. Exercise only
+// encrypt/decrypt with synthetic bytes, never the displayed luks command.
+func TestClevisFixture(t *testing.T) {
+	if os.Getenv("TG_CLEVIS_FIXTURE") != "1" {
+		t.Skip("requires disposable RFC-001 container")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	root := t.TempDir()
+	info, _, err := storage.Init(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := config.ReadFile(filepath.Join(root, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := storage.Open(filepath.Join(root, "data"), info.InstanceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	server := httptest.NewUnstartedServer(nil)
+	f.Recovery.PublicURL = "http://" + server.Listener.Addr().String()
+	ds, _, err := s.Devices(ctx, f, storage.Request{Action: "create", Name: "fixture", Policy: "unattended", Sources: []string{"127.0.0.1/32"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := ds[0]
+	dir := filepath.Join(root, "data", "devices", d.ID, "generations", d.Generation)
+	defer os.Chmod(dir, 0700)
+	server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path, ok := strings.CutPrefix(r.RequestURI, "/d/"+d.ID)
+		if !ok || !(path == "/adv/"+d.Signing || strings.HasPrefix(path, "/rec/")) {
+			w.WriteHeader(404)
+			return
+		}
+		body, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
+		req, err := http.NewRequest(r.Method, "http://worker"+path, bytes.NewReader(body))
+		if err != nil {
+			w.WriteHeader(400)
+			return
+		}
+		req.Close = true
+		req.Header.Set("Content-Type", r.Header.Get("Content-Type"))
+		var wire bytes.Buffer
+		if req.Write(&wire) != nil {
+			w.WriteHeader(400)
+			return
+		}
+		cmd := exec.CommandContext(ctx, "/usr/libexec/tangd", dir)
+		cmd.Stdin = &wire
+		raw, err := cmd.Output()
+		if err != nil {
+			w.WriteHeader(502)
+			return
+		}
+		resp, err := http.ReadResponse(bufio.NewReader(bytes.NewReader(raw)), req)
+		if err != nil {
+			w.WriteHeader(502)
+			return
+		}
+		defer resp.Body.Close()
+		w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
+		w.WriteHeader(resp.StatusCode)
+		io.Copy(w, resp.Body)
+	})
+	server.Start()
+	defer server.Close()
+	b, _ := makeBinding(d, options{disk: "/dev/fixture"})
+	plain := []byte("disposable TG-003D fixture")
+	enc := exec.CommandContext(ctx, "clevis", "encrypt", b.Pin, b.Argv[len(b.Argv)-1])
+	enc.Stdin = bytes.NewReader(plain)
+	ciphertext, err := enc.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := exec.CommandContext(ctx, "clevis", "decrypt")
+	dec.Stdin = bytes.NewReader(ciphertext)
+	got, err := dec.Output()
+	if err != nil || !bytes.Equal(got, plain) {
+		t.Fatal("round-trip failed", err)
+	}
+}
