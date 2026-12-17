@@ -31,7 +31,7 @@ if [ "$engine" = docker ]; then
 fi
 target=${1:-check}
 case "$target" in
-    image|rebuild|runtime|runtime-check|runtime-inventory|runtime-sources|shell|build|cross|test|test-race|worker-fixture|check|fmt|fmt-check|vet|lint|modules|vulncheck|secrets|clean) ;;
+    image|rebuild|runtime|runtime-check|runtime-inventory|runtime-sources|source-archive|source-verify|shell|build|cross|test|test-race|worker-fixture|check|fmt|fmt-check|vet|lint|modules|vulncheck|secrets|clean) ;;
     *) echo "Unknown development target" >&2; exit 2 ;;
 esac
 if [ "$#" -gt 1 ]; then echo "Use one target per invocation" >&2; exit 2; fi
@@ -67,6 +67,10 @@ fi
 # Key both the local image and writable caches by the toolchain definition.
 key=$(cat Containerfile go.mod go.sum | git hash-object --stdin)
 image="localhost/tangguard-dev:$key"
+case "$target" in
+    source-archive|source-verify)
+        exec python3 -IB scripts/release/application.py "$target" "$engine" "$runtime" "$image" ;;
+esac
 if [ "$target" = rebuild ]; then
     build_image --no-cache --target dev -t "$image"
     exit 0
