@@ -13,6 +13,7 @@ import (
 )
 
 func TestStartupFailsVisibly(t *testing.T) {
+	t.Setenv(storage.PinEnv, "configured")
 	var out, diag bytes.Buffer
 	if code := run([]string{"--config", filepath.Join(t.TempDir(), "absent")}, &out, &diag); code != 1 || out.Len() != 0 {
 		t.Fatalf("exit %d, stdout %q", code, out.String())

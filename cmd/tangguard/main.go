@@ -21,7 +21,8 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-const usage = "Usage: tangguard [--help | --version] [--config PATH] [--data-dir PATH]"
+const usage = `Usage: tangguard [--help | --version] [--config PATH] [--data-dir PATH]
+Environment: TANGGUARD_CONFIG, TANGGUARD_DATA_DIR, TANGGUARD_INSTANCE_ID`
 
 func run(args []string, stdout, stderr io.Writer) int {
 	var err error
@@ -47,11 +48,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 			}
 			args = args[2:]
 		}
-		if path == "" {
-			path = config.DefaultPath
-		}
-		if data == "" {
-			data = storage.DefaultDir
+		path = bootstrapPath(path, "TANGGUARD_CONFIG", config.DefaultPath)
+		data = bootstrapPath(data, "TANGGUARD_DATA_DIR", storage.DefaultDir)
+		if path == "" || data == "" {
+			slog.New(slog.NewJSONHandler(stderr, nil)).Error("TANGGUARD_CONFIG and TANGGUARD_DATA_DIR must not be empty when set")
+			return 2
 		}
 		return startup(path, data, stderr)
 	}
@@ -63,6 +64,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 func startup(path, data string, stderr io.Writer) int {
+	pin, pinned := os.LookupEnv(storage.PinEnv)
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		if !pinned && emptyData(data) {
+			fmt.Fprintln(stderr, guidance("/usr/share/tangguard/getting-started.txt"))
+		} else {
+			slog.New(slog.NewJSONHandler(stderr, nil)).Error("configuration missing; check configuration and storage paths or restore the existing installation")
+		}
+		return 1
+	}
 	f, err := config.ReadFile(path)
 	if err != nil {
 		slog.New(slog.NewJSONHandler(stderr, nil)).Error("configuration rejected", "reason", err.Error())
@@ -78,9 +88,16 @@ func startup(path, data string, stderr io.Writer) int {
 		handler = slog.NewTextHandler(stderr, &opts)
 	}
 	log := slog.New(handler)
-	store, err := storage.Open(data, os.Getenv(storage.PinEnv))
+	store, err := storage.Open(data, pin)
 	if err != nil {
-		log.Error("storage rejected; registrations not checked", "reason", err.Error())
+		hint := "check storage ownership, permissions and integrity"
+		switch err {
+		case storage.ErrPin:
+			hint = "check TANGGUARD_INSTANCE_ID against the separately recorded installation ID"
+		case storage.ErrMissing:
+			hint = "check the data directory or restore missing state from a coordinated backup"
+		}
+		log.Error("storage rejected; registrations not checked", "reason", err.Error(), "hint", hint)
 		return 1
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

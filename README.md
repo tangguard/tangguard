@@ -4,7 +4,7 @@ TangGuard is a proposed server for network-bound disk encryption with [Clevis](h
 
 **Early development.** The Linux CLI validates configuration files and [initializes storage](docs/specifications/storage.md#offline-cli). The daemon verifies pinned storage and serves [local administration](docs/specifications/administration.md), including [device provisioning and Clevis command generation](docs/specifications/devices.md#local-provisioning). Recovery endpoints and deployment generation are planned. See [development and CI](docs/development.md) and the [roadmap](ROADMAP.md).
 
-With Git and rootless Podman or Docker:
+With Git and rootless Podman or Docker (see [runtime image and first-run instructions](docs/development.md#runtime-image)):
 
 ```sh
 ./scripts/dev build

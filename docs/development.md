@@ -17,7 +17,7 @@ The first container substitutes a negative probe for `tangd` after confinement. 
 
 Use Git, a POSIX shell and Docker or rootless Podman with Linux containers. Run from a trusted checkout. `./scripts/dev` uses `docker` if present on `PATH`, otherwise `podman`. Set `CONTAINER_ENGINE=podman` or `CONTAINER_ENGINE=docker` to select the CLI explicitly. `podman-docker` automatically gets Podman's `--userns=keep-id` for writable mounts.
 
-The first run builds the pinned `dev` stage locally with network access. The root `.dockerignore` limits build inputs to the Containerfile and Go module manifests. The `dev` stage verifies the pinned modules and provides a file-based proxy for offline Make runs. The `build` stage provides the compiler without the additional check tools. Neither is a production image.
+The first run builds the pinned `dev` stage locally with network access. The root `.dockerignore` allows the build definitions, module manifests, production sources, runtime packaging and license inputs. Update it when adding packages. The `dev` stage verifies the pinned modules and provides a file-based proxy for offline Make runs. The `build` stage provides the compiler without the additional check tools. Neither is a production image.
 
 ```sh
 ./scripts/dev image
@@ -35,6 +35,60 @@ The first run builds the pinned `dev` stage locally with network access. The roo
 `check` runs module checks, formatting verification, vet, Staticcheck, tests, race detection, a build and a redacted working-tree secret scan. `cross` builds both target directories under `bin/`, includes notices and prints embedded build metadata. `vulncheck` separately accesses the public Go vulnerability database. The wrapper disables networking on all other runs, including `shell`. `fmt` rewrites Go sources. `clean` removes only `bin/`. `rebuild` bypasses the image build cache.
 
 The wrapper mounts the checkout writable and caches under `${XDG_CACHE_HOME:-$HOME/.cache}/tangguard/` keyed by the Containerfile, `go.mod` and `go.sum`. Podman uses keep-id, Docker uses the caller UID/GID. Shared SELinux labels apply to these two paths. Do not mount credentials or a container engine socket. The optional [Dev Container](../.devcontainer/devcontainer.json) uses the same image and `/workspace`; use the wrapper for CI network isolation. On non-Linux hosts run the binaries from `./scripts/dev shell`.
+
+## Runtime image
+
+`./scripts/dev runtime` builds `localhost/tangguard:dev` for the native architecture.
+The final `runtime` target uses Debian 13 slim and copies the three executables
+and notices from `production-build`, independently of `dev`. The source context
+omits Git metadata, so local runtime versions report an unknown revision.
+No image is pushed. This development build serves administration only.
+
+`./scripts/dev runtime-check` builds and exercises the image with Bash, Python 3
+and rootless Podman or Docker Engine (volume subpath support required). Full CI
+runs this check. It requires a host permitting the [worker sandbox](decisions/0038-worker-confinement.md).
+The test uses temporary storage and no network at runtime. It checks first-run
+guidance, package versions, linkage, identity refusal, provisioning, a direct
+confined advertisement and graceful shutdown. Cross-compiling alone does not
+qualify a runtime on another architecture.
+
+With no arguments the entrypoint executes `tangguard` as PID 1. Arguments
+go directly to `tangguardctl`, for example `podman run --rm localhost/tangguard:dev version`.
+Use `podman exec NAME tangguardctl status` for a running instance. No entrypoint
+override is needed for normal startup. To initialize a **new** installation:
+
+```sh
+mkdir -m 700 tangguard && cd tangguard
+podman run --rm --userns=keep-id:uid=10001,gid=10001 \
+  -v "$PWD:$PWD:Z" -w "$PWD" localhost/tangguard:dev init
+```
+
+Save the printed instance ID separately. Review `config.yaml`. Set
+`TANGGUARD_INSTANCE_ID` in the launching environment to the saved value.
+From the installation directory, a foreground, networkless local check is:
+
+```sh
+podman run --rm --name tangguard --network=none --read-only --read-only-tmpfs=false \
+  --userns=keep-id:uid=10001,gid=10001 --cap-drop=ALL --security-opt=no-new-privileges \
+  --tmpfs /run:rw,noexec,nosuid,nodev,size=1m,tmpcopyup \
+  -v "$PWD/config.yaml:/etc/tangguard/config.yaml:ro,Z" \
+  -v "$PWD/data:/var/lib/tangguard:rw,Z" \
+  -e TANGGUARD_INSTANCE_ID localhost/tangguard:dev
+```
+
+For Docker, use a dedicated directory writable by the mapped UID/GID
+`10001:10001` and bind it at `/install` with `-w /install` for `init`.
+For example, with rootful Docker without user namespace remapping:
+
+```sh
+docker run --rm -v "$PWD:/install:Z" -w /install localhost/tangguard:dev init
+```
+
+For startup use the same split configuration and data mounts as above,
+omit Podman's `--userns` and `--read-only-tmpfs` flags, and replace the `/run`
+mount with `--tmpfs /run/tangguard:rw,noexec,nosuid,nodev,size=1m,mode=0700,uid=10001,gid=10001`.
+See [ownership observations](research/TG-004-slim.md) and
+[bootstrap diagnostics](specifications/administration.md).
 
 ## Native Linux and CI
 
