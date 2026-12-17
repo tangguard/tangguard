@@ -28,10 +28,19 @@ if [ "$engine" = docker ]; then
 fi
 target=${1:-check}
 case "$target" in
-    image|rebuild|shell|build|cross|test|test-race|worker-fixture|check|fmt|fmt-check|vet|lint|modules|vulncheck|secrets|clean) ;;
+    image|rebuild|runtime|runtime-check|shell|build|cross|test|test-race|worker-fixture|check|fmt|fmt-check|vet|lint|modules|vulncheck|secrets|clean) ;;
     *) echo "Unknown development target" >&2; exit 2 ;;
 esac
 if [ "$#" -gt 1 ]; then echo "Use one target per invocation" >&2; exit 2; fi
+
+if [ "$target" = runtime ] || [ "$target" = runtime-check ]; then
+    image=localhost/tangguard:dev
+    "$engine" build --target runtime -t "$image" -f Containerfile .
+    if [ "$target" = runtime-check ]; then
+        exec bash scripts/check-runtime "$engine" "$runtime" "$image"
+    fi
+    exit 0
+fi
 
 # Key both the local image and writable caches by the toolchain definition.
 key=$(cat Containerfile go.mod go.sum | git hash-object --stdin)

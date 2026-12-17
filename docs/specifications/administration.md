@@ -4,6 +4,20 @@
 
 Start the daemon with the independently recorded `TANGGUARD_INSTANCE_ID`, read-only YAML and private writable data directory. It holds the instance lock until shutdown. Prepare `/run/tangguard` as the service UID, mode 0700 (e.g. systemd `RuntimeDirectory=tangguard` and `RuntimeDirectoryMode=0700`). Keep ancestor directories trusted. A custom `admin.socket` requires the same private parent under `/run/tangguard`. Use `--socket /absolute/path` on the CLI for non-default paths.
 
+Start `tangguard` without arguments. Configure bootstrap settings only through
+the environment. `TANGGUARD_CONFIG` defaults to `/etc/tangguard/config.yaml`
+and `TANGGUARD_DATA_DIR` defaults to `/var/lib/tangguard`. An explicitly empty
+path variable is an error. These settings do not change the CLI's initialization
+directory or override YAML policy.
+
+If configuration is absent, data is absent or demonstrably empty, and the
+identity variable is unset, print first-run guidance to stderr and exit 1
+without writing anything. Packagers may supply `/usr/share/tangguard/getting-started.txt`
+as a trusted regular UTF-8 text file of at most 16 KiB, outside writable
+service state. Display it literally; use generic native guidance when unavailable.
+Existing state, unreadable directories, a supplied pin (even empty), or invalid
+configuration require diagnostics instead. Never initialize on daemon startup.
+
 ```sh
 tangguardctl status --json
 tangguardctl storage inspect
