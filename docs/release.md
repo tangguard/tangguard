@@ -75,3 +75,20 @@ It cannot attribute arbitrary files copied outside the watched directories
 or packages installed and removed within one build step. Review layout
 changes together with the Containerfile and repeat independent checks
 against dpkg and the [source trial](research/TG-004-sources.md).
+
+## Debian source collection policy
+
+The [historical retrieval trial](research/TG-004-snapshot.md) informs the
+next collector. Save authenticated index evidence and exact revision
+references alongside the manifest while sources are available. Recheck
+cached bytes against that evidence. Use fresh signed repositories for live
+resolution and a separately verified, timestamped archive for historical
+misses. Failure to authenticate is a hard error, not a reason to downgrade
+verification or substitute another version.
+
+Run synthetic resolver and integrity checks in full CI. When implemented,
+run complete Debian source collection on changes to source inputs (base
+digest, Debian package selection, collector or trust configuration), explicit
+manual requests and every release. Ordinary Go edits and the weekly
+verification schedule do not trigger it. Require independent offline source
+reconstruction before release. This is separate from the daily native watch.
