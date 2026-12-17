@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TangGuard platform redistribution inventory v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "image", "packages", "artifacts"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["platform", "digest", "layers"],
+      "properties": {
+        "platform": {"enum": ["linux/amd64", "linux/arm64"]},
+        "digest": {"$ref": "#/$defs/digest"},
+        "layers": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["digest", "diff_id"],
+            "properties": {
+              "digest": {"$ref": "#/$defs/digest"},
+              "diff_id": {"$ref": "#/$defs/digest"}
+            }
+          }
+        }
+      }
+    },
+    "packages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "version", "architecture", "source", "layer", "state"],
+        "properties": {
+          "name": {"$ref": "#/$defs/name"},
+          "version": {"$ref": "#/$defs/version"},
+          "architecture": {"enum": ["amd64", "arm64", "all"]},
+          "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "version"],
+            "properties": {
+              "name": {"$ref": "#/$defs/name"},
+              "version": {"$ref": "#/$defs/version"}
+            }
+          },
+          "layer": {"$ref": "#/$defs/digest"},
+          "state": {"enum": ["installed", "superseded", "removed"]}
+        }
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "digest", "layer", "state"],
+        "properties": {
+          "path": {"type": "string", "pattern": "^/usr/"},
+          "digest": {"$ref": "#/$defs/digest"},
+          "layer": {"$ref": "#/$defs/digest"},
+          "state": {"enum": ["installed", "superseded"]}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9+.-]+$"},
+    "version": {"type": "string", "minLength": 1}
+  }
+}

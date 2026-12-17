@@ -79,6 +79,20 @@ The [development toolchain](../Containerfile) and [workflow](../.github/workflow
 
 These checks use replaceable command-line tools, not application imports. On updates inspect tool graphs and licenses, run the [shared checks](development.md) and compare cross-built metadata with the module inventory. No publishing of toolchain layers without a separate redistribution review.
 
+### TG-004D.4c.1: local OCI export
+
+The [inventory command](release.md) uses [Skopeo](https://github.com/containers/skopeo)
+(Apache-2.0, Tier 2 host/CI tooling only). This avoids maintaining separate
+Docker archive and Podman storage converters. Use the supported distribution
+package and its signed security updates (local trial 1.22.4; CI uses the
+Ubuntu 24.04 runner package). Record `skopeo --version` and the distribution
+package graph before release use; the runner tool is not a release pin.
+The tool has local engine privileges. Use only a trusted local build, no
+registry pushes or production credentials. TangGuard maintainers track
+distribution advisories and upstream containers/image updates. Check both
+engine exports against the layer hashes after changes; replace with native
+OCI export if both engines support the same workflow.
+
 ## Updating an admitted dependency
 
 **Expedite only** compatible fixes from the recorded authority within the approved boundary, including distribution backports, toolchain security patches and HA-compatible fixes. Reuse the admission evidence. Require a maintainer decision, verified origin, advisory or changelog, dependency and SBOM diff, and all applicable [checks](secure-engineering.md). No unconditional auto-merge. Security fixes may skip a routine release-age delay, never verification.

@@ -12,4 +12,5 @@ secrets/
 .storage/
 config.local.yaml
 bin/
+/dist/
 coverage.out
