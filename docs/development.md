@@ -60,7 +60,8 @@ and the native platform export. Rebuild older images to include Go's
 For manual release qualification, `./scripts/dev runtime-sources` uses
 network access to [collect exact Debian source packages](release.md#debian-source-collection)
 for the same export. Full CI runs the small offline tests; select
-`collect_sources` on a manual workflow run to exercise the download too.
+`collect_sources` on a manual workflow run to exercise the download and
+the [offline application rebuild](release.md#application-sources).
 
 ## Runtime image
 
