@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: "23 5 * * 1"
   workflow_dispatch:
+    inputs:
+      collect_sources:
+        description: Collect exact Debian sources for the runtime
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,6 +53,8 @@ jobs:
       - run: ./scripts/dev runtime-check
       - run: ./scripts/dev runtime-inventory
       - run: ./scripts/dev runtime-notices
+      - if: github.event_name == 'workflow_dispatch' && inputs.collect_sources
+        run: ./scripts/dev runtime-sources
 
   ci-required:
     needs: [preflight, verify]
