@@ -32,7 +32,7 @@ func TestNormalizedRequest(t *testing.T) {
 		{"POST", "/rec/x%2fy", jwk, body}, {"POST", "/rec/x", jwk, []byte("{}{}")},
 		{"POST", "/rec/x", jwk, append(body, bytes.Repeat([]byte(" "), recoveryLimit)...)},
 	} {
-		if _, err := Run(t.Context(), nil, r); err != ErrRequest {
+		if _, err := r.Prepare(); err != ErrRequest {
 			t.Fatal("accepted invalid request", r.Path, err)
 		}
 	}

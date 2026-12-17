@@ -34,6 +34,7 @@ var (
 )
 
 type Store struct {
+	workers    admission
 	mu         sync.Mutex
 	dir        string
 	lock       *os.File
@@ -52,6 +53,7 @@ func (s *Store) Info() Info {
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.workers.drain("")
 	var err error
 	if s.conn != nil {
 		err = s.conn.Close()
@@ -324,6 +326,7 @@ func (s *Store) update(expected int64, event Event, change func(*sql.Tx) error) 
 }
 
 func (s *Store) poison() error {
+	s.workers.drain("")
 	s.conn.Close()
 	s.conn = nil
 	return ErrUncertain

@@ -130,12 +130,24 @@ func (w *capped) Write(p []byte) (int, error) {
 	return n, nil
 }
 
+// Prepared owns the normalized bytes. Validate before reserving or debiting.
+type Prepared struct {
+	data  []byte
+	limit int
+}
+
+func (r Request) Prepare() (Prepared, error) {
+	data, limit, err := r.wire()
+	return Prepared{data, limit}, err
+}
+
+func (p Prepared) Advertisement() bool { return p.limit == advertisementLimit }
+
 // Run borrows a verified generation descriptor until the child is reaped.
 // The caller owns admission, generation lifetime and shutdown cancellation.
-func Run(ctx context.Context, generation *os.File, r Request) (Response, error) {
-	data, limit, err := r.wire()
-	if err != nil {
-		return Response{}, err
+func (p Prepared) Run(ctx context.Context, generation *os.File) (Response, error) {
+	if p.data == nil {
+		return Response{}, ErrRequest
 	}
 	if generation == nil {
 		return Response{}, ErrWorker
@@ -147,7 +159,7 @@ func Run(ctx context.Context, generation *os.File, r Request) (Response, error) 
 	cmd.Env = []string{"LC_ALL=C"}
 	cmd.ExtraFiles = []*os.File{generation}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
-	return exchange(ctx, cmd, data, limit)
+	return exchange(ctx, cmd, p.data, p.limit)
 }
 
 func exchange(ctx context.Context, cmd *exec.Cmd, data []byte, limit int) (Response, error) {

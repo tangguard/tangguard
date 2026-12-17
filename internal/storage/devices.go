@@ -186,6 +186,11 @@ func registrations(conn *sql.Conn, schema int) ([]Device, error) {
 }
 
 func validate(f config.File, ds []Device) error {
+	_, err := assignments(f, ds)
+	return err
+}
+
+func assignments(f config.File, ds []Device) (map[string]config.Assignment, error) {
 	var snapshot config.Snapshot
 	for _, d := range ds {
 		if d.Pending {
@@ -193,10 +198,11 @@ func validate(f config.File, ds []Device) error {
 		}
 		snapshot.Devices = append(snapshot.Devices, config.Device{ID: d.ID, Alias: d.Name, Enabled: d.Enabled, Policy: d.Policy, Sources: d.Sources})
 	}
-	if _, err := f.ValidateSnapshot(&snapshot); err != nil {
-		return ErrConfig
+	a, err := f.ValidateSnapshot(&snapshot)
+	if err != nil {
+		return nil, ErrConfig
 	}
-	return nil
+	return a, nil
 }
 
 func (s *Store) ValidateConfig(f config.File) error {
