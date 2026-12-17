@@ -12,7 +12,7 @@ import (
 
 const (
 	applicationID = 0x54474c31 // TGL1
-	Schema        = 2
+	Schema        = 3
 	instanceSQL   = `CREATE TABLE instance (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
  id TEXT NOT NULL,
@@ -83,15 +83,19 @@ func verify(conn *sql.Conn, pin string) (Info, error) {
 	if row("PRAGMA application_id").Scan(&app) != nil || app != applicationID {
 		return Info{}, ErrInvalid
 	}
-	if row("PRAGMA user_version").Scan(&info.Schema) != nil || (info.Schema != 1 && info.Schema != Schema) {
+	if row("PRAGMA user_version").Scan(&info.Schema) != nil || info.Schema < 1 || info.Schema > Schema {
 		return Info{}, ErrSchema
 	}
 	var healthy string
 	var count int
 	objects := 2
-	if info.Schema == 2 {
+	if info.Schema >= 2 {
+		definition := devicesSQL
+		if info.Schema == 2 {
+			definition = devicesV2
+		}
 		objects += 2 // WITHOUT ROWID table and unique name index
-		if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql=?", devicesSQL).Scan(&count) != nil || count != 1 ||
+		if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql=?", definition).Scan(&count) != nil || count != 1 ||
 			row("SELECT count(*) FROM sqlite_schema WHERE type='index' AND tbl_name='devices' AND sql IS NULL").Scan(&count) != nil || count != 1 {
 			return Info{}, ErrInvalid
 		}

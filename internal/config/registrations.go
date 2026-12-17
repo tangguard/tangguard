@@ -80,8 +80,22 @@ func (f File) ValidateSnapshot(s *Snapshot) (map[string]Assignment, error) {
 	result := make(map[string]Assignment)
 	for i, d := range s.Devices {
 		field := fmt.Sprintf("devices[%d]", i)
-		if !d.Enabled && d.Policy == "" && d.BackendID == "" && d.Overrides == (Overrides{}) && d.Consent == nil && len(d.Sources) == 0 {
-			continue // unassigned provisioning record
+		if !d.Enabled && d.BackendID == "" && d.Overrides == (Overrides{}) && d.Consent == nil {
+			// A disabled registration can be commissioned in either order.
+			if d.Policy == "" {
+				if len(d.Sources) > 0 {
+					if _, _, err := sources(field+".sources", d.Sources); err != nil {
+						return nil, err
+					}
+				}
+				continue
+			}
+			if len(d.Sources) == 0 {
+				if _, ok := f.Policies[d.Policy]; !ok {
+					return nil, invalid(field+".policy", "unknown policy")
+				}
+				continue
+			}
 		}
 		p, ok := f.Policies[d.Policy]
 		if !ok {

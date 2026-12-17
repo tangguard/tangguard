@@ -57,7 +57,7 @@ func TestRealUpgrade(t *testing.T) {
 			if _, err := Inspect(dir, ""); err != ErrLocked {
 				t.Fatal("lost lock", err)
 			}
-			info.Schema = 2
+			info.Schema = Schema
 			if got, err := store.Snapshot(true); err != nil || got != info {
 				t.Fatal(got, err)
 			}

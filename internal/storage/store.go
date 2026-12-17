@@ -211,8 +211,8 @@ func (s *Store) Snapshot(check bool) (Info, error) {
 		if err != nil || info != s.info {
 			return Info{}, ErrInvalid
 		}
-		if info.Schema == 2 {
-			ds, err := registrations(s.conn)
+		if info.Schema >= 2 {
+			ds, err := registrations(s.conn, info.Schema)
 			if err != nil {
 				return Info{}, err
 			}
