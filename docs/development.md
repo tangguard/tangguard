@@ -17,7 +17,16 @@ The first container substitutes a negative probe for `tangd` after confinement. 
 
 Use Git, a POSIX shell and Docker or rootless Podman with Linux containers. Run from a trusted checkout. `./scripts/dev` uses `docker` if present on `PATH`, otherwise `podman`. Set `CONTAINER_ENGINE=podman` or `CONTAINER_ENGINE=docker` to select the CLI explicitly. `podman-docker` automatically gets Podman's `--userns=keep-id` for writable mounts.
 
-The first run builds the pinned `dev` stage locally with network access. The root `.dockerignore` allows the build definitions, module manifests, production sources, runtime packaging and license inputs. Update it when adding packages. The `dev` stage verifies the pinned modules and provides a file-based proxy for offline Make runs. The `build` stage provides the compiler without the additional check tools. Neither is a production image.
+The first run builds the pinned `dev` stage locally with network access. The `dev` stage verifies the pinned modules and provides a file-based proxy for offline Make runs. The `build` stage provides the compiler without the additional check tools. Neither is a production image.
+
+The [build context](../.dockerignore) includes Go sources recursively under
+`cmd/` and `internal/`. New packages need no rule changes. Use ordinary
+dot-free package directory names and put fixtures under `testdata/`. Keep
+runtime packaging in `containers/`; explicitly allow new non-Go inputs.
+Ignore patterns cannot distinguish extensionless files from package directories,
+so `scripts/dev` rejects ambiguous files and symlinks before building.
+Full CI compares both engines against the same disposable file list. To
+reproduce, run `bash scripts/check-build-context docker` or substitute `podman`.
 
 ```sh
 ./scripts/dev image

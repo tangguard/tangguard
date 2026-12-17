@@ -33,9 +33,21 @@ case "$target" in
 esac
 if [ "$#" -gt 1 ]; then echo "Use one target per invocation" >&2; exit 2; fi
 
+# Ignore patterns cannot distinguish a package directory from an extensionless
+# file. Refuse ambiguous inputs before giving either builder the checkout.
+build_image() {
+    unexpected=$(find cmd internal \( -name testdata -o -name secrets \) -prune -o \
+        \( -type l -o \( -type f ! -name '*.*' \) \) -print -quit)
+    if [ -n "$unexpected" ]; then
+        echo "Remove symlinks or extensionless files from cmd/ and internal/ before building" >&2
+        exit 1
+    fi
+    "$engine" build "$@" -f Containerfile .
+}
+
 if [ "$target" = runtime ] || [ "$target" = runtime-check ]; then
     image=localhost/tangguard:dev
-    "$engine" build --target runtime -t "$image" -f Containerfile .
+    build_image --target runtime -t "$image"
     if [ "$target" = runtime-check ]; then
         exec bash scripts/check-runtime "$engine" "$runtime" "$image"
     fi
@@ -46,10 +58,11 @@ fi
 key=$(cat Containerfile go.mod go.sum | git hash-object --stdin)
 image="localhost/tangguard-dev:$key"
 if [ "$target" = rebuild ]; then
-    exec "$engine" build --no-cache --target dev -t "$image" -f Containerfile .
+    build_image --no-cache --target dev -t "$image"
+    exit 0
 fi
 if [ "$target" = image ] || ! "$engine" image inspect "$image" >/dev/null 2>&1; then
-    "$engine" build --target dev -t "$image" -f Containerfile .
+    build_image --target dev -t "$image"
 fi
 if [ "$target" = image ]; then exit 0; fi
 
