@@ -19,11 +19,12 @@ import (
 )
 
 const (
-	Status      = "/v1/status"
-	Inspect     = "/v1/storage/inspect"
-	Check       = "/v1/storage/check"
-	ConfigCheck = "/v1/config/check"
-	devices     = "/v2/devices"
+	Status          = "/v1/status"
+	Inspect         = "/v1/storage/inspect"
+	Check           = "/v1/storage/check"
+	ConfigCheck     = "/v1/config/check"
+	devices         = "/v1/devices"
+	protocolVersion = 1
 )
 
 type Response struct {
@@ -57,7 +58,7 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	res := Response{Version: 1, SQLite: sqlite.Version()}
+	res := Response{Version: protocolVersion, SQLite: sqlite.Version()}
 	code := http.StatusOK
 	info, err := h.store.Snapshot(r.RequestURI == Check)
 	if err != nil {
@@ -100,7 +101,7 @@ func (h handler) device(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	res := Response{Version: 2, SQLite: sqlite.Version()}
+	res := Response{Version: protocolVersion, SQLite: sqlite.Version()}
 	res.Devices, res.Changed, err = h.store.Devices(r.Context(), h.active, req)
 	res.Storage = h.store.Info()
 	w.Header().Set("Content-Type", "application/json")
@@ -212,9 +213,7 @@ func query(socket, endpoint string, body []byte) (Response, error) {
 	}
 	var resp *http.Response
 	var limit int64 = 4096
-	version := 1
 	if body != nil {
-		version = 2
 		limit = 8 << 20
 		resp, err = client.Post("http://admin"+endpoint, "application/json", bytes.NewReader(body))
 	} else {
@@ -226,7 +225,7 @@ func query(socket, endpoint string, body []byte) (Response, error) {
 	defer resp.Body.Close()
 	var result Response
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if err != nil || int64(len(raw)) > limit || resp.Header.Get("Content-Type") != "application/json" || json.Unmarshal(raw, &result) != nil || result.Version != version {
+	if err != nil || int64(len(raw)) > limit || resp.Header.Get("Content-Type") != "application/json" || json.Unmarshal(raw, &result) != nil || result.Version != protocolVersion {
 		return Response{}, ErrProtocol
 	}
 	// v1 uses a fixed wire encoding. Reject duplicate, missing, case-folded
