@@ -3,6 +3,10 @@
 [Issue #12](https://github.com/tangguard/tangguard/issues/12) · [Reproduction](../../experiments/TG-004-scanners/README.md) · [Native watch](../native-monitoring.md)
 
 **Prefer Trivy for the next qualification trial. Defer CI admission.**
+
+See the [subsequent trust review](TG-004-scanner-trust.md) for executable
+provenance, database evidence and a wrong-manifest control.
+
 One tool covered the observed Debian and Go dependencies and produced a
 replayable SPDX document. Neither candidate established independent database
 publisher provenance or supplied all [redistribution evidence](../licensing.md).
