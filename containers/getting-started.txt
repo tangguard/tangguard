@@ -1,0 +1,18 @@
+Welcome to TangGuard!
+
+No configuration or installation data was found. Nothing was initialized.
+If you already have an installation, check your configuration and data
+mounts and the TANGGUARD_INSTANCE_ID setting before starting again.
+
+For a new installation with rootless Podman, use a dedicated directory:
+
+  mkdir -m 700 tangguard && cd tangguard
+  podman run --rm --userns=keep-id:uid=10001,gid=10001 \
+    -v "$PWD:$PWD:Z" -w "$PWD" @IMAGE_REF@ init
+
+Save the printed instance ID separately and review config.yaml.
+Mount config.yaml read-only at /etc/tangguard/config.yaml and data/ writable
+at /var/lib/tangguard. Set TANGGUARD_INSTANCE_ID to the saved ID.
+
+For runtime settings and Docker instructions:
+https://github.com/tangguard/tangguard/blob/main/docs/development.md#runtime-image

@@ -13,8 +13,10 @@ import (
 )
 
 func TestStartupFailsVisibly(t *testing.T) {
+	t.Setenv(storage.PinEnv, "configured")
+	t.Setenv("TANGGUARD_CONFIG", filepath.Join(t.TempDir(), "absent"))
 	var out, diag bytes.Buffer
-	if code := run([]string{"--config", filepath.Join(t.TempDir(), "absent")}, &out, &diag); code != 1 || out.Len() != 0 {
+	if code := run(nil, &out, &diag); code != 1 || out.Len() != 0 {
 		t.Fatalf("exit %d, stdout %q", code, out.String())
 	}
 	var log struct{ Level, Msg string }
@@ -33,8 +35,9 @@ func TestValidFileCannotStartService(t *testing.T) {
 	if err := os.WriteFile(path, append(raw, []byte("\nlogging: {format: text, level: warn}\n")...), 0600); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("TANGGUARD_CONFIG", path)
 	var out, diag bytes.Buffer
-	if code := run([]string{"--config", path}, &out, &diag); code != 1 || out.Len() != 0 || json.Valid(diag.Bytes()) || !bytes.Contains(diag.Bytes(), []byte("registrations not checked")) {
+	if code := run(nil, &out, &diag); code != 1 || out.Len() != 0 || json.Valid(diag.Bytes()) || !bytes.Contains(diag.Bytes(), []byte("registrations not checked")) {
 		t.Fatal(code, diag.String())
 	}
 }
@@ -45,13 +48,15 @@ func TestPinnedStartup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("TANGGUARD_CONFIG", filepath.Join(root, "config.yaml"))
+	t.Setenv("TANGGUARD_DATA_DIR", filepath.Join(root, "data"))
 	for _, tc := range []struct{ pin, msg string }{
 		{"", "invalid_instance_pin"}, {"secret-canary", "invalid_instance_pin"},
 		{"11111111-1111-4111-8111-111111111111", "invalid_instance_pin"},
 	} {
 		t.Setenv(storage.PinEnv, tc.pin)
 		var out, diag bytes.Buffer
-		if code := run([]string{"--data-dir", filepath.Join(root, "data"), "--config", filepath.Join(root, "config.yaml")}, &out, &diag); code != 1 || out.Len() != 0 || !bytes.Contains(diag.Bytes(), []byte(tc.msg)) || bytes.Contains(diag.Bytes(), []byte("secret-canary")) {
+		if code := run(nil, &out, &diag); code != 1 || out.Len() != 0 || !bytes.Contains(diag.Bytes(), []byte(tc.msg)) || bytes.Contains(diag.Bytes(), []byte("secret-canary")) {
 			t.Fatal(code, diag.String())
 		}
 	}
@@ -64,8 +69,10 @@ func TestArguments(t *testing.T) {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", arg, code, out.String(), diag.String())
 		}
 	}
-	var out, diag bytes.Buffer
-	if code := run([]string{"--version", "canary"}, &out, &diag); code != 2 || out.Len() != 0 || bytes.Contains(diag.Bytes(), []byte("canary")) {
-		t.Fatalf("unexpected argument handling: %d %q %q", code, out.String(), diag.String())
+	for _, arg := range []string{"--config", "--data-dir", "--version"} {
+		var out, diag bytes.Buffer
+		if code := run([]string{arg, "canary"}, &out, &diag); code != 2 || out.Len() != 0 || bytes.Contains(diag.Bytes(), []byte("canary")) {
+			t.Fatalf("unexpected argument handling: %d %q %q", code, out.String(), diag.String())
+		}
 	}
 }

@@ -1,0 +1,107 @@
+#!/bin/bash
+# Invoked by scripts/dev runtime-check. Only disposable, networkless containers.
+set -euo pipefail
+engine=$1
+runtime=$2
+image=$3
+umask 077
+lab=$(mktemp -d)
+name=tg-check-${lab##*/}
+cleanup() {
+    "$engine" rm -f "$name" >/dev/null 2>&1 || true
+    if [[ $runtime == docker ]]; then "$engine" volume rm "$name" >/dev/null; fi
+    chmod -R u+rwX "$lab"
+    rm -rf "$lab"
+}
+trap cleanup EXIT
+common=(--pull=never --network=none --cap-drop=ALL --security-opt=no-new-privileges --read-only)
+if [[ $runtime == podman ]]; then
+    common+=(--read-only-tmpfs=false "--userns=keep-id:uid=10001,gid=10001")
+    mkdir "$lab/install"
+    install=(-v "$lab/install:/install:Z" -w /install)
+    state=(-v "$lab/install/data:/var/lib/tangguard:Z" --tmpfs "/run:rw,noexec,nosuid,nodev,size=1m,tmpcopyup")
+else
+    # Docker copies the image directory ownership to a fresh named volume.
+    "$engine" volume create "$name" >/dev/null
+    install=(-v "$name:/var/lib/tangguard" -w /var/lib/tangguard)
+    state=(--mount "type=volume,source=$name,destination=/var/lib/tangguard,volume-subpath=data"
+           --tmpfs "/run/tangguard:rw,noexec,nosuid,nodev,size=1m,mode=0700,uid=10001,gid=10001")
+fi
+run() { "$engine" run --rm "${common[@]}" "$@"; }
+reject() {
+    local code=0
+    run "$@" >"$lab/out" 2>"$lab/error" || code=$?
+    test "$code" = 1 && test ! -s "$lab/out" || { cat "$lab/error" >&2; exit 1; }
+}
+reject "$image"
+grep -q 'Welcome to TangGuard' "$lab/error"
+grep -Fq -- "-w \"\$PWD\" $image init" "$lab/error"
+if grep -Fq '@IMAGE_REF@' "$lab/error"; then exit 1; fi
+run "$image" --help | grep 'Usage: tangguardctl'
+arch=$("$engine" image inspect --format '{{.Architecture}}' "$image")
+run "$image" version --json | python3 -c '
+import json,sys
+d=json.load(sys.stdin)
+assert d["arch"]==sys.argv[1] and d["os"]=="linux" and d["go_version"]==sys.argv[2] and d["sqlite_version"]' \
+    "$arch" "go$(awk '/^go /{print $2}' go.mod)"
+# shellcheck disable=SC2016 # Expanded inside the image.
+run --entrypoint /bin/sh "$image" -ec '
+    test "$(id -u):$(id -g)" = 10001:10001
+    test -r /usr/share/doc/tangguard/LICENSE
+    test -r /usr/share/doc/tangguard/go-yaml/NOTICE
+    test ! -e /workspace
+    test ! -e /opt/modules
+    for tool in go gcc git make clevis staticcheck gitleaks; do
+        if command -v "$tool"; then exit 1; fi
+    done
+    for binary in /usr/local/bin/tangguard /usr/local/bin/tangguardctl \
+                  /usr/libexec/tangguard-worker /usr/libexec/tangd /usr/bin/jose; do
+        ldd "$binary"
+    done' > "$lab/links"
+if grep 'not found' "$lab/links"; then exit 1; fi
+# shellcheck disable=SC2016 # dpkg-query format fields.
+run --entrypoint dpkg-query "$image" -W '-f=${Package} ${Version}\n' >"$lab/installed"
+python3 - "$arch" "$lab/installed" <<'PY'
+import json,sys
+arch,path=sys.argv[1:]
+pins=json.load(open(".github/native-watch.json"))["debian"]
+installed=dict(line.split() for line in open(path))
+for key,version in pins.items():
+    package,target=key.split(":")
+    if target in (arch,"all") and installed.get(package)!=version:
+        sys.exit(f"Review {key}: expected {version}, got {installed.get(package)}")
+PY
+pin=$(run "${install[@]}" "$image" init --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["instance_id"])')
+run "${install[@]}" --entrypoint cat "$image" config.yaml >"$lab/config.yaml"
+chmod 0444 "$lab/config.yaml"
+state+=(-v "$lab/config.yaml:/etc/tangguard/config.yaml:ro,Z")
+reject "${state[@]}" "$image"
+grep -q invalid_instance_pin "$lab/error"
+reject "${state[@]}" -e TANGGUARD_INSTANCE_ID=00000000-0000-4000-8000-000000000000 "$image"
+grep -q invalid_instance_pin "$lab/error"
+"$engine" run -d --name "$name" "${common[@]}" "${state[@]}" \
+    -e TANGGUARD_INSTANCE_ID="$pin" "$image" >/dev/null
+inside() { "$engine" exec "$name" "$@"; }
+for _ in {1..50}; do
+    if inside tangguardctl status --json >"$lab/status" 2>/dev/null; then break; fi
+    sleep .1
+done
+if ! grep -q "$pin" "$lab/status"; then "$engine" logs "$name"; exit 1; fi
+inside tangguardctl storage check
+inside tangguardctl device create test --policy unattended --allow-source 192.0.2.1/32 >/dev/null
+# shellcheck disable=SC2016 # Expanded inside the image.
+inside sh -ec '
+    test "$(cat /proc/1/comm)" = tangguard
+    grep -Eq "^CapEff:[[:space:]]+0+$" /proc/1/status
+    grep -Eq "^NoNewPrivs:[[:space:]]+1$" /proc/1/status
+    test ! -w /etc/tangguard/config.yaml
+    test ! -w /tmp
+    test "$(stat -c "%u:%a" /run/tangguard/admin.sock)" = 10001:600
+    set -- /var/lib/tangguard/devices/*/generations/1
+    test "$#" = 1
+    printf "GET /adv HTTP/1.1\r\nHost: worker\r\nConnection: close\r\n\r\n" |
+        /usr/libexec/tangguard-worker 3<"$1"' >"$lab/adv"
+grep -q '^HTTP/1.1 200 OK' "$lab/adv"
+"$engine" stop -t 10 "$name" >/dev/null
+test "$("$engine" inspect --format '{{.State.ExitCode}}' "$name")" = 0
+echo "PASS: $arch runtime, guidance, administration, confined advertisement and shutdown"

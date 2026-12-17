@@ -37,7 +37,7 @@ install_dir=$(mktemp -d)
 
 `inspect` and `check` default to the daemon. Only `--offline` permits direct access. Both offline commands validate the stored schema and registered inventories without migration. An explicit argument names the installation **parent** of `data/`; without one they use the mounted `/var/lib/tangguard` directly. They require the exclusive lock, open SQLite read-only and refuse an outstanding journal. Never delete a journal to force access. A supplied pin must match. Without one these offline discovery commands report `identity_pinned: false`. CLI JSON v1 includes `schema_version`, `instance_id`, `database_schema`, `revision`, `initialized_at`, `sqlite_version`, `identity_pinned` and `changed` on success; on operational failure only `schema_version` and a stable `error` code. If output or sync fails after publication, inspect before retrying.
 
-For native daemon startup, pass `--config PATH --data-dir PATH` (the latter points **inside** the installation at `data/`) and the independently recorded pin. Without overrides use the paths above. The daemon never initializes; successful startup enables local administration only. `config validate` remains file-only.
+For native daemon startup, set `TANGGUARD_CONFIG` and `TANGGUARD_DATA_DIR` (the latter points **inside** the installation at `data/`) when overriding the default paths above. Set `TANGGUARD_INSTANCE_ID` to the independently recorded pin and run `tangguard` without arguments. The daemon never initializes; successful startup enables local administration only. `config validate` remains file-only.
 
 ## Schema 4 and provisional upgrades
 

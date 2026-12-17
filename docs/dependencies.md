@@ -25,6 +25,17 @@ For each admission add a record here or link a version-controlled record in the 
 
 [Administrator admission](https://github.com/tangguard/tangguard/issues/12#issuecomment-7804810886) covers the Debian 13 runtime graph and verified compatible security updates. See the [worker dependency and isolation review](research/TG-004A.md) for architecture-specific pins, parser risk and verification gates.
 
+The [runtime target](../Containerfile) pins the Debian 13 slim image index.
+Its AMD64 manifest is the [lab parent](research/TG-004-slim.md). The runtime
+updates the base's glibc, OpenSSL, libzstd and shadow packages to reviewed
+Debian security revisions and checks the six-package addition against the
+base inventory. `adduser` is a hard dependency used by `tang-common` to
+create `_tang` at install time. The service uses its own numeric UID/GID.
+Review package pins, associated binaries from the same source, actual
+linkage and [native monitoring observations](../.github/native-watch.json)
+together. `runtime-check` compares installed monitored versions with that
+reviewed baseline. This is not a vulnerability scan or release clearance.
+
 ### TG-002 YAML parser — approved
 
 For [configuration v1](specifications/configuration.md), prefer **`go.yaml.in/yaml/v4` v4.0.0**, tier 2 runtime, maintained by the YAML organization. TangGuard server maintainers own updates. The parser runs in-process in the CLI and daemon, with the caller's privileges. Give it only bounded local configuration bytes, never PKI, device keys or network payloads. Treat even invalid input as sensitive. Keep the node-to-policy conversion separate so a replacement can run against the same fixtures.
