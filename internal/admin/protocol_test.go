@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tangguard/tangguard/internal/config"
 	"github.com/tangguard/tangguard/internal/storage"
 )
 
@@ -50,7 +51,11 @@ func TestDaemonLifecycle(t *testing.T) {
 	defer cancel()
 	ready := make(readyWriter, 1)
 	done := make(chan error, 1)
-	go func() { done <- Serve(ctx, sock, cfg, store, slog.New(slog.NewJSONHandler(ready, nil))) }()
+	active, err := config.ReadFile(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { done <- serve(ctx, sock, active, cfg, store, slog.New(slog.NewJSONHandler(ready, nil))) }()
 	select {
 	case <-ready:
 	case err := <-done:
@@ -78,6 +83,29 @@ func TestDaemonLifecycle(t *testing.T) {
 		if err := <-results; err != nil {
 			t.Fatal(err)
 		}
+	}
+	t.Cleanup(func() {
+		dirs, _ := filepath.Glob(filepath.Join(data, "devices", "*", "generations", "1"))
+		for _, p := range dirs {
+			os.Chmod(p, 0700)
+		}
+	})
+	for range cap(results) {
+		go func() {
+			_, err := DeviceQuery(sock, storage.Request{Action: "create", Name: "test", Disabled: true, IfAbsent: true})
+			results <- err
+		}()
+	}
+	for range cap(results) {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if store.Info().Revision != 1 {
+		t.Fatal("concurrent creation was not idempotent")
+	}
+	if _, err := DeviceQuery(sock, storage.Request{Action: "rename", Name: "test", NewName: "changed", Pin: "wrong"}); err != storage.ErrPin {
+		t.Fatal(err)
 	}
 	if err := os.WriteFile(cfg, []byte("private-canary: rejected"), 0600); err != nil {
 		t.Fatal(err)

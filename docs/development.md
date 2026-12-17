@@ -4,6 +4,19 @@ The server and CLI target Linux. Build targets are `linux/amd64` and `linux/arm6
 
 ## Reference environment
 
+The daemon and provisioning tests require Debian `jose` and `libjose0` with `/usr/bin/jose` (included in the development image). See [dependency admission](dependencies.md#tg-003d-jose--approved).
+
+For optional end-to-end verification, build `go test -c -o bin/fixture.test ./cmd/tangguardctl` in the reference environment. With the [RFC-001 fixture image](../experiments/RFC-001/README.md) available, run from the repository root:
+
+```sh
+podman run --rm --network=none --cap-drop=ALL --security-opt=no-new-privileges \
+  -v "$PWD/bin:/bin-test:ro,z" -e TG_CLEVIS_FIXTURE=1 \
+  --entrypoint /bin-test/fixture.test localhost/tg-rfc001 \
+  -test.run=TestClevisFixture -test.v
+```
+
+This uses the generated `binding.argv` configuration with real Clevis encrypt/decrypt against disposable one-shot Tang keys on loopback. It never invokes a LUKS operation.
+
 Use Git, a POSIX shell and Docker or rootless Podman with Linux containers. Run from a trusted checkout. `./scripts/dev` uses `docker` if present on `PATH`, otherwise `podman`. Set `CONTAINER_ENGINE=podman` or `CONTAINER_ENGINE=docker` to select the CLI explicitly. `podman-docker` automatically gets Podman's `--userns=keep-id` for writable mounts.
 
 The first run builds the pinned `dev` stage locally with network access. The root `.dockerignore` limits build inputs to the Containerfile and Go module manifests. The `dev` stage verifies the pinned modules and provides a file-based proxy for offline Make runs. The `build` stage provides the compiler without the additional check tools. Neither is a production image.

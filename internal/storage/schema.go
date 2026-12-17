@@ -12,7 +12,7 @@ import (
 
 const (
 	applicationID = 0x54474c31 // TGL1
-	Schema        = 1
+	Schema        = 2
 	instanceSQL   = `CREATE TABLE instance (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
  id TEXT NOT NULL,
@@ -60,7 +60,7 @@ func create(conn *sql.Conn) (string, error) {
 	defer tx.Rollback()
 	for _, stmt := range []string{
 		fmt.Sprintf("PRAGMA application_id=%d", applicationID),
-		fmt.Sprintf("PRAGMA user_version=%d", Schema), instanceSQL, eventsSQL,
+		fmt.Sprintf("PRAGMA user_version=%d", Schema), instanceSQL, eventsSQL, devicesSQL,
 	} {
 		if _, err := tx.Exec(stmt); err != nil {
 			return "", err
@@ -83,14 +83,30 @@ func verify(conn *sql.Conn, pin string) (Info, error) {
 	if row("PRAGMA application_id").Scan(&app) != nil || app != applicationID {
 		return Info{}, ErrInvalid
 	}
-	if row("PRAGMA user_version").Scan(&info.Schema) != nil || info.Schema != Schema {
+	if row("PRAGMA user_version").Scan(&info.Schema) != nil || (info.Schema != 1 && info.Schema != Schema) {
 		return Info{}, ErrSchema
 	}
 	var healthy string
 	var count int
+	objects := 2
+	if info.Schema == 2 {
+		objects += 2 // WITHOUT ROWID table and unique name index
+		if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql=?", devicesSQL).Scan(&count) != nil || count != 1 ||
+			row("SELECT count(*) FROM sqlite_schema WHERE type='index' AND tbl_name='devices' AND sql IS NULL").Scan(&count) != nil || count != 1 {
+			return Info{}, ErrInvalid
+		}
+		var auditOK bool
+		if row(`SELECT count(*)=(SELECT count(*) FROM devices)
+			AND count(DISTINCT resource_id)=count(*)
+			AND count(devices.id)=count(*)
+			FROM administrative_events LEFT JOIN devices ON devices.id=resource_id
+			WHERE resource_type='device' AND operation='create'`).Scan(&auditOK) != nil || !auditOK {
+			return Info{}, ErrInvalid
+		}
+	}
 	if row("PRAGMA integrity_check").Scan(&healthy) != nil || healthy != "ok" ||
 		row("PRAGMA foreign_key_check").Scan() != sql.ErrNoRows ||
-		row("SELECT count(*) FROM sqlite_schema").Scan(&count) != nil || count != 2 ||
+		row("SELECT count(*) FROM sqlite_schema").Scan(&count) != nil || count != objects ||
 		row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql IN (?,?)", instanceSQL, eventsSQL).Scan(&count) != nil || count != 2 {
 		return Info{}, ErrInvalid
 	}

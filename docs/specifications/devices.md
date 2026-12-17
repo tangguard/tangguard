@@ -6,6 +6,29 @@ Draft v1. MUST indicates an acceptance requirement. SHOULD deviations need a rec
 
 **DEV-002.** Each device MUST own separate signing and exchange keys. Stage provisioning atomically. Missing, unreadable or corrupt state MUST disable the affected endpoint without generating replacements or selecting another device's keys. Removing configuration or suspending a device retains keys. Never discard historical exchange keys during rotation until bindings have been migrated and verified.
 
+## Local provisioning
+
+Use the running [local administration service](administration.md). Review `recovery.public_url` first. The development server returns `recovery_ready: false`: it can generate the binding instructions but cannot serve an advertisement or recovery yet.
+
+```sh
+tangguardctl device create homeserver --policy unattended --allow-source 192.0.2.15/32
+tangguardctl device create laptop --disabled
+tangguardctl device list
+tangguardctl device inspect homeserver
+tangguardctl device rename homeserver nas
+tangguardctl device binding nas --luks-device /dev/example --luks-slot 1 --json
+```
+
+Names are case-sensitive, 1–63 ASCII letters, digits, dots, underscores or hyphens starting with a letter or digit. Rename preserves the random 128-bit ID, URL suffix and keys. Limit 1024 devices and 32 repeatable `--allow-source` CIDRs per device. Enabled creation requires an effective assignment. Schema 2 supports restricted unattended sources; neither unrestricted consent nor approval backend enrollment is available yet. `--disabled` takes no policy or sources and provisions keys without recovery. Enabling follows in later administration work.
+
+Creation rejects duplicates. `--if-not-exists` accepts only an identical healthy registration (same state, policy and normalized source set) and reports `changed: false`. A mismatch returns `device_conflict`. After interrupted output inspect before retrying. Back up the installation after changes. `storage check` reports degraded inventories, including unpublished trees. Never move an unregistered tree into service.
+
+Both `create` and `binding` display a client command for healthy enabled devices. Transfer it through a trusted channel. The client must reach the server from an allowed source. Retain a tested manual recovery passphrase. Binding does not configure early networking or the initramfs.
+
+`--json` includes `binding.pin` (`tang`), `config` (`url`, `thp`), `device`, `slot`, shell-escaped `command` and shell-free `argv` under `binding`. Use `argv` with `ansible.builtin.command` and `expand_argument_vars: false`; manage privilege, credentials and client-side idempotency independently. No trust bypass or credentials are included. `--luks-device` accepts a clean `/dev/` path using letters, digits and `_+./:-`; `--luks-slot` accepts 0–31. These only format output locally. Without a device, text shows `/dev/DEVICE` and JSON returns null device, command and argv. Disabled creation returns null binding. Retrieval rejects disabled or unhealthy registrations (`device_disabled`, `invalid_key_inventory`).
+
+## Workers and recovery
+
 **TANG-001.** Bundle version-pinned upstream Tang and its required tools in the OCI image. Use [one-shot execution](../decisions/0021-on-demand-workers.md) per eligible request. Resolve key directories from validated registrations, never arbitrary client paths. A worker failure MUST NOT expose another key set.
 
 **TANG-002.** Separate writable provisioning from read-only serving. Verify each expected active and historical key against the registered inventory. Reject missing, malformed, unexpected or non-regular key entries and symlinks before execution. Tang may generate keys on advertisement or skip corrupt files; never use a successful advertisement alone as a storage check.

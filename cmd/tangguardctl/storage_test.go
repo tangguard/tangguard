@@ -33,7 +33,7 @@ func TestStorageCLI(t *testing.T) {
 			Version int    `json:"schema_version"`
 			Pinned  bool   `json:"identity_pinned"`
 		}
-		if err := json.Unmarshal(out.Bytes(), &result); err != nil || result.Schema != 1 || result.Version != 1 || result.ID == "" || result.Changed != (i == 0) || result.Pinned != (i != 0) {
+		if err := json.Unmarshal(out.Bytes(), &result); err != nil || result.Schema != storage.Schema || result.Version != 1 || result.ID == "" || result.Changed != (i == 0) || result.Pinned != (i != 0) {
 			t.Fatal(err, out.String())
 		}
 		if i == 0 {

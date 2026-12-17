@@ -23,22 +23,30 @@ const (
 	Inspect     = "/v1/storage/inspect"
 	Check       = "/v1/storage/check"
 	ConfigCheck = "/v1/config/check"
+	devices     = "/v1/devices"
 )
 
 type Response struct {
-	Version       int          `json:"protocol_version"`
-	Storage       storage.Info `json:"storage"`
-	SQLite        string       `json:"sqlite_version"`
-	RecoveryReady bool         `json:"recovery_ready"`
-	Error         string       `json:"error,omitempty"`
+	Version       int              `json:"protocol_version"`
+	Storage       storage.Info     `json:"storage"`
+	SQLite        string           `json:"sqlite_version"`
+	RecoveryReady bool             `json:"recovery_ready"`
+	Error         string           `json:"error,omitempty"`
+	Devices       []storage.Device `json:"devices,omitempty"`
+	Changed       bool             `json:"changed,omitempty"`
 }
 
 type handler struct {
 	store      *storage.Store
 	configPath string
+	active     config.File
 }
 
 func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.RequestURI == devices && r.Method == http.MethodPost {
+		h.device(w, r)
+		return
+	}
 	if r.Method != http.MethodGet || r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
 		w.WriteHeader(http.StatusBadRequest)
 		return
@@ -55,7 +63,7 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		res.Error = "storage_unhealthy"
 		code = http.StatusServiceUnavailable
-	} else if r.RequestURI == ConfigCheck && !validConfig(h.configPath) {
+	} else if r.RequestURI == ConfigCheck && !h.validConfig(h.configPath) {
 		res.Error = "invalid_configuration"
 		code = http.StatusUnprocessableEntity
 	} else {
@@ -66,9 +74,9 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(res)
 }
 
-// Schema 1 cannot contain registrations. Validate the configured file without
+// Validate the configured file without
 // activating it or accepting a client-supplied filesystem path.
-func validConfig(path string) bool {
+func (h handler) validConfig(path string) bool {
 	fi, err := os.Stat(path)
 	if err != nil || !fi.Mode().IsRegular() {
 		return false
@@ -77,17 +85,53 @@ func validConfig(path string) bool {
 	if err != nil {
 		return false
 	}
-	_, err = f.ValidateSnapshot(&config.Snapshot{})
-	return err == nil
+	return h.store.ValidateConfig(f) == nil
 }
 
-func Serve(ctx context.Context, path, configPath string, store *storage.Store, logger *slog.Logger) error {
-	l, err := listen(path)
+func (h handler) device(w http.ResponseWriter, r *http.Request) {
+	var req storage.Request
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 4097))
+	if err != nil || len(raw) > 4096 || r.Header.Get("Content-Type") != "application/json" || json.Unmarshal(raw, &req) != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	canonical, _ := json.Marshal(req)
+	if !bytes.Equal(raw, canonical) {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	res := Response{Version: 1, SQLite: sqlite.Version()}
+	res.Devices, res.Changed, err = h.store.Devices(r.Context(), h.active, req)
+	res.Storage = h.store.Info()
+	w.Header().Set("Content-Type", "application/json")
+	if err != nil {
+		res.Error = err.Error()
+		w.WriteHeader(http.StatusUnprocessableEntity)
+	}
+	_ = json.NewEncoder(w).Encode(res)
+}
+
+func Serve(ctx context.Context, active config.File, configPath string, store *storage.Store, logger *slog.Logger) error {
+	return serve(ctx, active.Admin.Socket, active, configPath, store, logger)
+}
+
+func serve(ctx context.Context, socket string, active config.File, configPath string, store *storage.Store, logger *slog.Logger) error {
+	l, err := listen(socket)
 	if err != nil {
 		return err
 	}
+	defer l.Close()
+	if err := store.Prepare(active); err != nil {
+		logger.Error("storage, JOSE or registration preflight failed", "reason", err.Error())
+		return err
+	}
+	if _, err := store.Snapshot(true); err == storage.ErrKeys {
+		logger.Error("key inventory degraded; inspect devices and unregistered directories")
+	} else if err != nil {
+		return err
+	}
 	srv := http.Server{
-		Handler: handler{store, configPath}, ReadTimeout: 3 * time.Second, WriteTimeout: 10 * time.Second,
+		Handler: handler{store, configPath, active}, ReadTimeout: 3 * time.Second, WriteTimeout: 10 * time.Second,
 		MaxHeaderBytes: 4096, ErrorLog: log.New(io.Discard, "", 0),
 	}
 	srv.SetKeepAlivesEnabled(false)
@@ -119,6 +163,31 @@ var (
 
 // Query never uses a proxy, redirects, TCP, retries or direct database fallback.
 func Query(socket, endpoint string) (Response, error) {
+	return query(socket, endpoint, nil)
+}
+
+func DeviceQuery(socket string, req storage.Request) (Response, error) {
+	if !req.Valid() {
+		return Response{}, storage.ErrRequest
+	}
+	raw, err := json.Marshal(req)
+	if err != nil || len(raw) > 4096 {
+		return Response{}, storage.ErrRequest
+	}
+	res, err := query(socket, devices, raw)
+	if err != nil {
+		return Response{}, err
+	}
+	if req.Pin != "" && res.Storage.InstanceID != req.Pin {
+		return Response{}, storage.ErrPin
+	}
+	if req.Action != "list" && len(res.Devices) != 1 {
+		return Response{}, ErrProtocol
+	}
+	return res, nil
+}
+
+func query(socket, endpoint string, body []byte) (Response, error) {
 	fi, err := os.Lstat(socket)
 	if err != nil || !ownSocket(fi) || !privateDir(socket) {
 		return Response{}, ErrUnavailable
@@ -141,14 +210,21 @@ func Query(socket, endpoint string) (Response, error) {
 			},
 		},
 	}
-	resp, err := client.Get("http://admin" + endpoint)
+	var resp *http.Response
+	var limit int64 = 4096
+	if body != nil {
+		limit = 4 << 20
+		resp, err = client.Post("http://admin"+endpoint, "application/json", bytes.NewReader(body))
+	} else {
+		resp, err = client.Get("http://admin" + endpoint)
+	}
 	if err != nil {
 		return Response{}, ErrUnavailable
 	}
 	defer resp.Body.Close()
 	var result Response
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4097))
-	if err != nil || len(raw) > 4096 || resp.Header.Get("Content-Type") != "application/json" || json.Unmarshal(raw, &result) != nil || result.Version != 1 {
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil || int64(len(raw)) > limit || resp.Header.Get("Content-Type") != "application/json" || json.Unmarshal(raw, &result) != nil || result.Version != 1 {
 		return Response{}, ErrProtocol
 	}
 	// v1 uses a fixed wire encoding. Reject duplicate, missing, case-folded
@@ -158,6 +234,13 @@ func Query(socket, endpoint string) (Response, error) {
 		return Response{}, ErrProtocol
 	}
 	switch {
+	case endpoint == devices && resp.StatusCode == http.StatusUnprocessableEntity:
+		for _, e := range []error{storage.ErrRequest, storage.ErrDisabled, storage.ErrConflict, storage.ErrKeys, storage.ErrNotFound, storage.ErrConfig, storage.ErrPin, storage.ErrInvalid, storage.ErrUnsafe, storage.ErrWrite, storage.ErrMissing, storage.ErrUncertain} {
+			if result.Error == e.Error() {
+				return Response{}, e
+			}
+		}
+		return Response{}, ErrProtocol
 	case resp.StatusCode == http.StatusOK && result.Error == "" && result.Storage.Valid() && result.SQLite != "":
 		return result, nil
 	case resp.StatusCode == http.StatusServiceUnavailable && result.Error == "storage_unhealthy":

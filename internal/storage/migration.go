@@ -12,17 +12,15 @@ import (
 	"github.com/tangguard/tangguard/internal/sqlite"
 )
 
-// Migration is for reviewed, metadata-only upgrades. There is no predecessor
-// to schema 1. A future upgrade must supply the target verifier and local
-// readiness checks before enabling its source schema at startup.
+// Migration is for reviewed, metadata-only upgrades.
 type Migration struct {
 	From, To int
 	Apply    func(*sql.Tx) error
 	Ready    func(*sql.Conn, Info) error
 }
 
-// Migrate consumes the open connection. The caller must close the store and
-// reopen against the selected schema before serving. No writes or forwards
+// Migrate consumes the open connection. Reopen under the same lock
+// against the selected schema before serving. No writes or forwards
 // may be admitted during provisional startup.
 func (s *Store) Migrate(m Migration) error {
 	s.mu.Lock()
