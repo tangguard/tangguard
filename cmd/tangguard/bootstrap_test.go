@@ -69,14 +69,18 @@ func TestBootstrapOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv(storage.PinEnv, info.InstanceID)
-	t.Setenv("TANGGUARD_CONFIG", "")
-	t.Setenv("TANGGUARD_DATA_DIR", "")
-	var diag bytes.Buffer
-	if code := run(nil, &bytes.Buffer{}, &diag); code != 2 {
-		t.Fatal(code)
+	t.Setenv("TANGGUARD_CONFIG", filepath.Join(root, "config.yaml"))
+	t.Setenv("TANGGUARD_DATA_DIR", filepath.Join(root, "missing"))
+	for _, key := range []string{"TANGGUARD_CONFIG", "TANGGUARD_DATA_DIR"} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, "")
+			if code := run(nil, &bytes.Buffer{}, &bytes.Buffer{}); code != 2 {
+				t.Fatal(code)
+			}
+		})
 	}
-	diag.Reset()
-	if code := run([]string{"--config", filepath.Join(root, "config.yaml"), "--data-dir", filepath.Join(root, "missing")}, &bytes.Buffer{}, &diag); code != 1 || !strings.Contains(diag.String(), storage.ErrMissing.Error()) {
+	var diag bytes.Buffer
+	if code := run(nil, &bytes.Buffer{}, &diag); code != 1 || !strings.Contains(diag.String(), storage.ErrMissing.Error()) {
 		t.Fatal(code, diag.String())
 	}
 }

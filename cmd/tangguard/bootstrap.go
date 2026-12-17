@@ -10,10 +10,7 @@ import (
 	"unicode/utf8"
 )
 
-func bootstrapPath(flag, key, fallback string) string {
-	if flag != "" {
-		return flag
-	}
+func bootstrapPath(key, fallback string) string {
 	if value, set := os.LookupEnv(key); set {
 		return value
 	}
