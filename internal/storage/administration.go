@@ -4,12 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	auth "github.com/tangguard/tangguard/internal/authorization"
 	"github.com/tangguard/tangguard/internal/config"
 )
 
@@ -105,12 +107,55 @@ func (s *Store) changeDevice(ctx context.Context, f config.File, ds []Device, d 
 	if before.Enabled {
 		s.workers.drain(d.ID)
 	}
-	err := s.update(s.info.Revision, deviceEvent(op, d.ID, r.Reason), func(tx *sql.Tx) error {
+	event := deviceEvent(op, d.ID, r.Reason)
+	edit := func(tx *sql.Tx) error {
 		_, err := tx.Exec(`UPDATE devices SET enabled=?,disabled_at=?,disabled_reason=?,policy=?,sources=? WHERE id=?`, d.Enabled, d.DisabledAt, d.Reason, d.Policy, string(src), d.ID)
 		return err
-	})
+	}
+	var err error
+	if before.Enabled && s.authorization != nil && s.authorization.slots[d.ID] != nil {
+		action := auth.Invalidate
+		if !d.Enabled {
+			action = auth.Disable
+		}
+		err = s.editInteraction(event, action, edit)
+	} else {
+		err = s.update(s.info.Revision, event, edit)
+	}
 	if err != nil {
 		return nil, false, err
 	}
 	return []Device{*d}, true, nil
+}
+
+// editInteraction shares the device transaction and administrative revision
+// with the engine. Store.mu excludes observers until the audit commit. If the
+// engine advanced but the outer transaction failed, discard the entire owner.
+func (s *Store) editInteraction(event Event, op auth.Operation, edit func(*sql.Tx) error) error {
+	a := s.authorization
+	id := event.ResourceID
+	r := a.slots[id].saved
+	outcome := "cancelled"
+	if r.Phase == auth.Denied {
+		outcome = "retained"
+		if op == auth.Disable {
+			outcome = "cleared"
+		}
+	}
+	event.Reason = fmt.Sprintf("admin.%s.%s.spent%d.revoked%d", r.Phase, outcome, r.Spent, r.Remaining())
+	var attempted bool
+	err := s.update(s.info.Revision, event, func(tx *sql.Tx) error {
+		if err := edit(tx); err != nil {
+			return err
+		}
+		a.outer = tx
+		defer func() { a.outer = nil }()
+		attempted = true
+		_, err := a.apply(id, auth.Event{Op: op, Ref: r.Ref, Actor: "local"})
+		return err
+	})
+	if err != nil && attempted && s.conn != nil {
+		return s.poison()
+	}
+	return err
 }
