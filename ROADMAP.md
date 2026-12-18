@@ -79,6 +79,7 @@ An independent tester can install all three reviewed releases.
 
 - [PY-004](https://github.com/tangguard/python-tangguard/issues/4) Prepare the client distribution and compatibility policy (P1)
 - [HA-005](https://github.com/tangguard/home-assistant/issues/7) Prepare Marketplace release and operator setup guide (P1)
+- [TG-013](https://github.com/tangguard/tangguard/issues/74) Qualify final runtime images and assemble verified release artifacts (P0)
 - [TG-012](https://github.com/tangguard/tangguard/issues/20) Review the coordinated release and security disclosure process (P1)
 
 ## Beyond the first release
