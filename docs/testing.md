@@ -53,6 +53,12 @@ recovery remains independent of backend and clock availability.
 
 Use a fake clock and independent interactions. Confirm one ID and one acknowledged notification across 24 hours of matching retries; separately approve after 12 hours and consume exactly once within 120 seconds. With both fields omitted, test just before and exactly at each 120-second deadline: inactivity from last matching activity, grant expiry from approval. Expire before refresh, decision or consumption. Test a configured absolute cap despite activity and fresh IDs after expiry. Invalid or mismatched traffic cannot extend a request. Bound failed dispatch attempts and notification churn across gaps and reconnects.
 
+TG-006B exercises these transitions in `internal/authorization` using a
+fake clock and conditional in-memory writer. `./scripts/dev check` includes
+the 100-way debit race, competing decisions, lost commit responses on both
+sides of a write, and restart from the last committed record. Actual SQLite
+crash recovery, Linux clock qualification and delivery remain integration gates.
+
 Verify indefinite denial across 120 seconds of inactivity, days of retries,
 restarts, clock jumps, renames, source and policy changes and key rotation. Expect
 no prompts, including on renewed activity. Check advertisements separately.

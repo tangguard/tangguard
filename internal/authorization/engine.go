@@ -1,0 +1,273 @@
+package authorization
+
+import (
+	"sync"
+	"time"
+)
+
+// Environment is read from the current registration, not a queued event.
+// Empty Session means no authenticated, ready responder. Session generations
+// must never be reused. Eligible includes all independent local restrictions.
+type Environment struct {
+	Clock                       Clock
+	Policy                      Policy
+	Session                     string
+	Eligible, Override, Bounded bool
+}
+
+type Operation string
+
+const (
+	Check       Operation = "check"
+	Observe     Operation = "observe"
+	Checkpoint  Operation = "checkpoint"
+	Dispatch    Operation = "dispatch"
+	Present     Operation = "present"
+	Acknowledge Operation = "acknowledge"
+	Approve     Operation = "approve"
+	Deny        Operation = "deny"
+	Clear       Operation = "clear"
+	Debit       Operation = "debit"
+	LocalClear  Operation = "local-clear"
+	Disable     Operation = "disable"
+	Invalidate  Operation = "invalidate"
+	Expire      Operation = "expire"
+)
+
+// Event is internal, not a wire message. Only Observe can create demand.
+// Approve with a cap takes the already negotiated, conservatively shortened
+// absolute upper bound. Debit is called only with a verified worker lease.
+type Event struct {
+	Op Operation
+	Ref
+	Session, Actor string
+	Target         Target
+	Cap            time.Time
+}
+
+// Change is a conditional write against the last committed record. An empty
+// After removes the interaction. The owner includes audit and administrative
+// effects in that same transaction. No session or action tokens cross it.
+type Change struct {
+	Op            Operation
+	Before, After Record
+	Actor         string
+}
+
+type Result struct {
+	Current           Record
+	Suspended, Recent bool
+	Send, Forward     bool
+}
+
+// Engine owns one device slot. Callbacks run inside its lock; they must not
+// reenter the engine, acquire locks in reverse order or perform network I/O.
+type Engine struct {
+	mu          sync.Mutex
+	device      string
+	read        func() Environment
+	commit      func(Change) error
+	saved, live Record
+	clock       window
+	session     string
+	presented   Ref
+	recent      bool
+	blocked     bool
+}
+
+func New(device string, saved Record, read func() Environment, commit func(Change) error) (*Engine, error) {
+	if device == "" || read == nil || commit == nil || !saved.valid(device) {
+		return nil, ErrUncertain
+	}
+	return &Engine{device: device, read: read, commit: commit, saved: saved, live: saved}, nil
+}
+
+func (m *Engine) write(op Operation, next Record, actor string) error {
+	if !next.valid(m.device) || m.commit(Change{op, m.saved, next, actor}) != nil {
+		// Even an apparent failure may have reached disk. Reopen from
+		// reconciled storage rather than retrying or publishing an effect.
+		m.blocked = true
+		return ErrUncertain
+	}
+	if next.Ref != m.live.Ref {
+		m.presented = Ref{}
+	}
+	if next.Phase == Idle {
+		m.recent = false
+	}
+	m.saved, m.live = next, next
+	return nil
+}
+
+// Apply expires first, including on reads and decisions. A failed operation
+// never returns a send or forward permit. ErrConflict carries the current
+// internal snapshot; the transport must independently scope its presentation.
+func (m *Engine) Apply(e Event) (Result, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.blocked {
+		return Result{}, ErrUncertain
+	}
+	env := m.read()
+	if env.Policy.Device != m.device {
+		return Result{}, ErrRejected
+	}
+	if e.Op == Disable || e.Op == Invalidate {
+		if e.Op == Invalidate && m.live.Phase == Denied {
+			r := m.live
+			r.Version++
+			if err := m.write(Invalidate, r, e.Actor); err != nil {
+				return Result{}, err
+			}
+			m.recent = false
+			return Result{Current: r, Suspended: true}, nil
+		}
+		return Result{}, m.write(e.Op, Record{}, e.Actor)
+	}
+	if e.Op == LocalClear {
+		if m.live.Phase != Denied || e.Ref != m.live.Ref {
+			return Result{}, ErrConflict
+		}
+		return Result{}, m.write(LocalClear, Record{}, e.Actor)
+	}
+	validTime := m.clock.sample(env.Clock)
+	if env.Session != m.session {
+		m.session = env.Session
+		m.presented = Ref{}
+		m.recent = false
+	}
+	if err := m.reconcile(env, validTime); err != nil {
+		return Result{}, err
+	}
+	ready := validTime && env.Eligible && env.Session != "" && env.Policy.valid() &&
+		(m.live.Phase == Idle || env.Policy == m.live.Policy)
+	until := m.live.Until
+	bounded := m.live.Bounded
+	var err error
+	switch {
+	case !e.Cap.IsZero() && e.Op != Approve:
+		err = ErrRejected
+	case e.Op == Check:
+	case e.Op == Checkpoint:
+		if m.live != m.saved {
+			err = m.write(Checkpoint, m.live, "")
+		}
+	case !ready:
+		err = ErrRejected
+	case e.Op == Observe:
+		err = m.observe(e.Target, env.Policy)
+	case e.Ref != m.live.Ref || m.live.Phase == Idle:
+		err = ErrConflict
+	case e.Session != env.Session:
+		err = ErrRejected
+	case e.Op == Debit:
+		err = m.debit(e.Target)
+	default:
+		err = m.action(e, env)
+	}
+	if m.blocked {
+		return Result{}, ErrUncertain
+	}
+	out := Result{Current: m.live, Recent: m.recent, Suspended: m.live.Phase != Idle && !ready}
+	if err != nil || (e.Op != Debit && e.Op != Dispatch) {
+		return out, err
+	}
+
+	// A commit can outlast the session or the grant. Never refund a
+	// committed debit or delivery attempt, even if its effect is suppressed.
+	after := m.read()
+	trusted := m.clock.sample(after.Clock)
+	if !trusted || !after.Eligible || after.Policy != env.Policy || (bounded && !after.Bounded) ||
+		after.Session != env.Session || !m.clock.late.Before(until) {
+		if err := m.reconcile(after, trusted); err != nil {
+			return Result{}, err
+		}
+		return Result{}, ErrRejected
+	}
+	out.Send = e.Op == Dispatch
+	out.Forward = e.Op == Debit
+	return out, nil
+}
+
+func (m *Engine) reconcile(env Environment, trusted bool) error {
+	r := m.live
+	if r.Phase == Idle {
+		return nil
+	}
+	current := env.Eligible && env.Policy == r.Policy
+	if r.Phase != Denied {
+		if !current || (r.Bounded && env.Session != "" && !env.Bounded) {
+			return m.write(Invalidate, Record{}, "")
+		}
+		if !trusted || m.clock.late.Before(r.Last) || m.clock.late.Before(r.DecisionAt) || !m.clock.late.Before(r.Until) {
+			return m.write(Expire, Record{}, "")
+		}
+	}
+	if m.recent && (!trusted || !current || !m.clock.late.Before(r.Last.Add(r.Policy.Timing.Inactivity))) {
+		m.recent = false
+		if r.Phase == Denied {
+			r.Version++
+			return m.write(Check, r, "")
+		}
+	}
+	return nil
+}
+
+func (m *Engine) observe(t Target, p Policy) error {
+	r := m.live
+	if !t.valid() || (r.Phase != Idle && t != r.Target) {
+		return ErrRejected
+	}
+	now := m.clock.early
+	if now.Before(r.Last) || now.Before(r.DecisionAt) {
+		return ErrRejected
+	}
+	switch r.Phase {
+	case Idle:
+		r = Record{Ref: Ref{newID(), 1}, Phase: Pending, Policy: p, Target: t, Created: now, Last: now}
+		r.Until = r.pendingEnd()
+		if !m.clock.late.Before(r.Until) {
+			return ErrRejected
+		}
+		if err := m.write(Observe, r, ""); err != nil {
+			return err
+		}
+	case Pending:
+		r.Last = now
+		r.Until = r.pendingEnd()
+		m.live = r
+	case Denied:
+		r.Last = now
+		if !m.clock.late.Before(now.Add(p.Timing.Inactivity)) {
+			return ErrRejected
+		}
+		if !m.recent {
+			r.Version++
+			if err := m.write(Observe, r, ""); err != nil {
+				return err
+			}
+		} else {
+			m.live = r
+		}
+	case Granted:
+		// A pre-admission observation is never itself a debit.
+		return nil
+	}
+	m.recent = true
+	return nil
+}
+
+func (m *Engine) debit(t Target) error {
+	r := m.live
+	if r.Phase != Granted || r.Target != t || m.clock.early.Before(r.Last) || m.clock.early.Before(r.DecisionAt) {
+		return ErrRejected
+	}
+	r.Spent++
+	r.Version++
+	r.Last = m.clock.early
+	if r.Remaining() == 0 {
+		return m.write(Debit, Record{}, "")
+	}
+	m.recent = true
+	return m.write(Debit, r, "")
+}
