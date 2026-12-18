@@ -138,8 +138,12 @@ every payload. Contents:
 - `tangguard/`, `go/`, `go-sqlite3/` and `go-yaml/` contain the application
   licenses, Go patent grant and YAML notice copied from the build.
 
-Missing or conflicting evidence, unexpected documentation layouts, unsafe
-links and documentation whiteouts require review. The collector sorts paths,
+For Debian package documentation, apply [OCI whiteouts](https://github.com/opencontainers/image-spec/blob/v1.1.1/layer.md#whiteouts)
+to inherited paths before adding same-layer files, irrespective of tar order.
+Log each marker. Preserve previously collected texts, but resolve every
+active package again after each layer. Missing or conflicting evidence,
+unexpected layouts, unsafe links, malformed markers and whiteouts affecting
+common licenses or application notices require review. The collector sorts paths,
 normalizes timestamps and ownership, and checks every member before replacing
 the output. Compare the archive digest across repeated runs with the same
 inputs and toolchain. This preserves the supplied texts; it does not infer
