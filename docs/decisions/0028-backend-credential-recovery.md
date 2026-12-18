@@ -4,6 +4,8 @@ Accepted · 2026-12-15 · [RFC-005](https://github.com/tangguard/home-assistant/
 
 ## Context
 
+This decision governs backend storage. [ADR-0039](0039-authorization-continuity.md) allows the server to reconcile live interactions after fresh authentication; clients must never restore actions or replay decisions from backup.
+
 An operator expects a Home Assistant configuration backup to restore a working integration. The Core experiment restored a client identity from both encrypted and unencrypted backups. A restored copy could authenticate once the original disconnected. TLS authenticates the credential, not a particular installation of Home Assistant.
 
 ## Decision

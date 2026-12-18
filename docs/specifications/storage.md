@@ -9,7 +9,8 @@ Normative detail for [CFG-001, STATE-001 and CLI-001](operations.md). [RFC-004](
 | Read-only `/etc/tangguard/config.yaml` | Listeners, public origins, trust settings, resource limits and named policies |
 | Local `/var/lib/tangguard/state.db` | Instance and schema identity, revision, devices, sources, policy assignments and overrides, key inventories, backend identities and scopes, prohibitions, administrative audit records |
 | Private durable files | `devices/<id>/generations/<generation>/` containing native JWKs; separate private PKI directory |
-| Memory and `/run/tangguard` | Session, pending demand, notification state, permits, rate limits and administrative socket; never back up |
+| `state.db` authorization records (planned) | Current pending interaction and delivery progress or bounded grant and remaining permits, per [ADR-0039](../decisions/0039-authorization-continuity.md) |
+| Memory and `/run/tangguard` | Session, uncommitted activity, worker reservations, transient demand, rate limits and administrative socket; never back up |
 
 Use immutable IDs for relationships, not aliases. Pin a backend policy reference to its registered identity at assignment. Reusing an alias must not silently authorize a replacement backend. Validate every effective policy and scope, including on restore. Assignment to a new policy invalidates live authority, not existing prohibitions.
 
@@ -20,7 +21,7 @@ Persist original generation times by device and role and the supersession time f
 1. Require explicit offline initialization of a verified new volume. Keep an expected instance ID outside the state volume. On normal startup acquire an exclusive local instance lock and open existing metadata without create. Check identity, supported schema, integrity, foreign keys and registered inventory before serving. Missing or wrong volume, unreadable database, failed migration or second writer: refuse service. Never bootstrap from a directory listing.
 2. The daemon alone owns operational writes and migrations. The local CLI submits typed operations via the [restricted Unix socket](administration.md). Explicit offline diagnostics require the same exclusive lock. Serialize administrative mutations, denial decisions and resets; recheck current eligibility under serialization. Reject stale expected revisions and duplicate aliases. A committed change advances the revision and records its audit outcome in the same transaction. Do not hold a database transaction while waiting for a worker or network peer.
 3. Use local storage with working locking and sync semantics. Configure and verify SQLite `foreign_keys=ON`, `journal_mode=DELETE`, `synchronous=EXTRA` and `trusted_schema=OFF` on every applicable connection, including replacements. Keep extension loading disabled. Bound lock waits. Transactionally migrate a supported schema under the exclusive lock after backup; reject newer versions. Never discard a recovery journal to force startup.
-4. On failed or uncertain writes, block affected recovery, report degradation and reconcile committed state before reuse. Never acknowledge a denial or clear operation before durable commit. An ambiguous response requires inspection by revision, not a blind inverse operation. If integrity cannot be localized, stop serving. No durable write is needed for routine retries.
+4. On failed or uncertain writes, block affected recovery, report degradation and reconcile committed state before reuse. Never acknowledge a denial or clear operation before durable commit. An ambiguous response requires inspection by revision, not a blind inverse operation. If integrity cannot be localized, stop serving. Coalesce only eligible activity timestamps, never decisions or permit debits.
 
 ## Offline CLI
 
@@ -67,7 +68,25 @@ Evaluate all applicable prohibitions before approval or unattended recovery:
 
 - Invalid storage, absent or retired registration, local disable, suspension, invalid inventory, missing policy or source mismatch blocks recovery. Local policy defines the maximum permission. If future remote suspension is enabled, store it separately and require both local and remote restrictions to be lifted. A remote resume cannot undo a local suspension or revocation.
 - Active explicit denial blocks recovery for that device across source, alias and policy changes. Clearing it does not lift other restrictions. A protected policy also requires a ready, authorized, unrevoked backend and a matching live grant. Unattended policies have no backend dependency.
-- Invalidate pending interactions and grants on applicable policy or permission changes. Serialize against final grant consumption; already forwarded work cannot be recalled. Never migrate approval state to a standby.
+- Invalidate pending interactions and grants on applicable policy or permission changes. Serialize against final grant consumption; already forwarded work cannot be recalled. Apply the [restore rules](../deployment/backup-and-restore.md) before standby promotion.
+
+## Server approval records (planned after schema 4)
+
+Use the same pinned SQLite writer. Key the current record by immutable
+device ID, constrain its phase and scope, and check its interaction ID and
+version on every transition. Deletion or replacement must make a late
+checkpoint a no-op. No upsert from a retry, no action tokens, no per-POST
+history. Keep record versions independent of the administrative revision:
+routine activity, delivery and grant consumption must not invalidate CLI
+edits or trigger a new backup requirement. Denials, resets and administrative
+changes retain their existing audit and revision requirements.
+
+For [ADR-0039](../decisions/0039-authorization-continuity.md), extend the
+current in-memory debit boundary to distinguish a durable debit, refusal
+and uncertain storage. Recheck eligibility after reserving and verifying
+the generation. No grant on ambiguity. A committed debit remains spent if
+the client disappears, startup intervenes or the worker fails. Release
+leases on all outcomes. Never keep a transaction open through execution.
 
 ## Denial time across restarts
 

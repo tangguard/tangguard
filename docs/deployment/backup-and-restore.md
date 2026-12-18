@@ -17,7 +17,7 @@ Provide the expected instance identity separately from shared policy YAML. Restr
 ## Capture one recovery point
 
 1. Stop administrative changes and recovery traffic. Take the instance lock, finish or roll back writes, close SQLite cleanly and freeze key rotation and PKI updates. Use the same barrier for an eventual online snapshot. Never copy a live database file independently of its journal or key generations.
-2. Capture the database, all selected and retained key generations (including hidden historical JWKs), registration trust and server identity material, prohibitions, configuration snapshot and schema version. Exclude runtime directories, pending approvals, sessions, grants and offline CA signing keys.
+2. Capture the complete database, all selected and retained key generations (including hidden historical JWKs), registration trust and server identity material, prohibitions, configuration snapshot and schema version. Flush pending activity before capture. The database may contain sensitive server interactions and unspent grants. Exclude runtime directories, sessions and offline CA signing keys.
 3. Authenticate and encrypt the archive. Keep the decryption capability independently recoverable off-host. Bind paths, sizes, digests, instance ID, policy digest, schema and revision in an authenticated manifest. A checksum stored beside writable data alone does not prove authenticity. Reject unsafe paths, links, duplicate entries and unexpected files before extraction.
 4. Verify the archive in isolation. Record the verified revision and configuration digest outside the server. Track subsequent security changes independently. Report backup required if the latest verified point is missing or behind. Back up after provisioning, rotation, scope or trust changes and revocations. Do not depend on a scheduled backup alone for recent denials.
 
@@ -26,7 +26,7 @@ Provide the expected instance identity separately from shared policy YAML. Restr
 1. **Fence the old primary first.** Prevent it from answering recovery requests, reconnecting to approval backends or accepting writes. Keep the replacement isolated. DNS changes alone cannot fence an old server.
 2. Restore to a new private staging area with no live listeners. Verify archive authenticity, instance ID, database integrity and schema, active and historical key fingerprints, backend trust, effective policy references and permissions. Compare deployed YAML with the captured digest; review drift before activation. Never overwrite an active instance in place.
 3. Compare the restored revision with independent records. Reconcile all later rotations, revocations, suspensions, denials and resets. A stale archive can validate perfectly yet re-enable a revoked identity. If a necessary key is absent, obtain a newer recovery point or use manual recovery; regenerating it cannot repair the binding. Keep unreconciled devices disabled. Do not promote if the affected set is unknown.
-4. Validate server time and denial remainders. Rehearse existing disposable bindings on the replacement using the original URLs in isolated DNS or an isolated network. Verify denial and manual recovery as well as successful old and new bindings. Confirm no pending authority survived.
+4. Validate server time and denial remainders. Apply the server authorization checks below. Rehearse existing disposable bindings on the replacement using the original URLs in isolated DNS or an isolated network. Verify denial and manual recovery as well as successful old and new bindings.
 5. Promote one verified instance, restore routing and backend connectivity, then capture a new recovery point. Rebuild any returning former primary from the current authoritative state before reuse.
 
 ## After a device purge
@@ -34,6 +34,19 @@ Provide the expected instance identity separately from shared policy YAML. Restr
 Take a new coordinated backup after completion. Purge removes managed files and registrations from the active installation, not audit comments or earlier copies. Review Borgmatic retention, snapshots and replicas separately. Logical deletion is not forensic erasure.
 
 Before starting a restored instance reconcile purge history against independently retained device IDs and revisions. An earlier backup can restore deleted keys and authorization; keep it fenced until later restrictions and purges have been reapplied. A backup containing a committed purge intent resumes deletion at daemon startup. Never substitute a replacement device based on its name.
+
+## Server authorization after restore
+
+Unlike ordinary restart, a restored database can predate an accepted decision,
+notification acknowledgement or debit even at the same administrative revision.
+Before reconnecting, retire pending rows unless independently confirmed current.
+Discard expired, untrusted, invalidated or known-spent authority. Never import
+server state into another installation. Require fresh authentication and full
+[resumption checks](../decisions/0039-authorization-continuity.md). An undetected
+post-snapshot debit could allow another forward until the original grant end,
+at most 120 seconds from approval, **not** from restore. Where this risk is
+unacceptable keep the replacement fenced past that deadline. Never shorten
+denials or skip reconciliation of later restrictions.
 
 ## Restoring an approval backend
 

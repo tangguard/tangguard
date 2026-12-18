@@ -8,6 +8,7 @@
 | Client → device | URL disclosure, shared NAT, IP reuse | Treat IDs as public, scope grants to device, key and source. Same-source competition remains possible. |
 | Device → worker | Wrong keys, stale volumes, path injection | Resolve registered IDs only; isolate directories; no fallback key set or regeneration on loss. |
 | Backend → server | Forged, stale or excessive authority | Authenticate mTLS identity, check device permissions on every decision, reject replays and stale sessions. |
+| Server backup → recovery | A recent snapshot may predate a permit debit or revocation | Fence, reconcile restrictions and verify time. [ADR-0039](decisions/0039-authorization-continuity.md) accepts possible repeat use of a restored grant only before its original deadline. A stale pending request needs separate reconciliation. |
 | Phone → HA | Stolen registration, forged events | Validate actor, action and optional device; require unlocked actions. HA and its admins remain trusted. |
 | Backend backup → approval | A readable archive can clone one or more live identities | Protect configuration and exports. Review restored permissions, invalidate runtime consent and revoke exposed pins on each installation. Duplicate-session rejection alone cannot prevent reuse. |
 | Storage → operator | Lost keys or restored older slots | Protect backups and test recovery. An old LUKS header can restore an old binding. |

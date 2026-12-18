@@ -6,9 +6,19 @@ This is the shared design contract. Message names and fields remain provisional 
 
 Follow [manual enrollment](../deployment/private-pki.md) with the default offline CLI issuer or an external private CA. Provision anchors through an authenticated channel **before** first connection. Generate keys locally, transfer only CSRs for signing and keep CA signing keys outside the service. Require TLS 1.3, explicit server/client authentication purpose, server SAN matching and fresh handshakes without session tickets. After chain validation require the client leaf's SHA-256 DER fingerprint to map uniquely to an enabled registration before upgrade. Resolve permissions locally. Reject expired, retired and ambiguous pins.
 
-Schedule closure at the earliest applicable chain or pin expiry. Check validity synchronously on dispatch, decision and consumption as well as on timer and trust changes. Treat the expiry boundary as invalid. On expiry, revocation, disable, loss of scope or session replacement invalidate affected pending IDs and grants before releasing authority; close invalid sessions. Neither a stale timer nor a late disconnect may invalidate a newer session. Never carry work across reconnects. See [RFC-003](../research/RFC-003.md); RFC-007 covers invitations and automated renewal. The local administrative socket is not part of this protocol.
+Schedule closure at the earliest applicable chain or pin expiry. Check validity synchronously on dispatch, decision and consumption as well as on timer and trust changes. Treat the expiry boundary as invalid. On expiry, revocation, disable or loss of scope invalidate affected pending IDs and grants before releasing authority; close invalid sessions. Ordinary transport loss suspends server work. Neither a stale timer nor a late disconnect may invalidate a newer session. See [RFC-003](../research/RFC-003.md); RFC-007 covers invitations and automated renewal. The local administrative socket is not part of this protocol.
 
-**PROTO-001.** Negotiate `tangguard.v1`. Exchange UTF-8 JSON objects. Require authenticated `hello` → `welcome` → `ready` before dispatch. Backend sends `ready` only after local handlers work. One live session per registration; reject duplicates while healthy. Server binds each decision to the current session generation. Never transfer outstanding requests between connections.
+**PROTO-001.** Negotiate `tangguard.v1`. Exchange UTF-8 JSON objects. Require authenticated `hello` → `welcome` → `ready` before dispatch. Backend sends `ready` only after local handlers work. One live session per registration; reject duplicates while healthy. Server binds each decision to the current session generation. Never transfer frames or client actions between connections.
+
+On fresh readiness [reconcile suspended server state](../decisions/0039-authorization-continuity.md).
+TG-008 must distinguish silent reconciliation from new notification dispatch.
+Re-present eligible pending IDs with original timestamps and delivery state;
+accept decisions only after presentation on this session. Mint fresh local
+actions bound to this session. A stable request ID is not an action token.
+Do not alert again after acknowledgement or treat reconciliation as new
+group demand. If silent replacement is unavailable, expose the pending item
+in the backend UI. Never replay a client decision or refresh an issued grant.
+Require the original capability and clock checks for bounded grants.
 
 ```json
 {"type":"hello","version":1,"capabilities":["approval"]}
