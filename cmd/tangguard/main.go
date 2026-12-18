@@ -97,9 +97,9 @@ func startup(path, data string, stderr io.Writer) int {
 	err = admin.Serve(ctx, f, path, store, log)
 	closeErr := store.Close()
 	if err != nil || closeErr != nil {
-		log.Error("administration or storage unavailable")
+		log.Error("listener or storage unavailable")
 		return 1
 	}
-	log.Info("administration stopped")
+	log.Info("recovery listener and administration stopped")
 	return 0
 }

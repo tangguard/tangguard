@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -74,5 +75,36 @@ func TestArguments(t *testing.T) {
 		if code := run([]string{arg, "canary"}, &out, &diag); code != 2 || out.Len() != 0 || bytes.Contains(diag.Bytes(), []byte("canary")) {
 			t.Fatalf("unexpected argument handling: %d %q %q", code, out.String(), diag.String())
 		}
+	}
+}
+
+func TestOccupiedRecoveryListener(t *testing.T) {
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	root := t.TempDir()
+	info, _, err := storage.Init(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "config.yaml")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = bytes.Replace(raw, []byte(`listen: ":9090"`), []byte(`listen: "`+l.Addr().String()+`"`), 1)
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(storage.PinEnv, info.InstanceID)
+	data := filepath.Join(root, "data")
+	var diag bytes.Buffer
+	if code := startup(path, data, &diag); code != 1 || !bytes.Contains(diag.Bytes(), []byte("cannot bind recovery.listen")) {
+		t.Fatalf("unexpected startup: %d %s", code, diag.String())
+	}
+	if _, err := storage.Inspect(data, info.InstanceID); err != nil {
+		t.Fatalf("storage still held: %v", err)
 	}
 }

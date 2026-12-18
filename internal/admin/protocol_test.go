@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tangguard/tangguard/internal/config"
+	"github.com/tangguard/tangguard/internal/recovery"
 	"github.com/tangguard/tangguard/internal/storage"
 )
 
@@ -55,7 +57,13 @@ func TestDaemonLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { done <- serve(ctx, sock, active, cfg, store, slog.New(slog.NewJSONHandler(ready, nil))) }()
+	public, err := recovery.Listen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		done <- serve(ctx, public, sock, active, cfg, store, slog.New(slog.NewJSONHandler(ready, nil)))
+	}()
 	select {
 	case <-ready:
 	case err := <-done:
@@ -122,6 +130,14 @@ func TestDaemonLifecycle(t *testing.T) {
 	if _, err := Query(sock, Check); err != ErrHealth {
 		t.Fatal(err)
 	}
+	partial, err := net.DialTimeout("tcp", public.Addr().String(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer partial.Close()
+	if _, err := partial.Write([]byte("GET /")); err != nil {
+		t.Fatal(err)
+	}
 	cancel()
 	select {
 	case err := <-done:
@@ -133,6 +149,10 @@ func TestDaemonLifecycle(t *testing.T) {
 	}
 	if _, err := os.Lstat(sock); !os.IsNotExist(err) {
 		t.Fatal("socket left behind")
+	}
+	partial.SetReadDeadline(time.Now().Add(time.Second))
+	if _, err := partial.Read(make([]byte, 1)); err == nil || os.IsTimeout(err) {
+		t.Fatal("public connection left behind")
 	}
 }
 

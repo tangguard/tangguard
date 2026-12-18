@@ -15,8 +15,8 @@ import (
 
 func TestNormalizedRequest(t *testing.T) {
 	body := []byte("{\"kty\":\"EC\"}\n")
-	data, limit, err := (Request{"POST", "/rec/a_9-b", jwk, body}).wire()
-	if err != nil || limit != recoveryLimit || !bytes.Equal(data, append([]byte("POST /rec/a_9-b HTTP/1.1\r\nHost: worker\r\nConnection: close\r\nContent-Type: application/jwk+json\r\nContent-Length: 13\r\n\r\n"), body...)) {
+	data, limit, err := (Request{"POST", "/rec/a_9-b", JWK, body}).wire()
+	if err != nil || limit != RecoveryLimit || !bytes.Equal(data, append([]byte("POST /rec/a_9-b HTTP/1.1\r\nHost: worker\r\nConnection: close\r\nContent-Type: application/jwk+json\r\nContent-Length: 13\r\n\r\n"), body...)) {
 		t.Fatal("request normalization")
 	}
 	for _, path := range []string{"/adv", "/adv/" + strings.Repeat("x", 128)} {
@@ -28,9 +28,9 @@ func TestNormalizedRequest(t *testing.T) {
 		{"GET", "/adv/", "", nil}, {"GET", "//adv", "", nil}, {"GET", "/adv/../../x", "", nil},
 		{"GET", "/adv/" + strings.Repeat("x", 129), "", nil}, {"GET", "/adv?x", "", nil},
 		{"GET", "/adv", "", body}, {"GET", "/adv\r\nX: bad", "", nil},
-		{"POST", "/rec/x", "application/json", body}, {"POST", "/rec/x", jwk + "\r\nX: bad", body},
-		{"POST", "/rec/x%2fy", jwk, body}, {"POST", "/rec/x", jwk, []byte("{}{}")},
-		{"POST", "/rec/x", jwk, append(body, bytes.Repeat([]byte(" "), recoveryLimit)...)},
+		{"POST", "/rec/x", "application/json", body}, {"POST", "/rec/x", JWK + "\r\nX: bad", body},
+		{"POST", "/rec/x%2fy", JWK, body}, {"POST", "/rec/x", JWK, []byte("{}{}")},
+		{"POST", "/rec/x", JWK, append(body, bytes.Repeat([]byte(" "), RecoveryLimit)...)},
 	} {
 		if _, err := r.Prepare(); err != ErrRequest {
 			t.Fatal("accepted invalid request", r.Path, err)
@@ -58,7 +58,7 @@ func TestStreamingLimits(t *testing.T) {
 
 func TestStrictFraming(t *testing.T) {
 	for _, status := range []string{"400 Bad Request", "403 Forbidden", "404 Not Found"} {
-		r, err := parse([]byte("HTTP/1.1 "+status+"\r\nContent-Length: 0\r\n\r\n"), recoveryLimit)
+		r, err := parse([]byte("HTTP/1.1 "+status+"\r\nContent-Length: 0\r\n\r\n"), RecoveryLimit)
 		if err != nil || fmt.Sprint(r.Status) != status[:3] {
 			t.Fatal(status)
 		}
@@ -69,11 +69,11 @@ func TestStrictFraming(t *testing.T) {
 		strings.Replace(good, "2\r\n", "2\r\nContent-Length: 2\r\n", 1),
 		strings.Replace(good, "2\r\n", "2\r\nTransfer-Encoding: chunked\r\n", 1),
 		strings.Replace(good, "2\r\n", "02\r\n", 1), strings.Replace(good, "2\r\n", "3\r\n", 1),
-		strings.Replace(good, jwk, jose, 1), strings.Replace(good, "{}", "[]", 1),
+		strings.Replace(good, JWK, jose, 1), strings.Replace(good, "{}", "[]", 1),
 		"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n",
 		strings.Repeat("x", headerLimit) + good,
 	} {
-		if _, err := parse([]byte(bad), recoveryLimit); err != ErrWorker {
+		if _, err := parse([]byte(bad), RecoveryLimit); err != ErrWorker {
 			t.Fatal("accepted malformed response")
 		}
 	}
@@ -100,7 +100,7 @@ func TestChild(t *testing.T) {
 		_, _ = os.Stderr.Write(bytes.Repeat([]byte("x"), diagnosticLimit+1))
 		time.Sleep(time.Minute)
 	case "flood":
-		_, _ = os.Stdout.Write(bytes.Repeat([]byte("x"), headerLimit+recoveryLimit+1))
+		_, _ = os.Stdout.Write(bytes.Repeat([]byte("x"), headerLimit+RecoveryLimit+1))
 		time.Sleep(time.Minute)
 	}
 	fmt.Fprint(os.Stderr, "private diagnostic")
@@ -124,12 +124,12 @@ func TestSupervision(t *testing.T) {
 			defer cancel()
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestChild$")
 			cmd.Env = []string{"TG_WORKER_TEST_CHILD=" + mode, "GORACE=atexit_sleep_ms=0"}
-			r, err := exchange(ctx, cmd, input, recoveryLimit)
+			r, err := exchange(ctx, cmd, input, RecoveryLimit)
 			if !errors.Is(err, want) || cmd.ProcessState == nil {
 				t.Fatal("unexpected result or unreaped child", err)
 			}
 			if want == nil {
-				if r.Status != 200 || r.ContentType != jwk || string(r.Body) != "{}" {
+				if r.Status != 200 || r.ContentType != JWK || string(r.Body) != "{}" {
 					t.Fatal("bad response")
 				}
 			} else if r.Status != 0 || len(r.Body) != 0 {
