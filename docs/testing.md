@@ -53,7 +53,17 @@ recovery remains independent of backend and clock availability.
 
 Use a fake clock and independent interactions. Confirm one ID and one acknowledged notification across 24 hours of matching retries; separately approve after 12 hours and consume exactly once within 120 seconds. With both fields omitted, test just before and exactly at each 120-second deadline: inactivity from last matching activity, grant expiry from approval. Expire before refresh, decision or consumption. Test a configured absolute cap despite activity and fresh IDs after expiry. Invalid or mismatched traffic cannot extend a request. Bound failed dispatch attempts and notification churn across gaps and reconnects.
 
-Verify explicit denial suppresses traffic-triggered prompts for 12 hours across restart without extending the deadline. Test a new POST after expiry and after audited local reset, failed writes, clock jumps, restore and reset races. Neither reset nor dismissal grants access. Reject remote reset. Verify null and fixed absolute deadlines, no per-retry events, stale actions and terminal cleanup.
+Verify indefinite denial across 120 seconds of inactivity, days of retries,
+restarts, clock jumps, source and policy changes, and disable/enable. Expect
+no prompts, including on renewed activity. Check advertisements separately.
+Require fresh matching demand for reapproval; reject an old action after
+the gap, wrong source/key, missing override permission and replaced session.
+Race two frontends on one version, then deliberately reverse the winner
+using the new version. Race denial against final debit. After one of three
+permits is spent, deny and reapprove: at most two remain. Check uncertain
+commits, restoration and concurrent local and remote clear. Neither clear
+nor dismissal grants access. Check silent updates, bounded summaries,
+observation without authority and unattended operation without subscribers.
 
 ## Independent recovery paths
 

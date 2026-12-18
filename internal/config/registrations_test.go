@@ -25,9 +25,9 @@ func TestEffectivePreflight(t *testing.T) {
 	if _, err := f.ValidateSnapshot(nil); err == nil {
 		t.Fatal("missing snapshot accepted")
 	}
-	s.Devices[1].Overrides = Overrides{Inactivity: ptr("1m"), Absolute: ptr("2m"), Denial: ptr("1d")}
+	s.Devices[1].Overrides = Overrides{Inactivity: ptr("1m"), Absolute: ptr("2m")}
 	result, err := f.ValidateSnapshot(s)
-	if err != nil || len(result) != 2 || result["b"].Timing != (Timing{time.Minute, 2 * time.Minute, day, maxGrant, 1}) {
+	if err != nil || len(result) != 2 || result["b"].Timing != (Timing{time.Minute, 2 * time.Minute, maxGrant, 1}) {
 		t.Fatal(result, err)
 	}
 	s.Devices[1].Overrides = Overrides{}
@@ -59,7 +59,7 @@ func TestInvalidSnapshotNeverPartiallyApplies(t *testing.T) {
 		"unknown scope":             func(_ *File, s *Snapshot) { s.Backends[0].ApprovalScope = []string{"b", "unknown"} },
 		"extend cap":                func(_ *File, s *Snapshot) { s.Devices[1].Overrides.Absolute = ptr("11m") },
 		"override below inactivity": func(_ *File, s *Snapshot) { s.Devices[1].Overrides.Absolute = ptr("1m") },
-		"unattended override":       func(_ *File, s *Snapshot) { s.Devices[0].Overrides.Denial = ptr("1h") },
+		"unattended override":       func(_ *File, s *Snapshot) { s.Devices[0].Overrides.Inactivity = ptr("1m") },
 		"implicit downgrade":        func(f *File, _ *Snapshot) { f.Policies["protected"] = f.Policies["automation"] },
 	} {
 		t.Run(name, func(t *testing.T) {
