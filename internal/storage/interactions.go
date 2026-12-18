@@ -93,7 +93,7 @@ const interactionColumns = `device_id,interaction_id,version,phase,backend,bindi
  inactivity_ns,absolute_ns,grant_ns,permits,spent,bounded,created_at,last_at,until_at,
  decision_at,actor,attempts,retry_at,acknowledged`
 
-func scanInteraction(rows *sql.Rows) (authorization.Record, error) {
+func scanInteraction(rows interface{ Scan(...any) error }) (authorization.Record, error) {
 	var r authorization.Record
 	var source, created, last string
 	var until, decision, actor, retry sql.NullString

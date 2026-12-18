@@ -52,6 +52,9 @@ type Change struct {
 	Op            Operation
 	Before, After Record
 	Actor         string
+	// LiveUntil includes any unflushed pending activity. Before remains
+	// the durable write precondition, not the observed expiry timestamp.
+	LiveUntil time.Time
 }
 
 type Result struct {
@@ -83,7 +86,8 @@ func New(device string, saved Record, read func() Environment, commit func(Chang
 }
 
 func (m *Engine) write(op Operation, next Record, actor string) error {
-	if !next.Valid(m.device) || m.commit(Change{op, m.saved, next, actor}) != nil {
+	change := Change{Op: op, Before: m.saved, After: next, Actor: actor, LiveUntil: m.live.Until}
+	if !next.Valid(m.device) || m.commit(change) != nil {
 		// Even an apparent failure may have reached disk. Reopen from
 		// reconciled storage rather than retrying or publishing an effect.
 		m.blocked = true
