@@ -59,6 +59,11 @@ the 100-way debit race, competing decisions, lost commit responses on both
 sides of a write, and restart from the last committed record. Actual SQLite
 crash recovery, Linux clock qualification and delivery remain integration gates.
 
+TG-006C.1 uses disposable SQLite installations in `internal/storage` to
+exercise upgrades from schemas 1–4, preservation of identity and keys,
+empty authorization tables after migration, invalid deadlines, single-row
+limits, isolation of terminal summaries and cleanup on purge.
+
 Verify indefinite denial across 120 seconds of inactivity, days of retries,
 restarts, clock jumps, renames, source and policy changes and key rotation. Expect
 no prompts, including on renewed activity. Check advertisements separately.

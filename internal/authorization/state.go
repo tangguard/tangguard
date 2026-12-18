@@ -95,8 +95,8 @@ func (r Record) pendingEnd() time.Time {
 	return end
 }
 
-// Reject malformed snapshots rather than interpreting an unknown phase as idle.
-func (r Record) valid(device string) bool {
+// Valid rejects malformed snapshots rather than interpreting an unknown phase as idle.
+func (r Record) Valid(device string) bool {
 	if r == (Record{}) {
 		return true
 	}
