@@ -5,6 +5,10 @@ Accepted design · 2026-12-18 · [TG-006](https://github.com/tangguard/tangguard
 state lifetime rules of [ADR-0018](0018-persistent-operational-metadata.md)
 and [ADR-0035](0035-unattended-updates.md). Schema 4 has no such records.
 
+[ADR-0040](0040-reversible-decisions.md) supersedes finality per interaction
+ID and denial retention on explicit device disablement below. Finality is
+per displayed version; debits remain irreversible.
+
 ## Context
 
 Repeated approval prompts after unattended updates can train operators to
