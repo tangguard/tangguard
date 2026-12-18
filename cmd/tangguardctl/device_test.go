@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tangguard/tangguard/internal/admin"
 	"github.com/tangguard/tangguard/internal/config"
 	"github.com/tangguard/tangguard/internal/storage"
 	"github.com/tangguard/tangguard/internal/worker"
@@ -25,6 +26,7 @@ import (
 
 func TestAuditReasonOptions(t *testing.T) {
 	for _, args := range [][]string{
+		{"clear-denial", "nas"},
 		{"create", "nas", "--disabled"}, {"create", "nas", "--policy", "unattended", "--allow-source", "192.0.2.1/32"},
 		{"enable", "nas"}, {"disable", "nas"}, {"rename", "nas", "new"}, {"policy", "set", "nas", "--policy", "unattended"},
 		{"source", "add", "nas", "192.0.2.1/32"}, {"source", "remove", "nas", "192.0.2.1/32"}, {"source", "set", "nas", "--allow-source", "192.0.2.1/32"},
@@ -38,6 +40,37 @@ func TestAuditReasonOptions(t *testing.T) {
 		if _, _, ok := parseDevice(append(args, "--reason", "ignored")); ok {
 			t.Fatal(args)
 		}
+	}
+}
+
+func TestAuthorizationOutput(t *testing.T) {
+	recent := false
+	d := storage.Device{Name: "nas", Enabled: true, Healthy: true, Authorization: &storage.AuthorizationStatus{
+		State: "denied", Actor: "operator", Recent: &recent, Source: "192.0.2.1", Backend: "home",
+	}}
+	res := admin.Response{Devices: []storage.Device{d}}
+	var out bytes.Buffer
+	if err := writeDevices(&out, "inspect", res, options{}); err != nil || !strings.Contains(out.String(), "Expires: never") || !strings.Contains(out.String(), "Recent matching demand: false") {
+		t.Fatal(out.String(), err)
+	}
+	out.Reset()
+	if err := writeDevices(&out, "list", res, options{}); err != nil || !strings.Contains(out.String(), "\tdenied\t") || strings.Contains(out.String(), "operator") {
+		t.Fatal(out.String(), err)
+	}
+	out.Reset()
+	res.Devices[0].Authorization = nil
+	res.Devices[0].AuthorizationChange = &storage.AuthorizationChange{Previous: "denied", Cleared: true}
+	res.Changed = true
+	if err := writeDevices(&out, "clear-denial", res, options{json: true}); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Changed bool                        `json:"changed"`
+		Change  storage.AuthorizationChange `json:"authorization_change"`
+		Binding *binding                    `json:"binding"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || !got.Changed || !got.Change.Cleared || got.Binding != nil {
+		t.Fatal(out.String(), err)
 	}
 }
 

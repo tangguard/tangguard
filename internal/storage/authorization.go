@@ -153,6 +153,7 @@ func (a *Authorization) apply(id string, e auth.Event) (auth.Result, error) {
 // enforce read scope on the current session before disclosing it.
 type Summary struct {
 	auth.Ref
+	Backend             string
 	Outcome, Actor      string
 	EndedAt, DecisionAt time.Time
 	Spent               int
@@ -162,6 +163,15 @@ func (a *Authorization) Latest(id, backend string) (Summary, bool, error) {
 	s := a.store
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if backend == "" {
+		return Summary{}, false, ErrInvalid
+	}
+	return a.latest(id, backend)
+}
+
+// An empty filter is reserved for local administration under Store.mu.
+func (a *Authorization) latest(id, backend string) (Summary, bool, error) {
+	s := a.store
 	if s.conn == nil {
 		return Summary{}, false, ErrUncertain
 	}
@@ -173,10 +183,10 @@ func (a *Authorization) Latest(id, backend string) (Summary, bool, error) {
 	var ended string
 	var decision, actor sql.NullString
 	err := s.conn.QueryRowContext(context.Background(), `SELECT interaction_id,version,outcome,
-		ended_at,actor,decision_at,spent FROM interaction_summaries
-		WHERE device_id=? AND backend=? AND ended_at>? AND ended_at<=?`,
-		id, backend, late.Add(-summaryLifetime).Format(instant), late.Format(instant)).
-		Scan(&result.ID, &result.Version, &result.Outcome, &ended, &actor, &decision, &result.Spent)
+		ended_at,actor,decision_at,spent,backend FROM interaction_summaries
+		WHERE device_id=? AND (?='' OR backend=?) AND ended_at>? AND ended_at<=?`,
+		id, backend, backend, late.Add(-summaryLifetime).Format(instant), late.Format(instant)).
+		Scan(&result.ID, &result.Version, &result.Outcome, &ended, &actor, &decision, &result.Spent, &result.Backend)
 	if err == sql.ErrNoRows {
 		return Summary{}, false, nil
 	}
@@ -192,7 +202,7 @@ func (a *Authorization) persist(c auth.Change, clock auth.Clock) error {
 	if a.outer != nil {
 		// Checkpoint may also reconcile expiry or scope loss.
 		switch c.Op {
-		case auth.Checkpoint, auth.Expire, auth.Invalidate, auth.Check, auth.Disable:
+		case auth.Checkpoint, auth.Expire, auth.Invalidate, auth.Check, auth.Disable, auth.LocalClear:
 			return writeInteraction(a.outer, c, clock)
 		default:
 			return ErrInvalid
