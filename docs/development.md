@@ -80,13 +80,34 @@ For another registry or release channel, pass `--build-arg IMAGE_REF=ghcr.io/tan
 to the image build. This changes the packaged text only; tagging or renaming
 an existing image does not rewrite it.
 
-`./scripts/dev runtime-check` builds and exercises the image with Bash, Python 3
-and rootless Podman or Docker Engine (volume subpath support required). Full CI
-runs this check. It requires a host permitting the [worker sandbox](decisions/0038-worker-confinement.md).
-The test uses temporary storage and no network at runtime. It checks first-run
-guidance, package versions, linkage, identity refusal, provisioning, a direct
-confined advertisement and graceful shutdown. Cross-compiling alone does not
-qualify a runtime on another architecture.
+`./scripts/dev runtime-check` builds the runtime and a separate [Clevis
+client](../scripts/clevis/Containerfile) with rootless Podman or Docker Engine
+(volume subpath support required). Full CI runs this check. Use Bash, Python 3
+and a host permitting the [worker sandbox](decisions/0038-worker-confinement.md).
+Only the builds need network access. The test checks first-run guidance,
+package versions, linkage, identity refusal, provisioning and clean shutdown.
+
+The [fixture](../scripts/clevis-interop.py) uses two new registrations in
+temporary storage. Clevis encrypts and decrypts random bytes with each CLI
+binding's URL and signing thumbprint. A test-only [curl substitute](../scripts/clevis/transport)
+passes requests over pipes to the host, which runs the shipped launcher via
+container exec with the selected generation on fd 3. No LUKS operations,
+worker ports or client access to the installation are needed.
+
+Require 404 for both cross-device advertisements and recoveries, 400 for
+invalid recovery objects, then successful recovery. Replace the server
+container and recover both original ciphertexts. With the daemon stopped,
+remove one exchange key and later replace it with invalid bytes. After each
+restart the daemon must refuse that binding while the other device still
+recovers. The missing key must also prevent launcher execution of Tang.
+This tests the production binaries directly; [TG-005](https://github.com/tangguard/tangguard/issues/13)
+covers HTTP routing, source checks and authorization through the daemon.
+
+The server requests one CPU and 256 MiB. Check the cgroup message: local
+engines without effective limits provide functional evidence only. Hosted
+Docker CI requires the cgroup v2 limits. These are sequential exchanges;
+the [release qualification](https://github.com/tangguard/tangguard/issues/74)
+also requires bursts on the complete recovery path and native platform tests.
 
 With no arguments the entrypoint executes `tangguard` as PID 1. Arguments
 go directly to `tangguardctl`, for example `podman run --rm localhost/tangguard:dev version`.
