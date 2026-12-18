@@ -12,7 +12,7 @@ import (
 
 const (
 	applicationID = 0x54474c31 // TGL1
-	Schema        = 4
+	Schema        = 5
 	instanceSQL   = `CREATE TABLE instance (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
  id TEXT NOT NULL,
@@ -64,6 +64,7 @@ func create(conn *sql.Conn) (string, error) {
 	for _, stmt := range []string{
 		fmt.Sprintf("PRAGMA application_id=%d", applicationID),
 		fmt.Sprintf("PRAGMA user_version=%d", Schema), instanceSQL, eventsSQL, devicesSQL, purgesSQL,
+		interactionsSQL, summariesSQL,
 	} {
 		if _, err := tx.Exec(stmt); err != nil {
 			return "", err
@@ -92,6 +93,12 @@ func verify(conn *sql.Conn, pin string) (Info, error) {
 	var healthy string
 	var count int
 	objects := 2
+	if info.Schema >= 5 {
+		objects += 2
+		if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql IN (?,?)", interactionsSQL, summariesSQL).Scan(&count) != nil || count != 2 || !validInteractions(conn) {
+			return Info{}, ErrInvalid
+		}
+	}
 	if info.Schema >= 4 {
 		objects++
 		if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql=?", purgesSQL).Scan(&count) != nil || count != 1 || !validPurgeHistory(conn) {

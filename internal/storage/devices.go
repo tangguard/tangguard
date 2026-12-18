@@ -255,11 +255,17 @@ func (s *Store) Prepare(f config.File) error {
 					}
 				}
 			}
-			if _, err := tx.Exec(purgesSQL); err != nil {
-				return err
+			if from < 4 {
+				if _, err := tx.Exec(purgesSQL); err != nil {
+					return err
+				}
 			}
-			_, err := tx.Exec("PRAGMA user_version=4")
-			return err
+			for _, stmt := range []string{interactionsSQL, summariesSQL, "PRAGMA user_version=5"} {
+				if _, err := tx.Exec(stmt); err != nil {
+					return err
+				}
+			}
+			return nil
 		}, Ready: func(conn *sql.Conn, source Info) error {
 			got, err := verify(conn, pin)
 			source.Schema = Schema
@@ -281,6 +287,12 @@ func (s *Store) Prepare(f config.File) error {
 		if err = s.validate(pin, false); err != nil {
 			return err
 		}
+	}
+	// Until the transactional engine is connected, never serve an
+	// installation whose outstanding restrictions we cannot enforce.
+	var active bool
+	if s.conn.QueryRowContext(context.Background(), "SELECT EXISTS(SELECT 1 FROM interactions)").Scan(&active) != nil || active {
+		return ErrInvalid
 	}
 	if err := s.ValidateConfig(f); err != nil {
 		return err
