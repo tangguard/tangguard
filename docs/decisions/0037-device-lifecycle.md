@@ -8,6 +8,8 @@ Commissioning, temporary blocking and decommissioning all require the same prohi
 
 ## Decision
 
+[ADR-0040](0040-reversible-decisions.md#local-disablement-ends-the-interaction) supersedes denial retention on explicit device disablement. Independent external restrictions remain in force.
+
 Keep one `enabled` flag. Disabling preserves keys, assignments and the name reservation. Record the UTC disable time and an optional local administrative reason. Editing the reason does not restart the interval. Enabling validates the complete assignment and inventory and clears both current fields. External restrictions and denials remain independent.
 
 Accept an optional `--reason` for every device mutation, including purge. Store it as a nullable comment on the local audit event in the same transaction, separately from the internal reason code. Keep prior comments through edits, re-enablement and purge. Only disabling or creating a disabled registration sets its current disable reason. Comments have no authorization semantics and stay out of operational logs and backend messages.

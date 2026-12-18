@@ -27,7 +27,7 @@ new pending interaction causes a new approval alert.
 Denial blocks all recovery POSTs for this immutable device, including
 different sources, other exchange keys and later unattended assignments.
 It does not block permitted advertisements. Preserve it across inactivity,
-restarts, backend outages, renames, policy changes and disable/enable.
+restarts, backend outages, renames, source or policy edits and key rotation.
 No clock, timer, reminder or denial-specific rate limiter can lift it.
 Keep ordinary resource and new-interaction limits independent.
 
@@ -61,6 +61,21 @@ of an old denial; use local clear if the original scope no longer applies.
 No decision enables a disabled device, lifts suspension or bypasses a
 revocation. A group tap acts on pending matches only. Changes to decided
 members require individual review, not automatic group propagation.
+
+### Local disablement ends the interaction
+
+When a local administrator takes a device out of service, the stronger
+disabled state replaces any active denial. In the same transaction, cancel
+pending or suspended work, revoke unused permits, clear any active denial
+and audit the previous state and outcome. Preserve decision history, spent
+counts, administrator reasons and independent restrictions. Publish the
+terminal cancellation only after commit. Editing an already disabled
+device's reason is not another reset.
+
+Re-enabling starts idle. Never restore an earlier ID, action, permit or
+denial, or replay demand. A protected device needs a new eligible POST and
+fresh consent. An unattended device follows its current policy on the next
+POST. Neither enabling nor disabling itself authorizes a forward.
 
 ### Status is not authority
 

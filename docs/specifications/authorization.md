@@ -20,6 +20,8 @@
 | Pending or granted | Disconnect or restart | Suspend without extending deadlines; reject protected POSTs |
 | Suspended | Same backend freshly ready | Recheck eligibility and expiry; resume valid state without repeating acknowledged alerts |
 | Idle | Backend unavailable | Reject; retain at most bounded recent demand and rate limits |
+| Any, including denied or suspended | Local device disable | End interaction, revoke unused permits and clear active denial atomically; block advertisements and recovery |
+| Disabled | Valid local enable | Idle under current policy; no grant or replay |
 
 **AUTH-002.** A grant MUST have a positive TTL and count (default 120 seconds, one forward; maximum 120 seconds and ten forwards). No refund on downstream failure. A grant uses its own fixed TTL after approval; retries cannot extend it. Recheck backend readiness and current policy atomically with consumption.
 

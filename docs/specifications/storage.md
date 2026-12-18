@@ -92,6 +92,13 @@ leases on all outcomes. Never keep a transaction open through execution.
 
 Commit device ID, interaction ID and version, decision UTC, backend and actor attribution, original scope, consumed count, revision and audit outcome atomically. Denial has no expiry column or timer. Persist changes even when revoking a partially consumed grant. Never let expiry cleanup, terminal history retention or a delayed checkpoint remove a denial.
 
+Serialize the enabled-to-disabled transition against decisions and debit.
+After draining workers, commit disablement, retirement of the current
+interaction (including any denial), revision and audit outcome together.
+Rollback leaves the previous denial intact. On uncertain commit block
+recovery until reconciled. Preserve audit history and unrelated restrictions.
+An enable operation on an already enabled device cannot clear a denial.
+
 Apply [ADR-0040](../decisions/0040-reversible-decisions.md) under the same serialization. Audit each reversal with its expected version and result. Clear deletes only the denial; reapproval replaces it atomically with a checked grant. Never commit an intermediate unrestricted state. Separate displayed versions from internal write revisions so routine retries do not invalidate operator actions. Require new matching demand after restart; never derive eligibility from a restored last-seen timestamp.
 
 A local store cannot detect every plausible clock error or a coherent rollback of itself. On restore compare with an independently retained trusted revision and administrative history. If freshness is unknown, isolate the replacement and reconcile missing restrictions before promotion. See [backup and restore](../deployment/backup-and-restore.md).
