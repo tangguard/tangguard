@@ -2,6 +2,8 @@
 
 Accepted · 2026-12-15 · [RFC-004](../research/RFC-004.md)
 
+The prohibition on serializing server interactions and grants below is superseded by [ADR-0039](0039-authorization-continuity.md). Sessions remain ephemeral.
+
 ## Context
 
 Ansible can reproduce server settings and reusable policies. It cannot reconstruct an existing Clevis binding's exchange key, a later revocation or a denial deadline. Those changes need one administrative authority and a consistent recovery point.

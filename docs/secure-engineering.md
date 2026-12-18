@@ -23,7 +23,7 @@ Reference affected IDs in PRs and add executable tests as each path lands. Asser
 | INV-001 | Protected forwarding requires a live matching grant. Change device, observed source or exchange key and expect zero forwards. |
 | INV-002 | Concurrent retries cannot exceed the grant count. A failed worker does not refund a debit. |
 | INV-003 | Revocation prevents new decisions and invalidates outstanding grants. Race revocation against consumption. |
-| INV-004 | Restart or restore cannot resurrect requests, grants, actions or group windows. |
+| INV-004 | Restart preserves only revalidated server state within original bounds, never spent permits, sessions, actions or group windows. Test [recent backup rollback](decisions/0039-authorization-continuity.md) separately, including the original expiry boundary. |
 | INV-005 | Traffic cannot shorten an explicit denial. Test restart and the local administrative clear separately. |
 | INV-006 | Missing or corrupt keys never trigger generation. Exercise advertisement as well as recovery. |
 | INV-007 | One device cannot select another device's keys. Test swapped generation references. |

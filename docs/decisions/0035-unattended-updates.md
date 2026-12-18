@@ -2,6 +2,8 @@
 
 Accepted · 2026-12-16 · [TG-003](https://github.com/tangguard/tangguard/issues/11)
 
+[ADR-0039](0039-authorization-continuity.md) supersedes discarding unexpired server interactions and grants on shutdown, crash or transport loss. The bounded drain and migration protocol still apply.
+
 ## Context
 
 Podman can restore an image after failed startup but cannot undo database changes. Restoring a stale database after serving can silently undo a denial or revocation. An update during recovery can also prompt a user twice.
