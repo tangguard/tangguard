@@ -28,6 +28,15 @@ offline SPDX generation from database-backed scanning. Neither is admitted
 to CI or release qualification. Recheck at the next upstream stable release
 or before integration, whichever comes first.
 
+On 2026-12-18 the maintainer provisionally accepted [official registry
+trust](https://github.com/tangguard/tangguard/issues/12#issuecomment-7829371327)
+for [opt-in scanning](release.md#experimental-vulnerability-scan). Trust
+Aqua's GHCR publication over verified HTTPS, without an independent database
+signature. Digest checks prevent substitution after selection; compromised
+publishing infrastructure could still manipulate findings or send hostile
+data. Keep the native watch, Dependabot and Go checks independent. Revisit
+if signing becomes available, the channel changes, or before admission.
+
 ### TG-004A Tang worker — approved
 
 [Administrator admission](https://github.com/tangguard/tangguard/issues/12#issuecomment-7804810886) covers the Debian 13 runtime graph and verified compatible security updates. See the [worker dependency and isolation review](research/TG-004A.md) for architecture-specific pins, parser risk and verification gates.

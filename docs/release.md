@@ -83,6 +83,39 @@ files reconciled. The document passed schema validation. Native ARM64
 qualification and scanner admission remain outstanding. Only synthetic
 controls run in CI; this document is not release clearance.
 
+## Experimental vulnerability scan
+
+Use the same prerequisites as [runtime SPDX](#experimental-runtime-spdx)
+and allow roughly 3 GiB of temporary space. With `TANGGUARD_TRIVY_ARCHIVE`
+exported, run `./scripts/dev runtime-scan` after `runtime-inventory`.
+This regenerates the verified SPDX document from the selected OCI image.
+Only the separate Skopeo database download requires network access.
+
+Under the [provisional trust decision](dependencies.md#tg-004d-trivy--research-only),
+the [collector](../scripts/release/vulnerabilities.py) resolves
+`ghcr.io/aquasecurity/trivy-db:2` anonymously over HTTPS, copies by digest
+and checks the manifest, single layer size and SHA-256. It accepts only the
+two expected regular files. Schema 2 `UpdatedAt` must be UTC, no later than
+the host clock and at most 48 hours old before and after scanning. This is
+a project limit covering eight nominal publication intervals. Save the
+printed manifest and layer digests and update time with private trial notes.
+
+The scanner reads the same temporary database read-only in two networkless
+containers. Both reports must identify the verified image configuration,
+Debian and both Go executables. Compare advisory IDs, installed package
+versions, severity, status, fixes and multiplicities per target. The output
+is the full native SPDX-scan report in `dist/linux-<arch>/vulnerabilities.json`
+(0600). Keep it private. Regenerating the inventory or SPDX invalidates it.
+A successful command means the scans agreed, not that the image is safe.
+There is no severity gate, scheduled feed retrieval or release admission.
+
+On 2026-12-18 the rootless Podman AMD64 trial matched the direct scan of
+the same manifest using database `UpdatedAt` 01:19:06 UTC. Trivy 0.77.0
+remained the latest stable release; the upstream advisory list and six
+AMD64 binary advisory matches from the [review](research/TG-004-scanner-trust.md)
+were unchanged. Keep native ARM64 and Docker trials, scanner admission and
+release enforcement as pre-publication work.
+
 ## Notice archive
 
 `./scripts/dev runtime-notices` checks the native platform's existing
