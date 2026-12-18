@@ -27,7 +27,7 @@ BASE = "docker.io/library/debian@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e7436
 BINS = ("usr/local/bin/tangguard", "usr/local/bin/tangguardctl")
 
 
-def scan(engine, runtime, arch, tmp):
+def scanner_command(engine, runtime, arch, tmp):
     scanner = tmp / "trivy"
     with open(os.environ["TANGGUARD_TRIVY_ARCHIVE"], "rb") as stream:
         check(digest(stream) == "sha256:" + PINS[arch], "unverified Trivy archive")
@@ -37,46 +37,54 @@ def scan(engine, runtime, arch, tmp):
     scanner.chmod(0o555)
     check(os.getuid() != 0, "use a non-root account")
     user = ["--userns=keep-id"] if runtime == "podman" else [f"--user={os.getuid()}:{os.getgid()}"]
+    return [
+        engine,
+        "run",
+        "--rm",
+        "--pull=never",
+        "--network=none",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges",
+        "--pids-limit=128",
+        "--memory=768m",
+        "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=512m",
+        *user,
+        "-e",
+        "HOME=/tmp",
+        "-e",
+        "GOMAXPROCS=2",
+        "-v",
+        f"{scanner}:/scanner:ro,Z",
+    ]
+
+
+def scan(command, tmp, kind="image", vulnerabilities=False):
+    flags = [
+        kind,
+        "--offline-scan",
+        "--skip-db-update",
+        "--skip-java-db-update",
+        "--skip-version-check",
+        "--cache-backend",
+        "memory",
+    ]
+    mounts = []
+    if vulnerabilities:
+        mounts.extend(["-v", f"{tmp}/cache:/cache:ro,Z"])
+        flags.extend(["--cache-dir", "/cache", "--format", "json", "--ignorefile="])
+    else:
+        flags.extend(["--format", "spdx-json"])
+    if kind == "image":
+        mounts.extend(["-v", f"{tmp}/selected:/image:ro,Z"])
+        flags.extend(["--input", "/image", "--skip-check-update"])
+        if vulnerabilities:
+            flags.extend(["--scanners", "vuln"])
+    else:
+        mounts.extend(["-v", f"{tmp}/sbom.spdx.json:/sbom.json:ro,Z"])
+        flags.append("/sbom.json")
     return json.loads(
-        subprocess.check_output(
-            [
-                engine,
-                "run",
-                "--rm",
-                "--pull=never",
-                "--network=none",
-                "--read-only",
-                "--cap-drop=ALL",
-                "--security-opt=no-new-privileges",
-                "--pids-limit=128",
-                "--memory=768m",
-                "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=512m",
-                *user,
-                "-e",
-                "HOME=/tmp",
-                "-e",
-                "GOMAXPROCS=2",
-                "-v",
-                f"{scanner}:/scanner:ro,Z",
-                "-v",
-                f"{tmp}/selected:/image:ro,Z",
-                BASE,
-                "/scanner",
-                "image",
-                "--input",
-                "/image",
-                "--offline-scan",
-                "--skip-db-update",
-                "--skip-java-db-update",
-                "--skip-check-update",
-                "--skip-version-check",
-                "--cache-backend",
-                "memory",
-                "--format",
-                "spdx-json",
-            ],
-            timeout=120,
-        )
+        subprocess.check_output([*command, *mounts, BASE, "/scanner", *flags], timeout=120)
     )
 
 
@@ -217,11 +225,13 @@ def supplement(doc, container, report, files):
         )
 
 
-def main(engine, runtime):
+def main(engine, runtime, target):
     os.umask(0o077)
     arch = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
     dest = Path("dist/linux-" + arch).resolve()
     output = dest / "sbom.spdx.json"
+    findings = dest / "vulnerabilities.json"
+    findings.unlink(missing_ok=True)
     output.unlink(missing_ok=True)
     if not os.getenv("TANGGUARD_TRIVY_ARCHIVE"):
         sys.exit("Experimental: set TANGGUARD_TRIVY_ARCHIVE as described in docs/release.md")
@@ -255,12 +265,26 @@ def main(engine, runtime):
             "digest"
         ]
         deps = {name: modules(files[name]) for name in BINS}
-        doc = scan(engine, runtime, arch, tmp)
+        command = scanner_command(engine, runtime, arch, tmp)
+        doc = scan(command, tmp)
         container = reconcile(doc, report, config, deps)
         supplement(doc, container, report, files)
         path = tmp / output.name
         path.write_text(json.dumps(doc, indent=2) + "\n")
+        if target == "runtime-scan":
+            import vulnerabilities
+
+            updated = vulnerabilities.download(tmp)
+            replay = scan(command, tmp, "sbom", vulnerabilities=True)
+            direct = scan(command, tmp, "image", vulnerabilities=True)
+            vulnerabilities.compare(replay, direct, config)
+            vulnerabilities.fresh(updated)
+            private = tmp / findings.name
+            private.write_text(json.dumps(replay, indent=2) + "\n")
         path.replace(output)
+        if target == "runtime-scan":
+            private.replace(findings)
+            print("Private experimental report:", findings)
         print("Experimental:", output, doc["name"])
 
 
