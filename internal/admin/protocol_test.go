@@ -62,7 +62,7 @@ func TestDaemonLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	go func() {
-		done <- serve(ctx, public, sock, active, cfg, store, slog.New(slog.NewJSONHandler(ready, nil)))
+		done <- serve(ctx, public, sock, active, cfg, store, slog.New(slog.NewJSONHandler(ready, nil)), func(context.Context, string) error { return nil })
 	}()
 	select {
 	case <-ready:
@@ -81,7 +81,7 @@ func TestDaemonLifecycle(t *testing.T) {
 	for _, endpoint := range []string{Status, Inspect, Check, ConfigCheck, Status, Inspect, Check, ConfigCheck} {
 		go func() {
 			reply, err := Query(sock, endpoint)
-			if err == nil && (reply.Storage != info || reply.RecoveryReady) {
+			if err == nil && (reply.Storage != info || !reply.RecoveryReady) {
 				err = errors.New("incorrect state")
 			}
 			results <- err

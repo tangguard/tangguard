@@ -71,6 +71,7 @@ func Listen(address string) (net.Listener, error) {
 // Server takes the validated, immutable startup configuration.
 func Server(active config.File, store *storage.Store) *http.Server {
 	return newServer(active.Recovery, handler{forward: func(ctx context.Context, x exchange) (worker.Response, error) {
+		// No grant authority yet: storage rejects protected recovery.
 		return store.Exchange(ctx, active, x.id, x.source, x.request, nil)
 	}})
 }

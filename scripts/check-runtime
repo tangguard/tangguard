@@ -80,6 +80,8 @@ reject "${state[@]}" "$image"
 grep -q invalid_instance_pin "$lab/error"
 reject "${state[@]}" -e TANGGUARD_INSTANCE_ID=00000000-0000-4000-8000-000000000000 "$image"
 grep -q invalid_instance_pin "$lab/error"
+reject "${state[@]}" -e TANGGUARD_INSTANCE_ID="$pin" --tmpfs /usr/libexec:ro,noexec,size=1m "$image"
+grep -q 'confined Tang recovery preflight failed' "$lab/error"
 inside() { "$engine" exec "$name" "$@"; }
 start() {
     "$engine" run -d --name "$name" "${common[@]}" "${state[@]}" \
@@ -89,6 +91,8 @@ start() {
         sleep .1
     done
     if ! grep -q "$pin" "$lab/status"; then "$engine" logs "$name"; exit 1; fi
+    python3 -c 'import json,sys; assert json.load(sys.stdin)["recovery_ready"] is True' <"$lab/status"
+    test -z "$(inside find /run/tangguard -name 'probe-*')"
 }
 stop() {
     "$engine" stop -t 10 "$name" >/dev/null
@@ -135,14 +139,18 @@ test "$(probe "/d/$id/adv")" = 200
 test "$(probe /d/AAAAAAAAAAAAAAAAAAAAAA/adv)" = 403
 other=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["signing_thumbprint"])' "$lab/beta")
 test "$(probe "/d/$id/adv/$other")" = 404
-test "$(probe "/d/$id/rec/key" -H 'Content-Type: application/jwk+json' -d '{}')" = 503
+kid=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["exchange_thumbprint"])' "$lab/alpha")
+test "$(probe "/d/$id/rec/$kid" -H 'Content-Type: application/jwk+json' -d '{}')" = 400
 test "$(probe "/d/$id//adv")" = 404
 test "$(probe /v1/status)" = 404
 inside tangguardctl device disable alpha >/dev/null
+interop disabled
 test "$(probe "/d/$id/adv")" = 403
 inside tangguardctl device enable alpha >/dev/null
+interop enabled
 test "$(probe "/d/$id/adv")" = 200
 inside tangguardctl device source set alpha --allow-source 192.0.2.1/32 >/dev/null
+interop restricted
 test "$(probe "/d/$id/adv" -H 'X-Forwarded-For: 192.0.2.1')" = 403
 inside tangguardctl device source set alpha --allow-source 127.0.0.1/32 >/dev/null
 stop
@@ -156,7 +164,7 @@ for fault in missing corrupt; do
         cd "/var/lib/tangguard/devices/$1/generations/1"
         chmod 700 .
         if test "$2" = missing; then
-            rm ECMR.jwk
+            mv ECMR.jwk /var/lib/tangguard/saved.jwk
         else
             test ! -e ECMR.jwk
             echo invalid >ECMR.jwk
@@ -176,4 +184,25 @@ for fault in missing corrupt; do
     test "$(probe "/d/$id/adv")" = 503
     stop
 done
+# Restore original bytes while stopped, then verify both original ciphertexts.
+# shellcheck disable=SC2016
+run "${state[@]}" --entrypoint sh "$image" -ec '
+    cd "/var/lib/tangguard/devices/$1/generations/1"
+    chmod 700 .
+    mv -f /var/lib/tangguard/saved.jwk ECMR.jwk
+    chmod 500 .' restore "$id"
+start
+interop restored
+if [[ ${TANGGUARD_FLEET_BURST:-} == 1 ]]; then
+    interop fleet
+    if inside test -r /sys/fs/cgroup/memory.peak && [[ $(inside cat /sys/fs/cgroup/memory.max) == 268435456 ]]; then
+        echo "Server cgroup peak bytes: $(inside cat /sys/fs/cgroup/memory.peak)"
+    fi
+fi
+inside tangguardctl device source set alpha --allow-source 2001:db8::1/128 >/dev/null
+stop
+sed -i '/^recovery:$/a\  trusted_proxies: ["127.0.0.1/32"]' "$lab/config.yaml"
+start
+interop proxy
+stop
 echo "PASS: $arch runtime, administration, confined Clevis recovery, restart and isolation"

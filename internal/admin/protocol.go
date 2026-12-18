@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/tangguard/tangguard/internal/config"
@@ -70,6 +71,7 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		code = http.StatusUnprocessableEntity
 	} else {
 		res.Storage = info
+		res.RecoveryReady = true
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
@@ -105,6 +107,7 @@ func (h handler) device(w http.ResponseWriter, r *http.Request) {
 	res := Response{Version: protocolVersion, SQLite: sqlite.Version()}
 	res.Devices, res.Changed, err = h.store.Devices(r.Context(), h.active, req)
 	res.Storage = h.store.Info()
+	res.RecoveryReady = err == nil
 	w.Header().Set("Content-Type", "application/json")
 	if err != nil {
 		res.Error = err.Error()
@@ -119,16 +122,20 @@ func Serve(ctx context.Context, active config.File, configPath string, store *st
 		logger.Error("cannot bind recovery.listen")
 		return err
 	}
-	return serve(ctx, public, active.Admin.Socket, active, configPath, store, logger)
+	return serve(ctx, public, active.Admin.Socket, active, configPath, store, logger, storage.CheckWorker)
 }
 
-func serve(ctx context.Context, public net.Listener, socket string, active config.File, configPath string, store *storage.Store, logger *slog.Logger) error {
+func serve(ctx context.Context, public net.Listener, socket string, active config.File, configPath string, store *storage.Store, logger *slog.Logger, checkWorker func(context.Context, string) error) error {
 	defer public.Close()
 	l, err := listen(socket)
 	if err != nil {
 		return err
 	}
 	defer l.Close()
+	if err := checkWorker(ctx, filepath.Dir(socket)); err != nil {
+		logger.Error("confined Tang recovery preflight failed")
+		return err
+	}
 	if err := store.Prepare(active); err != nil {
 		logger.Error("storage, JOSE or registration preflight failed", "reason", err.Error())
 		return err
@@ -147,7 +154,7 @@ func serve(ctx context.Context, public net.Listener, socket string, active confi
 	done := make(chan error, 2)
 	go func() { done <- srv.Serve(l) }()
 	go func() { done <- ingress.Serve(public) }()
-	logger.Info("local administration ready; recovery listener bound", "recovery_ready", false)
+	logger.Info("local administration and unattended recovery ready", "recovery_ready", true)
 	pending := 2
 	var failure error
 	select {

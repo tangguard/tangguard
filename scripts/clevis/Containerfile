@@ -3,5 +3,4 @@ RUN apt-get update -o APT::Update::Error-Mode=any \
     && apt-get install -y --no-install-recommends clevis=20-1 \
     && rm -rf /var/lib/apt/lists/*
 USER 65534:65534
-COPY transport /transport
-ENTRYPOINT ["/bin/bash", "-e", "/transport"]
+ENTRYPOINT ["/usr/bin/clevis"]

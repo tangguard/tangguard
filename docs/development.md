@@ -74,8 +74,7 @@ The final `runtime` target uses Debian 13 slim and copies the three executables
 and notices from `production-build`, independently of `dev`. The source context
 omits Git metadata, so local runtime versions report an unknown revision.
 No image is pushed. The [HTTP listener](specifications/devices.md#recovery-http-ingress)
-serves advertisements. Clevis encryption can succeed while `recovery_ready`
-is false. Recovery POSTs return 503; use disposable plaintext only.
+serves advertisements and unattended recovery. Use disposable plaintext only.
 
 The build embeds `localhost/tangguard:dev` in the first-run `init` example.
 For another registry or release channel, pass `--build-arg IMAGE_REF=ghcr.io/tangguard/tangguard:1`
@@ -90,13 +89,11 @@ Only the builds need network access. The test checks first-run guidance,
 package versions, linkage, identity refusal, provisioning and clean shutdown.
 
 The [fixture](../scripts/clevis-interop.py) uses two new registrations in
-temporary storage. Unmodified Clevis encrypts random bytes over HTTP using
+temporary storage. Unmodified Clevis encrypts and recovers random secrets over HTTP using
 each CLI binding's URL and signing thumbprint. The client shares the server's
 isolated loopback and uses real curl. Check the URL and exchange key ID in
-each JWE and reject the other registration's signing thumbprint. **Only
-decryption** still uses a [test transport](../scripts/clevis/transport) to
-pass POSTs over pipes to the host, which runs the shipped launcher via
-container exec with the selected generation on fd 3. No LUKS operations,
+each JWE and reject the other registration's signing thumbprint. Compare
+the recovered plaintext byte for byte. No LUKS operations,
 worker ports or client access to the installation are needed.
 
 Require 404 for both cross-device advertisements and recoveries, 400 for
@@ -104,17 +101,29 @@ invalid recovery objects, then successful recovery. Replace the server
 container and recover both original ciphertexts. With the daemon stopped,
 remove one exchange key and later replace it with invalid bytes. After each
 restart the daemon must refuse that binding while the other device still
-recovers. The missing key must also prevent launcher execution of Tang.
+recovers. Restore the original key and recover both original ciphertexts.
+The missing key must also prevent launcher execution of Tang.
 Check both advertisement routes, live disable/re-enable and source edits,
-including rejection of forged forwarding metadata. Unhealthy registrations
+including rejection of forged forwarding metadata. In proxy mode simulate
+a trusted loopback proxy forwarding an IPv6 source. Unhealthy registrations
 must return 503 while healthy peers can still encrypt. Malformed paths and
 the administrative status route must return 404.
 
 The server requests one CPU and 256 MiB. Check the cgroup message: local
 engines without effective limits provide functional evidence only. Hosted
-Docker CI requires the cgroup v2 limits. These are sequential exchanges;
+Docker CI requires the cgroup v2 limits. Send 100 parallel curl POSTs against
+one registration, accept only success or temporary overload, then require
+another real Clevis recovery. This exercises the per-device cap;
 the [release qualification](https://github.com/tangguard/tangguard/issues/74)
 also requires bursts on the complete recovery path and native platform tests.
+
+For the optional fleet test run `TANGGUARD_FLEET_BURST=1 ./scripts/dev runtime-check`.
+It provisions 98 more registrations, submits one parallel HTTP recovery probe
+per device using a public P-521 point, retries only 503 responses in bounded
+client batches and checks a real Clevis decryption afterward. It reports the
+slowest curl transfer per batch and, where available with the memory limit
+enforced, the server cgroup peak. This measures HTTP worker responses, not
+100 simultaneous initramfs boots.
 
 With no arguments the entrypoint executes `tangguard` as PID 1. Arguments
 go directly to `tangguardctl`, for example `podman run --rm localhost/tangguard:dev version`.

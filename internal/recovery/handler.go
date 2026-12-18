@@ -22,8 +22,7 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(status)
 		return
 	}
-	// Recovery POSTs stay unavailable until their authorization path lands.
-	if x.request.Method != http.MethodGet || h.forward == nil {
+	if h.forward == nil {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
@@ -33,7 +32,7 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 	case nil:
 		// The worker already validated status, media type, framing and body.
-		// Never relay arbitrary headers or reserialize the signed advertisement.
+		// Never relay arbitrary headers or reserialize Tang's JSON.
 		if resp.ContentType != "" {
 			w.Header().Set("Content-Type", resp.ContentType)
 		}
