@@ -12,10 +12,6 @@ import (
 	"github.com/tangguard/tangguard/internal/worker"
 )
 
-type handler struct {
-	proxies []netip.Prefix
-}
-
 // RemoteAddr is set by net/http from the accepted TCP connection. Only a
 // configured proxy can replace it, and there is no fallback in proxy mode.
 func (h handler) source(r *http.Request) (netip.Addr, bool) {
@@ -81,14 +77,4 @@ func (h handler) parse(r *http.Request) (exchange, int) {
 		}
 	}
 	return exchange{id, source, req}, 0
-}
-
-func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	_, status := h.parse(r)
-	if status == 0 {
-		// Ingress only. Do not start a worker until routing is connected.
-		status = http.StatusServiceUnavailable
-	}
-	w.WriteHeader(status)
 }

@@ -74,7 +74,8 @@ The final `runtime` target uses Debian 13 slim and copies the three executables
 and notices from `production-build`, independently of `dev`. The source context
 omits Git metadata, so local runtime versions report an unknown revision.
 No image is pushed. The [HTTP listener](specifications/devices.md#recovery-http-ingress)
-validates requests and returns 503 for valid exchanges until forwarding is connected.
+serves advertisements. Clevis encryption can succeed while `recovery_ready`
+is false. Recovery POSTs return 503; use disposable plaintext only.
 
 The build embeds `localhost/tangguard:dev` in the first-run `init` example.
 For another registry or release channel, pass `--build-arg IMAGE_REF=ghcr.io/tangguard/tangguard:1`
@@ -89,9 +90,12 @@ Only the builds need network access. The test checks first-run guidance,
 package versions, linkage, identity refusal, provisioning and clean shutdown.
 
 The [fixture](../scripts/clevis-interop.py) uses two new registrations in
-temporary storage. Clevis encrypts and decrypts random bytes with each CLI
-binding's URL and signing thumbprint. A test-only [curl substitute](../scripts/clevis/transport)
-passes requests over pipes to the host, which runs the shipped launcher via
+temporary storage. Unmodified Clevis encrypts random bytes over HTTP using
+each CLI binding's URL and signing thumbprint. The client shares the server's
+isolated loopback and uses real curl. Check the URL and exchange key ID in
+each JWE and reject the other registration's signing thumbprint. **Only
+decryption** still uses a [test transport](../scripts/clevis/transport) to
+pass POSTs over pipes to the host, which runs the shipped launcher via
 container exec with the selected generation on fd 3. No LUKS operations,
 worker ports or client access to the installation are needed.
 
@@ -101,9 +105,10 @@ container and recover both original ciphertexts. With the daemon stopped,
 remove one exchange key and later replace it with invalid bytes. After each
 restart the daemon must refuse that binding while the other device still
 recovers. The missing key must also prevent launcher execution of Tang.
-Separately, curl shares the isolated server network namespace to check the
-HTTP listener on loopback. A provisioned URL must return 503 at this stage;
-malformed paths and the administrative status route must return 404.
+Check both advertisement routes, live disable/re-enable and source edits,
+including rejection of forged forwarding metadata. Unhealthy registrations
+must return 503 while healthy peers can still encrypt. Malformed paths and
+the administrative status route must return 404.
 
 The server requests one CPU and 256 MiB. Check the cgroup message: local
 engines without effective limits provide functional evidence only. Hosted

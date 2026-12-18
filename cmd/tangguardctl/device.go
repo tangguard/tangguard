@@ -242,7 +242,7 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 		}
 		if b != nil {
 			if !res.RecoveryReady {
-				fmt.Fprintln(&text, "\nRecovery unavailable: this development server cannot accept bindings yet.")
+				fmt.Fprintln(&text, "\nRecovery unavailable: advertisements can enable encryption, but this server cannot recover data yet. Do not bind a disk.")
 			}
 			if o.disk == "" {
 				fmt.Fprintln(&text, "Replace /dev/DEVICE with the client LUKS device.")

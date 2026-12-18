@@ -23,7 +23,7 @@ func start(t *testing.T, address string, proxies []string) net.Listener {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := Server(config.Recovery{TrustedProxies: proxies})
+	srv := newServer(config.Recovery{TrustedProxies: proxies}, handler{})
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(l) }()
 	t.Cleanup(func() {
@@ -92,7 +92,7 @@ func TestPartialHeaderTimeout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := Server(config.Recovery{})
+	s := newServer(config.Recovery{}, handler{})
 	if s.ReadHeaderTimeout != 5*time.Second || s.ReadTimeout != 10*time.Second || s.WriteTimeout != 15*time.Second {
 		t.Fatal("review listener deadlines")
 	}

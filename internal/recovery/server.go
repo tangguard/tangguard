@@ -1,6 +1,7 @@
 package recovery
 
 import (
+	"context"
 	"io"
 	"log"
 	"net"
@@ -10,6 +11,8 @@ import (
 	"time"
 
 	"github.com/tangguard/tangguard/internal/config"
+	"github.com/tangguard/tangguard/internal/storage"
+	"github.com/tangguard/tangguard/internal/worker"
 )
 
 const (
@@ -66,8 +69,13 @@ func Listen(address string) (net.Listener, error) {
 }
 
 // Server takes the validated, immutable startup configuration.
-func Server(cfg config.Recovery) *http.Server {
-	h := handler{}
+func Server(active config.File, store *storage.Store) *http.Server {
+	return newServer(active.Recovery, handler{forward: func(ctx context.Context, x exchange) (worker.Response, error) {
+		return store.Exchange(ctx, active, x.id, x.source, x.request, nil)
+	}})
+}
+
+func newServer(cfg config.Recovery, h handler) *http.Server {
 	if cfg.TrustedProxies != nil {
 		h.proxies = make([]netip.Prefix, len(cfg.TrustedProxies))
 		for i, raw := range cfg.TrustedProxies {

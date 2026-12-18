@@ -143,7 +143,7 @@ func serve(ctx context.Context, public net.Listener, socket string, active confi
 		MaxHeaderBytes: 4096, ErrorLog: log.New(io.Discard, "", 0),
 	}
 	srv.SetKeepAlivesEnabled(false)
-	ingress := recovery.Server(active.Recovery)
+	ingress := recovery.Server(active, store)
 	done := make(chan error, 2)
 	go func() { done <- srv.Serve(l) }()
 	go func() { done <- ingress.Serve(public) }()
