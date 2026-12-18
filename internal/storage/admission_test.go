@@ -107,6 +107,37 @@ func TestReservationsByClassAndDevice(t *testing.T) {
 	}
 }
 
+func TestProtectedAdvertisement(t *testing.T) {
+	s, f := setupDevices(t)
+	ctx := t.Context()
+	ds, _, err := s.Devices(ctx, f, Request{Action: "create", Name: "fixture", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := ds[0]
+	p, err := (worker.Request{Method: "GET", Path: "/adv/" + d.Signing}).Prepare()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Backend enrollment is not available yet. No grant is required or
+	// consumed for the public advertisement of a protected device.
+	a := config.Assignment{Mode: "required", BackendID: "backend", Sources: []netip.Prefix{
+		netip.MustParsePrefix("192.0.2.1/32"), netip.MustParsePrefix("2001:db8::1/128"),
+	}}
+	debit := func(string, netip.Addr, config.Assignment) bool { t.Fatal("advertisement spent grant"); return false }
+	for _, prefix := range a.Sources {
+		source := prefix.Addr()
+		if _, err := s.pin(ctx, d, source.Next(), a, p, debit); err != ErrDenied {
+			t.Fatal("source bypass", err)
+		}
+		l, err := s.pin(ctx, d, source, a, p, debit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.workers.release(l)
+	}
+}
+
 func TestProtectedDebit(t *testing.T) {
 	s, f := setupDevices(t)
 	ctx := t.Context()

@@ -8,7 +8,7 @@ Draft v1. MUST indicates an acceptance requirement. SHOULD deviations need a rec
 
 ## Local provisioning
 
-Use the running [local administration service](administration.md). Review `recovery.public_url` first. The development server returns `recovery_ready: false`: it can generate the binding instructions but cannot serve an advertisement or recovery yet.
+Use the running [local administration service](administration.md). Review `recovery.public_url` first. The development server returns `recovery_ready: false`: Clevis can encrypt using the advertised keys, but recovery POSTs remain unavailable. Test only with disposable plaintext. Do not bind disks.
 
 ```sh
 tangguardctl device create homeserver --policy unattended --allow-source 192.0.2.15/32
@@ -102,6 +102,15 @@ peer. Never parse a chain. See the [proxy requirements](operations.md).
 Unknown routes and noncanonical device IDs return 404, invalid source
 metadata 403, bad framing or JSON 400, oversized bodies 413 and incorrect
 POST media types 415. The HTTP parser can reject invalid wire syntax before
-dispatch. Handler responses are empty and marked `Cache-Control: no-store`.
-For TG-005A valid requests return 503 without consulting registrations or
-starting workers. Binding the port alone does not establish recovery readiness.
+dispatch. Handler responses carry `Cache-Control: no-store`. Failures have
+empty bodies.
+
+For either advertisement route, pass the immutable ID, verified source and
+device-relative request to the [existing admission path](../../internal/storage/admission.go).
+Unknown IDs, disabled registrations and disallowed sources return the same
+403. Access to an advertisement never starts approval or spends a grant.
+The confined worker selects the signing key; an unknown thumbprint returns
+404. Success returns 200 with the original `application/jose+json` bytes.
+Capacity exhaustion, unhealthy keys and worker failures return 503. Each
+request is independent; do not retry or use another device's keys.
+Until TG-005C, well-formed POSTs return 503 before worker admission.

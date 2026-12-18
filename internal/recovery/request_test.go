@@ -45,7 +45,7 @@ func TestRawRoutes(t *testing.T) {
 }
 
 func TestSource(t *testing.T) {
-	proxy := handler{[]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/64")}}
+	proxy := handler{proxies: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/64")}}
 	for _, peer := range []string{"192.0.2.9:1234", "[2001:db8::2]:1234"} {
 		for _, values := range [][]string{
 			nil, {""}, {"198.51.100.4"}, {"2001:0db8:1::1"}, {"198.51.100.4", "198.51.100.4"},
