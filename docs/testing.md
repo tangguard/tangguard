@@ -2,6 +2,16 @@
 
 Record versions, fixture topology, observed results and skipped checks. No production disks, keys, hosts or HA credentials in CI.
 
+TG-005C (2026-12-18): the [runtime fixture](development.md#runtime-image)
+passed on AMD64 with rootless Podman 5.8.11, Debian 13 Tang 15-2 and Clevis
+20-1. Two loopback HTTP round trips preserved plaintext after replacement
+and key restoration. Cross-device POSTs returned 404. A simulated trusted
+proxy forwarded an allowed IPv6 address. In the fleet run, 100 distinct
+registrations returned 200 in one batch (slowest 270 ms); 100 requests to
+one device yielded five successes and 95 temporary refusals, followed by
+successful decryption. Local cgroup limits were not enforced. Constrained
+fleet tests, real proxy TLS and boot qualification remain release gates.
+
 | Requirements | Evidence required |
 |---|---|
 | DEV-001/002, TANG-001 | Two disposable bindings with distinct thumbprints; cross-device recovery fails. Restart and restore retain keys. Missing directory, partial provisioning and one crashed worker cannot select a fallback. |

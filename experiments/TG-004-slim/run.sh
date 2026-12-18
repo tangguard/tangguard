@@ -68,7 +68,7 @@ start() {
         sleep .1
     done
     if ! test -s "$lab/status"; then podman logs "$name"; exit 1; fi
-    python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["instance_id"]==sys.argv[1] and d["admin_ready"] and not d["recovery_ready"]' "$pin" < "$lab/status"
+    python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["instance_id"]==sys.argv[1] and d["admin_ready"] and d["recovery_ready"]' "$pin" < "$lab/status"
     podman exec "$name" sh -ec '
         test "$(stat -c "%u:%g:%a" /run/tangguard)" = 10001:10001:700
         test "$(stat -c "%u:%g:%a" /run/tangguard/admin.sock)" = 10001:10001:600

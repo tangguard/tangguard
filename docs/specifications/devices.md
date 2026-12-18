@@ -8,7 +8,7 @@ Draft v1. MUST indicates an acceptance requirement. SHOULD deviations need a rec
 
 ## Local provisioning
 
-Use the running [local administration service](administration.md). Review `recovery.public_url` first. The development server returns `recovery_ready: false`: Clevis can encrypt using the advertised keys, but recovery POSTs remain unavailable. Test only with disposable plaintext. Do not bind disks.
+Use the running [local administration service](administration.md). Review `recovery.public_url` first. The development server supports unattended HTTP recovery. Test only with disposable plaintext. Do not bind disks.
 
 ```sh
 tangguardctl device create homeserver --policy unattended --allow-source 192.0.2.15/32
@@ -113,4 +113,10 @@ The confined worker selects the signing key; an unknown thumbprint returns
 404. Success returns 200 with the original `application/jose+json` bytes.
 Capacity exhaustion, unhealthy keys and worker failures return 503. Each
 request is independent; do not retry or use another device's keys.
-Until TG-005C, well-formed POSTs return 503 before worker admission.
+
+POST uses the same admission path. Only an enabled device with a matching
+source and explicit `approval.mode: none` can recover. Without grant authority,
+protected POSTs return 403. Forward at most once to the selected generation.
+Return the validated `application/jwk+json` body unchanged on success, 404
+for an unknown exchange key or 400 for an invalid recovery object. A client
+disconnect cancels the exchange. Never log the body or retry on failure.

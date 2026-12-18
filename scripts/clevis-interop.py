@@ -20,6 +20,9 @@ client = [
     "--cap-drop=ALL",
     "--security-opt=no-new-privileges",
     "--tmpfs=/tmp:mode=1777,size=8m",
+    "--network=container:" + container,
+    "-e",
+    "NO_PROXY=*",
 ]
 image = "localhost/tangguard-clevis:fixture"
 
@@ -40,7 +43,7 @@ def device(action, name, *args, missing=False):
         )
     else:
         result.check_returncode()
-        require(record["recovery_ready"] is False, "premature recovery readiness")
+        require(record["recovery_ready"] is True, "recovery unavailable")
         require(
             record["inventory_verified"] and record["generation"] == "1", "unexpected inventory"
         )
@@ -57,16 +60,7 @@ def encrypt(record, other=None):
         },
         "wrong binding configuration",
     )
-    cmd = client + [
-        "--network=container:" + container,
-        "-e",
-        "NO_PROXY=*",
-        "--entrypoint",
-        "/usr/bin/clevis",
-        image,
-        "encrypt",
-        "tang",
-    ]
+    cmd = client + [image, "encrypt", "tang"]
 
     def run(cfg):
         return subprocess.run(
@@ -92,50 +86,92 @@ def encrypt(record, other=None):
     return ciphertext
 
 
-def worker(record, path, body, expected):
-    headers = f"POST {path} HTTP/1.1\r\nHost: worker\r\nConnection: close\r\n"
-    headers += f"Content-Type: application/jwk+json\r\nContent-Length: {len(body)}\r\n"
-    cmd = [
-        engine,
-        "exec",
-        "-i",
-        container,
-        "sh",
-        "-ec",
-        'exec /usr/libexec/tangguard-worker 3<"/var/lib/tangguard/devices/$1/generations/1"',
-        "worker",
-        record["device_id"],
-    ]
-    reply = subprocess.check_output(
-        cmd, input=(headers + "\r\n").encode() + body, stderr=subprocess.DEVNULL, timeout=7
+def decrypt(record, denied=False):
+    result = subprocess.run(
+        client + [image, "decrypt"],
+        input=record["ciphertext"].encode(),
+        capture_output=True,
+        timeout=15,
     )
-    head, payload = reply.split(b"\r\n\r\n", 1)
-    status = int(head.split()[1])
-    require(status == expected, f"POST: expected {expected}, got {status}")
-    if status != 200:
-        require(not payload, "worker returned data on rejection")
-    return payload
-
-
-def decrypt(record, other=None):
-    # Only POST still uses the test transport until TG-005C.
-    path = "/rec/" + record["exchange_thumbprint"]
-    cmd = client + ["--network=none", image, "decrypt"]
-    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
-        proc.stdin.write(record["ciphertext"].encode() + b"\n")
-        proc.stdin.flush()
-        url, body = proc.stdout.readline(16384).rstrip(b"\n").split(b"\t", 1)
+    if denied:
+        require(result.returncode == 1 and not result.stdout, "unexpected plaintext")
+    else:
         require(
-            url.decode() == record["url"] + path and body,
-            "unexpected Clevis request",
+            result.returncode == 0 and result.stdout == record["secret"].encode(),
+            "recovery mismatch",
         )
-        if other:
-            worker(other, path, body, 404)
-            worker(record, path, b"{}", 400)
-        payload = worker(record, path, body, 200)
-        result, _ = proc.communicate(payload + b"\n", timeout=10)
-        require(proc.returncode == 0, "Clevis failed")
-    require(result == record["secret"].encode(), "recovery mismatch")
+
+
+def recovery_url(record):
+    return record["url"] + "/rec/" + record["exchange_thumbprint"]
+
+
+def post(record, target=None, source=None):
+    url = (target or record)["url"] + "/rec/" + record["exchange_thumbprint"]
+    return batch(record, [url], source)
+
+
+def batch(record, urls, source=None):
+    # Use a public P-521 point for independent HTTP probes. Clevis itself
+    # generates fresh blinded requests for each actual decryption.
+    protected = record["ciphertext"].split(".")[0]
+    key = json.loads(base64.urlsafe_b64decode(protected + "==="))["epk"]
+    body = json.dumps({k: key[k] for k in ("kty", "crv", "x", "y")})
+    cmd = client + [
+        "--entrypoint",
+        "curl",
+        image,
+        "-sS",
+        "--max-time",
+        "10",
+        "--parallel",
+        "--parallel-max",
+        "100",
+        "-H",
+        "Content-Type: application/jwk+json",
+        "--data-binary",
+        body,
+        "-w",
+        "%{urlnum} %{http_code} %{time_total}\n",
+    ]
+    if source:
+        cmd += ["-H", "X-Forwarded-For: " + source]
+    for url in urls:
+        cmd += ["-o", "/dev/null", url]
+    results = [line.split() for line in subprocess.check_output(cmd, timeout=20).splitlines()]
+    codes = {int(i): int(code) for i, code, _ in results}
+    require(len(codes) == len(results) == len(urls), "incomplete HTTP responses")
+    if len(urls) > 1:
+        print(
+            len(urls),
+            "parallel POSTs:",
+            list(codes.values()).count(200),
+            "successful,",
+            list(codes.values()).count(503),
+            "busy; slowest",
+            max(float(t) for _, _, t in results),
+            "s",
+        )
+    return [codes[i] for i in range(len(urls))]
+
+
+def fleet():
+    alpha = json.loads((lab / "alpha").read_text())
+    urls = [recovery_url(alpha), recovery_url(json.loads((lab / "beta").read_text()))]
+    for i in range(98):
+        record = device(
+            "create", f"burst-{i}", "--policy", "unattended", "--allow-source", "127.0.0.1/32"
+        )
+        urls.append(recovery_url(record))
+    require(len(set(urls)) == 100, "duplicate fleet URL")
+    for _ in range(20):
+        codes = batch(alpha, urls)
+        require(set(codes) <= {200, 503}, "unexpected fleet result")
+        urls = [url for url, code in zip(urls, codes) if code == 503]
+        if not urls:
+            decrypt(alpha)
+            return
+    raise RuntimeError("fleet retries exhausted")
 
 
 def main():
@@ -152,13 +188,30 @@ def main():
             require(re.fullmatch(r"[A-Za-z0-9_-]{22}", record["device_id"]), "bad fixture ID")
             record["secret"] = secrets.token_hex(32)
             record["ciphertext"] = encrypt(record, other)
-            decrypt(record, other)
+            require(post(record, other) == [404], "cross-device recovery")
+            decrypt(record)
             (lab / name).write_text(json.dumps(record))
+        codes = batch(records[0], [recovery_url(records[0])] * 100)
+        require(200 in codes and set(codes) <= {200, 503}, "unexpected burst result")
+        decrypt(records[0])
+    elif phase == "fleet":
+        fleet()
+    elif phase in ("disabled", "restricted", "enabled", "proxy"):
+        old = json.loads((lab / "alpha").read_text())
+        if phase == "proxy":
+            require(post(old) == [403] and post(old, source="192.0.2.2") == [403], "proxy bypass")
+            require(post(old, source="2001:db8::1") == [200], "verified proxy source denied")
+        else:
+            decrypt(old, denied=phase != "enabled")
+            if phase != "enabled":
+                require(post(old, source="192.0.2.1") == [403], "source bypass")
     else:
         for name in names:
             old = json.loads((lab / name).read_text())
             if phase in ("missing", "corrupt") and name == "alpha":
                 device("binding", name, missing=True)
+                require(post(old) == [503], "damaged inventory accepted")
+                decrypt(old, denied=True)
                 continue
             current = device("binding", name)
             for field in ("device_id", "binding", "exchange_thumbprint"):

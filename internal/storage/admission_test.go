@@ -155,6 +155,9 @@ func TestProtectedDebit(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := 0
+	if l, err := s.pin(ctx, d, source, a, p, nil); l != nil || err != ErrDenied {
+		t.Fatal("protected recovery admitted without grant authority")
+	}
 	debit := func(id string, ip netip.Addr, got config.Assignment) bool {
 		if id != d.ID || ip != source || got.BackendID != a.BackendID {
 			t.Error("wrong authority")
@@ -195,7 +198,18 @@ func TestProtectedDebit(t *testing.T) {
 	if calls != 0 {
 		t.Fatal("spent before admission")
 	}
-	check(ctx, d, nil)
+	// Lose the client after spending the only grant. The failed exchange
+	// must not restore authority or consume a second grant automatically.
+	l, err := s.pin(ctx, d, source, a, p, debit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.cancel()
+	_, err = p.Run(l.ctx, l.fd)
+	s.workers.release(l)
+	if err != context.Canceled || calls != 1 {
+		t.Fatal("unexpected post-debit result", err, calls)
+	}
 	check(ctx, d, ErrDenied)
 	if calls != 2 || len(s.workers.active) != 6 {
 		t.Fatal("debit or release", calls)

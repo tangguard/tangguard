@@ -81,7 +81,7 @@ func TestNoForward(t *testing.T) {
 	}{
 		{"GET", "/adv", "192.0.2.2:1", 403},
 		{"GET", "/adv?", "192.0.2.1:1", 404},
-		{"POST", "/rec/key", "192.0.2.1:1", 503},
+		{"POST", "/rec/key", "192.0.2.2:1", 403},
 	} {
 		r := httptest.NewRequest(tc.method, base+tc.path, nil)
 		if tc.method == "POST" {
@@ -94,6 +94,39 @@ func TestNoForward(t *testing.T) {
 		h.ServeHTTP(w, r)
 		if w.Code != tc.want {
 			t.Errorf("%s: %d", tc.path, w.Code)
+		}
+	}
+}
+
+func TestRecovery(t *testing.T) {
+	const body = "{ \"x\":1 }\n"
+	for _, tc := range []struct {
+		err    error
+		status int
+	}{
+		{nil, 200}, {storage.ErrDenied, 403}, {storage.ErrCapacity, 503}, {worker.ErrWorker, 503},
+	} {
+		calls := 0
+		h := handler{forward: func(ctx context.Context, x exchange) (worker.Response, error) {
+			calls++
+			if x.id != id || x.request.Method != "POST" || x.request.Path != "/rec/key" || x.request.ContentType != worker.JWK || string(x.request.Body) != body {
+				t.Fatal("changed recovery request")
+			}
+			return worker.Response{Status: 200, ContentType: worker.JWK, Body: []byte(body)}, tc.err
+		}}
+		r := httptest.NewRequest("POST", base+"/rec/key", strings.NewReader(body))
+		r.Header.Set("Content-Type", worker.JWK)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if calls != 1 || w.Code != tc.status || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("unexpected response or retry")
+		}
+		if tc.err == nil {
+			if w.Body.String() != body || w.Header().Get("Content-Type") != worker.JWK {
+				t.Fatal("changed recovery response")
+			}
+		} else if w.Body.Len() != 0 {
+			t.Fatal("leaked worker response")
 		}
 	}
 }
