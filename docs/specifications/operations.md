@@ -40,7 +40,7 @@ recovery:
   trusted_proxies: ["127.0.0.1/32"]
 ```
 
-The public URL determines the binding URL, not the listener protocol. Require the proxy to overwrite source metadata, preserve the raw request target, disable caching and retries, and redact paths. Prevent untrusted access to the origin. Loopback is not shared across separate network namespaces; for other topologies use a restricted private network and verify the actual proxy peer. Never forward a backend certificate identity over HTTP.
+The public URL determines the binding URL, not the listener protocol. Require the proxy to **overwrite** `X-Forwarded-For` with the verified client IP, preserve the raw request target, disable caching and retries, and redact paths. For nginx use `proxy_set_header X-Forwarded-For $remote_addr;` with a verified incoming peer, never `$proxy_add_x_forwarded_for`. Do not normalize request paths or forward chunked bodies. Prevent untrusted access to the origin. Loopback is not shared across separate network namespaces; for other topologies use a restricted private network and verify the actual proxy peer. Never forward a backend certificate identity over HTTP.
 
 **NET-004.** Recovery and backend listeners MUST use separate addresses and route sets with independent limits. No plaintext approval or management endpoint. Only local administrators may access the CLI socket through restricted directory and socket permissions. Do not mount it into the proxy. Unavailable backend credentials must never cause a plaintext fallback or relax a protected policy.
 

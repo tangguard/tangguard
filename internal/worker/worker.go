@@ -21,10 +21,10 @@ const (
 	launcher           = "/usr/libexec/tangguard-worker"
 	timeout            = 5 * time.Second
 	headerLimit        = 8 << 10
-	recoveryLimit      = 16 << 10
+	RecoveryLimit      = 16 << 10
 	advertisementLimit = 256 << 10
 	diagnosticLimit    = 4 << 10
-	jwk                = "application/jwk+json"
+	JWK                = "application/jwk+json"
 	jose               = "application/jose+json"
 )
 
@@ -49,17 +49,26 @@ type Response struct {
 	Body        []byte
 }
 
-func object(b []byte) bool {
+// ValidObject checks the bounded Tang JSON envelope, not the key semantics.
+func ValidObject(b []byte) bool {
 	return utf8.Valid(b) && json.Valid(b) && bytes.TrimSpace(b)[0] == '{'
 }
 
+// ValidRoute checks the unmodified suffix after the device prefix.
+func (r Request) ValidRoute() bool {
+	return r.Method == "GET" && adv.MatchString(r.Path) || r.Method == "POST" && rec.MatchString(r.Path)
+}
+
 func (r Request) wire() ([]byte, int, error) {
+	if !r.ValidRoute() {
+		return nil, 0, ErrRequest
+	}
 	switch {
-	case r.Method == "GET" && adv.MatchString(r.Path) && len(r.Body) == 0 && r.ContentType == "":
+	case r.Method == "GET" && len(r.Body) == 0 && r.ContentType == "":
 		return []byte("GET " + r.Path + " HTTP/1.1\r\nHost: worker\r\nConnection: close\r\n\r\n"), advertisementLimit, nil
-	case r.Method == "POST" && rec.MatchString(r.Path) && r.ContentType == jwk && len(r.Body) <= recoveryLimit && object(r.Body):
-		h := fmt.Sprintf("POST %s HTTP/1.1\r\nHost: worker\r\nConnection: close\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n", r.Path, jwk, len(r.Body))
-		return append([]byte(h), r.Body...), recoveryLimit, nil
+	case r.Method == "POST" && r.ContentType == JWK && len(r.Body) <= RecoveryLimit && ValidObject(r.Body):
+		h := fmt.Sprintf("POST %s HTTP/1.1\r\nHost: worker\r\nConnection: close\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n", r.Path, JWK, len(r.Body))
+		return append([]byte(h), r.Body...), RecoveryLimit, nil
 	default:
 		return nil, 0, ErrRequest
 	}
@@ -84,12 +93,12 @@ func parse(raw []byte, limit int) (Response, error) {
 			return Response{}, ErrWorker
 		}
 	}
-	media := jwk
+	media := JWK
 	if limit == advertisementLimit {
 		media = jose
 	}
 	want := "HTTP/1.1 200 OK\r\nContent-Type: " + media + "\r\nContent-Length: " + strconv.Itoa(len(body))
-	if string(head) != want || !object(body) {
+	if string(head) != want || !ValidObject(body) {
 		return Response{}, ErrWorker
 	}
 	return Response{Status: 200, ContentType: media, Body: body}, nil

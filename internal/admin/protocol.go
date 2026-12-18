@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tangguard/tangguard/internal/config"
+	"github.com/tangguard/tangguard/internal/recovery"
 	"github.com/tangguard/tangguard/internal/sqlite"
 	"github.com/tangguard/tangguard/internal/storage"
 )
@@ -113,10 +114,16 @@ func (h handler) device(w http.ResponseWriter, r *http.Request) {
 }
 
 func Serve(ctx context.Context, active config.File, configPath string, store *storage.Store, logger *slog.Logger) error {
-	return serve(ctx, active.Admin.Socket, active, configPath, store, logger)
+	public, err := recovery.Listen(active.Recovery.Listen)
+	if err != nil {
+		logger.Error("cannot bind recovery.listen")
+		return err
+	}
+	return serve(ctx, public, active.Admin.Socket, active, configPath, store, logger)
 }
 
-func serve(ctx context.Context, socket string, active config.File, configPath string, store *storage.Store, logger *slog.Logger) error {
+func serve(ctx context.Context, public net.Listener, socket string, active config.File, configPath string, store *storage.Store, logger *slog.Logger) error {
+	defer public.Close()
 	l, err := listen(socket)
 	if err != nil {
 		return err
@@ -136,24 +143,33 @@ func serve(ctx context.Context, socket string, active config.File, configPath st
 		MaxHeaderBytes: 4096, ErrorLog: log.New(io.Discard, "", 0),
 	}
 	srv.SetKeepAlivesEnabled(false)
-	done := make(chan error, 1)
+	ingress := recovery.Server(active.Recovery)
+	done := make(chan error, 2)
 	go func() { done <- srv.Serve(l) }()
-	logger.Info("local administration ready", "recovery_ready", false)
+	go func() { done <- ingress.Serve(public) }()
+	logger.Info("local administration ready; recovery listener bound", "recovery_ready", false)
+	pending := 2
+	var failure error
 	select {
-	case err := <-done:
-		return err
+	case failure = <-done:
+		pending--
 	case <-ctx.Done():
 	}
+	// Stop public admission and interrupt partial requests before releasing
+	// the administrative socket or installation ownership.
+	failure = errors.Join(failure, ingress.Close())
 	stop, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(stop); err != nil {
 		srv.Close()
-		return err
+		failure = errors.Join(failure, err)
 	}
-	if err := <-done; !errors.Is(err, http.ErrServerClosed) {
-		return err
+	for range pending {
+		if err := <-done; !errors.Is(err, http.ErrServerClosed) {
+			failure = errors.Join(failure, err)
+		}
 	}
-	return nil
+	return failure
 }
 
 var (

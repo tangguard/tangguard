@@ -1,6 +1,6 @@
 # Building TangGuard
 
-The server and CLI target Linux. Build targets are `linux/amd64` and `linux/arm64`; successful cross-compilation is not recovery certification. The [administration daemon](specifications/administration.md) requires initialized storage, an independent identity pin and a private runtime directory. It does not open a recovery listener.
+The server and CLI target Linux. Build targets are `linux/amd64` and `linux/arm64`; successful cross-compilation is not recovery certification. The [daemon](specifications/administration.md) requires initialized storage, an independent identity pin and a private runtime directory. It binds `recovery.listen` (starter configuration `:9090` on all interfaces). Use `127.0.0.1:9090` for IPv4 loopback-only development.
 
 ## Reference environment
 
@@ -73,7 +73,8 @@ the [offline application rebuild](release.md#application-sources).
 The final `runtime` target uses Debian 13 slim and copies the three executables
 and notices from `production-build`, independently of `dev`. The source context
 omits Git metadata, so local runtime versions report an unknown revision.
-No image is pushed. This development build serves administration only.
+No image is pushed. The [HTTP listener](specifications/devices.md#recovery-http-ingress)
+validates requests and returns 503 for valid exchanges until forwarding is connected.
 
 The build embeds `localhost/tangguard:dev` in the first-run `init` example.
 For another registry or release channel, pass `--build-arg IMAGE_REF=ghcr.io/tangguard/tangguard:1`
@@ -100,8 +101,9 @@ container and recover both original ciphertexts. With the daemon stopped,
 remove one exchange key and later replace it with invalid bytes. After each
 restart the daemon must refuse that binding while the other device still
 recovers. The missing key must also prevent launcher execution of Tang.
-This tests the production binaries directly; [TG-005](https://github.com/tangguard/tangguard/issues/13)
-covers HTTP routing, source checks and authorization through the daemon.
+Separately, curl shares the isolated server network namespace to check the
+HTTP listener on loopback. A provisioned URL must return 503 at this stage;
+malformed paths and the administrative status route must return 404.
 
 The server requests one CPU and 256 MiB. Check the cgroup message: local
 engines without effective limits provide functional evidence only. Hosted
