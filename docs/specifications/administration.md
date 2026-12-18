@@ -25,7 +25,9 @@ tangguardctl storage check --json
 tangguardctl config check
 ```
 
-`status` reports administration and recovery readiness separately. An exit code of zero means the administrative query succeeded, **not** that Clevis can recover. Use `config validate --file PATH` for an offline file, `config check` to reread the daemon's configured path against the current registration snapshot. It does not apply the candidate. A single-file container bind mount may still refer to the old inode after a host-side replacement; recreate the mount before relying on new contents.
+`status` reports administration and recovery readiness separately. An exit code of zero means the administrative query succeeded, **not** that Clevis can recover. `recovery_ready: true` means the unattended service passed startup checks. Before migration, bind both listeners and run a confined recovery POST with a disposable key pair in the private socket directory. Remove the pair before proceeding. Failure stops startup. Serve only after storage and registration checks. Readiness does not retest the worker on each query, verify network reachability or guarantee individual device eligibility. A damaged registration remains isolated; use `storage check` for inventory health.
+
+Use `config validate --file PATH` for an offline file, `config check` to reread the daemon's configured path against the current registration snapshot. It does not apply the candidate. A single-file container bind mount may still refer to the old inode after a host-side replacement; recreate the mount before relying on new contents.
 
 ## Transport and authorization
 
