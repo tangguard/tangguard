@@ -74,6 +74,8 @@ class InventoryTests(unittest.TestCase):
         second = {
             inv.STATUS: package("example", "2"),
             prefix + "example/copyright": b"new",
+            prefix + "example/.wh..wh..opq": b"",
+            prefix + ".wh.gone": b"",
             **dict.fromkeys(inv.ARTIFACTS, b"app"),
             **{f"usr/share/common-licenses/{name}": b"license" for name in notices.REQUIRED},
             "usr/share/common-licenses/GPL": "GPL-3",
@@ -104,6 +106,46 @@ class InventoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "inventory differs"):
             notices.collect(dest)
         self.assertFalse(output.exists())
+
+    def test_package_whiteouts(self):
+        prefix = "usr/share/doc/"
+        doc = prefix + "example/copyright"
+        old = inv.packages(package("example", "1"), "arm64")
+        new = inv.packages(package("example", "2"), "arm64")
+        for marker in (".wh.example", "example/.wh.copyright", "example/.wh..wh..opq"):
+            deletion = {prefix + marker: b""}
+            for changes in (deletion, {**deletion, doc: b"new"}, {doc: b"new", **deletion}):
+                with self.subTest(paths=list(changes)):
+                    collector = notices.Notices()
+                    collector.visit(io.BytesIO(layer({doc: b"old"})), old)
+                    if doc not in changes:
+                        with self.assertRaisesRegex(ValueError, "missing notice"):
+                            collector.visit(io.BytesIO(layer(changes)), new)
+                    else:
+                        collector.visit(io.BytesIO(layer(changes)), new)
+                        self.assertEqual(collector.resolve(Path(doc)), b"new")
+                    self.assertEqual(collector.files["debian/example/1/arm64/copyright"], b"old")
+
+    def test_whiteout_restrictions(self):
+        collector = notices.Notices()
+        alias = "usr/share/doc/example"
+        files = {alias: "other", "usr/share/doc/other/copyright": b"old"}
+        collector.visit(io.BytesIO(layer(files)), inv.packages(package("example", "1"), "arm64"))
+        with self.assertRaisesRegex(ValueError, "whiteout below non-directory"):
+            collector.visit(io.BytesIO(layer({alias + "/.wh.copyright": b""})), None)
+        for name, value in [
+            ("doc/.wh.tangguard", b""),
+            ("doc/tangguard/.wh.LICENSE", b""),
+            ("doc/.wh..wh..opq", b""),
+            ("common-licenses/.wh.GPL", b""),
+            ("doc/example/.wh.", b""),
+            ("doc/example/.wh..wh.bad", b""),
+            ("doc/example/.wh.copyright", b"payload"),
+            ("doc/example/.wh.copyright", "link"),
+        ]:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "whiteout"):
+                files = {"usr/share/" + name: value}
+                notices.Notices().visit(io.BytesIO(layer(files)), None)
 
     def test_notice_failures(self):
         doc = "usr/share/doc/example"

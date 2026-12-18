@@ -40,6 +40,27 @@ def copyright_path(pkg):
     return f"debian/{pkg['name']}/{version}/{pkg['architecture']}/copyright"
 
 
+def whiteout(member, path):
+    # OCI layer.md: explicit deletions and opaque directories mask only
+    # lower layers, even if the replacement occurs first in tar order.
+    opaque = path.name == ".wh..wh..opq"
+    name = path.name[4:]
+    error = f"review documentation whiteout: {str(path)!r}"
+    check(opaque or (name and name not in (".", "..") and not name.startswith(".wh.")), error)
+    target = path.parent if opaque else path.with_name(name)
+    check(
+        member.isfile()
+        and member.size == 0
+        and target.is_relative_to(DOC)
+        and target != DOC
+        and not target.is_relative_to(DOC / "tangguard")
+        and re.fullmatch(r"[a-z0-9][a-z0-9+.-]*", target.relative_to(DOC).parts[0]),
+        error,
+    )
+    print(f"Debian documentation whiteout: {str(path)!r}", file=sys.stderr)
+    return target
+
+
 class Notices:
     def __init__(self):
         self.tree = {}
@@ -64,16 +85,20 @@ class Notices:
         raise ValueError(f"notice link cycle: {path}")
 
     def visit(self, stream, snapshot):
-        seen = set()
+        additions = {}
+        removed = set()
+        directories = set()
         with tarfile.open(fileobj=stream, mode="r|") as archive:
             for member in archive:
                 path = Path(member.name)
                 check(path != COMMON.with_name(".wh.common-licenses"), "common licenses removed")
                 if not (path.is_relative_to(DOC) or path.is_relative_to(COMMON)):
                     continue
-                check(not path.name.startswith(".wh."), "review documentation whiteout")
+                if path.name.startswith(".wh."):
+                    removed.add(whiteout(member, path))
+                    continue
                 if member.isdir():
-                    check(path not in self.tree, f"notice replaced by directory: {path}")
+                    directories.add(path)
                     continue
                 check(path not in (DOC, COMMON), "notice root replaced")
                 if path.is_relative_to(COMMON):
@@ -84,8 +109,7 @@ class Notices:
                         or (path.parent.parent == DOC and path.name == "copyright"),
                         f"review unexpected documentation: {path}",
                     )
-                check(path not in seen, f"duplicate notice: {path}")
-                seen.add(path)
+                check(path not in additions, f"duplicate notice: {path}")
                 if member.issym():
                     check(
                         re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9+.-]*", member.linkname),
@@ -99,7 +123,22 @@ class Notices:
                     )
                     value = archive.extractfile(member).read()
                     check(value.strip(), f"empty notice: {path}")
-                self.tree[path] = value
+                additions[path] = value
+        # Keep archived evidence in self.files. An active package must
+        # resolve against the new view, never against a deleted notice.
+        if removed:
+            self.tree = {
+                path: data
+                for path, data in self.tree.items()
+                if path not in removed and removed.isdisjoint(path.parents)
+            }
+        self.tree.update(additions)
+        for path in directories:
+            check(path not in self.tree, f"notice replaced by directory: {path}")
+        for path in removed:
+            check(path.parent not in self.tree, f"whiteout below non-directory: {path}")
+        for path in self.tree:
+            check(path.parent not in self.tree, f"notice below non-directory: {path}")
         if snapshot is not None:
             self.active = snapshot
         for pkg in self.active.values():
