@@ -76,14 +76,14 @@ type Engine struct {
 }
 
 func New(device string, saved Record, read func() Environment, commit func(Change) error) (*Engine, error) {
-	if device == "" || read == nil || commit == nil || !saved.valid(device) {
+	if device == "" || read == nil || commit == nil || !saved.Valid(device) {
 		return nil, ErrUncertain
 	}
 	return &Engine{device: device, read: read, commit: commit, saved: saved, live: saved}, nil
 }
 
 func (m *Engine) write(op Operation, next Record, actor string) error {
-	if !next.valid(m.device) || m.commit(Change{op, m.saved, next, actor}) != nil {
+	if !next.Valid(m.device) || m.commit(Change{op, m.saved, next, actor}) != nil {
 		// Even an apparent failure may have reached disk. Reopen from
 		// reconciled storage rather than retrying or publishing an effect.
 		m.blocked = true

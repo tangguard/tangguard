@@ -270,7 +270,7 @@ func TestPurgeRejectsInconsistentHistory(t *testing.T) {
 
 func TestUpgradeSchemaThree(t *testing.T) {
 	s, f, d, _ := purgeFixture(t)
-	if _, err := s.conn.ExecContext(t.Context(), "DROP TABLE purge_intents; PRAGMA user_version=3"); err != nil {
+	if _, err := s.conn.ExecContext(t.Context(), dropAuthorization+"DROP TABLE purge_intents; PRAGMA user_version=3"); err != nil {
 		t.Fatal(err)
 	}
 	pin := s.Info().InstanceID
@@ -283,7 +283,7 @@ func TestUpgradeSchemaThree(t *testing.T) {
 	if err := next.Prepare(f); err != nil {
 		t.Fatal(err)
 	}
-	if info, err := next.Snapshot(true); err != nil || info.Schema != 4 || info.Revision != 1 || !next.healthy(d) {
+	if info, err := next.Snapshot(true); err != nil || info.Schema != Schema || info.Revision != 1 || !next.healthy(d) {
 		t.Fatal(info, err)
 	}
 }

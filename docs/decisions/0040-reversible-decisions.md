@@ -84,8 +84,9 @@ to scoped frontends. Replace actions silently, including changes by another
 operator. Never infer unlock from a debit. Optional notices for automated
 decisions and unattended forwards are informational and off by default;
 observation must never gate unattended recovery. A terminal summary cannot
-be acted on. Bound recent summaries by age and count; define exact retention
-and privacy limits before implementation. Never expire a denial as history.
+be acted on. Keep only the [latest terminal summary](../specifications/storage.md#server-approval-records)
+per device for up to 24 hours so frontends can reconcile after an outage.
+Never expire a denial as history.
 
 ## Consequences
 

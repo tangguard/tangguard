@@ -151,7 +151,7 @@ func TestUpgradeWithRegistrations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, stmt := range []string{"DROP TABLE purge_intents", "ALTER TABLE administrative_events DROP COLUMN comment", "ALTER TABLE devices RENAME TO fixture", devicesV2,
+	for _, stmt := range []string{dropAuthorization, "DROP TABLE purge_intents", "ALTER TABLE administrative_events DROP COLUMN comment", "ALTER TABLE devices RENAME TO fixture", devicesV2,
 		"INSERT INTO devices SELECT id,name,enabled,policy,sources,created_at,generation,signing,exchange FROM fixture", "DROP TABLE fixture", "PRAGMA user_version=2"} {
 		if _, err := s.conn.ExecContext(t.Context(), stmt); err != nil {
 			t.Fatal(err)
