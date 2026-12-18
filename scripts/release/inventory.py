@@ -223,6 +223,7 @@ def main(engine, runtime):
     output = dest / "redistribution.json"
     (dest / "notices.tar.gz").unlink(missing_ok=True)
     (dest / "debian-sources.tar").unlink(missing_ok=True)
+    (dest / "sbom.spdx.json").unlink(missing_ok=True)
     output.unlink(missing_ok=True)
     transport = "containers-storage" if runtime == "podman" else "docker-daemon"
     layout = dest / "image"

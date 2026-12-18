@@ -28,6 +28,61 @@ SHA-256 hashes, platform and decompressed layer hashes against the engine
 snapshot. It reads tar members without extracting them. This establishes
 internal consistency, not publisher identity. Use a single local writer.
 
+## Experimental runtime SPDX
+
+For local research only, after `runtime-inventory`. See the [trust
+review](research/TG-004-scanner-trust.md) for admission blockers and
+verification commands. Use a non-root Linux account, host Go matching
+`go.mod`, Skopeo, and the pinned Debian runtime base already available
+locally. Obtain the upstream Trivy 0.77.0 Linux `64bit` or `ARM64`
+archive separately and verify it as in the review. Example for AMD64:
+
+```sh
+TANGGUARD_TRIVY_ARCHIVE="$HOME/Downloads/trivy_0.77.0_Linux-64bit.tar.gz" \
+  ./scripts/dev runtime-sbom
+```
+
+The [experiment](../scripts/release/sbom.py) checks the architecture-specific
+archive SHA-256 before extracting just the executable. It runs offline
+in a restricted container with only the executable and a fresh, read-only
+single-manifest Skopeo copy mounted. No feed, registry login or scanner
+installation is needed. The command checks the selected manifest digest
+and Trivy's configuration ID independently. Regenerating the inventory
+invalidates `sbom.spdx.json` in the same directory.
+
+Compare installed Debian names, versions (including epochs) and architectures
+exactly. Compare each Go executable's modules, hashes and standard library
+against `go version -m`, `go.sum` and the compiler pin. Trivy has no image
+CLI option to supply additional file records. Add the installed application
+files from the verified layers, including the launcher, scripts, onboarding
+and notices, with SHA-256 and SPDX-required SHA-1. Record both creators,
+the platform and manifest digest. Namespaces and creation times vary.
+License conclusions still require independent notice review.
+
+### Independent schema check
+
+Use the [SPDX 2.3.1 corrected schema](https://github.com/spdx/spdx-spec/blob/v2.3.1/schemas/spdx-schema.json)
+for SPDX 2.3 documents. The original 2.3 schema used `OPERATING_SYSTEM`
+instead of `OPERATING-SYSTEM`. In a private directory with the downloaded
+schema and generated file, using a separate system `jsonschema` installation:
+
+```sh
+set -e
+echo '4126dc29f15e92feec92e9622f4939131ad58b125d6f578aa93e980a6e6f3212  spdx-schema.json' | sha256sum -c -
+python3 -I - <<'PY'
+import json, jsonschema
+with open("sbom.spdx.json") as doc, open("spdx-schema.json") as schema:
+    jsonschema.validate(json.load(doc), json.load(schema))
+PY
+```
+
+The AMD64 trial selected the intended manifest from the two-manifest
+layout in the trust review. All 84 installed Debian packages, both modules
+and the Go standard library per executable, and 12 installed application
+files reconciled. The document passed schema validation. Native ARM64
+qualification and scanner admission remain outstanding. Only synthetic
+controls run in CI; this document is not release clearance.
+
 ## Notice archive
 
 `./scripts/dev runtime-notices` checks the native platform's existing
