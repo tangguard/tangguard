@@ -105,9 +105,11 @@ inside sh -ec '
     test ! -w /etc/tangguard/config.yaml
     test ! -w /tmp
     test "$(stat -c "%u:%a" /run/tangguard/admin.sock)" = 10001:600
-    for table in /proc/net/tcp /proc/net/tcp6; do
-        if test -r "$table"; then test "$(wc -l <"$table")" -eq 1; fi
-    done'
+    # Only the configured HTTP listener (9090); no worker or admin ports.
+    set -- /proc/net/tcp
+    if test -r /proc/net/tcp6; then set -- "$@" /proc/net/tcp6; fi
+    test "$(grep -h " 0A " "$@" | wc -l)" -eq 1
+    grep -Eq ":2382 +[^ ]+ +0A " "$@"'
 # shellcheck disable=SC2016 # Expanded inside the image.
 if inside sh -ec '
     read -r quota period </sys/fs/cgroup/cpu.max
@@ -119,13 +121,24 @@ else
     if [[ ${GITHUB_ACTIONS:-} == true && $runtime == docker ]]; then exit 1; fi
 fi
 interop create
+# Real HTTP over the server's isolated loopback. Even a provisioned ID
+# remains unavailable until device routing lands. Never expose admin routes.
+id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["device_id"])' "$lab/alpha")
+[[ $id =~ ^[A-Za-z0-9_-]{22}$ ]]
+probe() {
+    "$engine" run --rm --pull=never --network="container:$name" --cap-drop=ALL \
+        --security-opt=no-new-privileges --read-only --entrypoint curl \
+        localhost/tangguard-clevis:fixture --noproxy '*' -sS --max-time 3 \
+        --path-as-is -o /dev/null -w '%{http_code}' "http://127.0.0.1:9090$1"
+}
+test "$(probe "/d/$id/adv")" = 503
+test "$(probe "/d/$id//adv")" = 404
+test "$(probe /v1/status)" = 404
 stop
 start
 interop restart
 stop
 # Damage only the disposable first registration's exchange key, while stopped.
-id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["device_id"])' "$lab/alpha")
-[[ $id =~ ^[A-Za-z0-9_-]{22}$ ]]
 for fault in missing corrupt; do
     # shellcheck disable=SC2016
     run "${state[@]}" --entrypoint sh "$image" -ec '

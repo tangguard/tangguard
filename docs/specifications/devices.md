@@ -76,8 +76,32 @@ Once confirmed, deletion can resume automatically on restart. A blocked purge sh
 
 **TANG-005.** Apply nested limits to active reservations: at most six advertisements, seven advertisements plus approved recoveries combined, eight exchanges overall and two per immutable device ID across all classes. An unattended POST counts only toward the overall and device limits. Derive the class from the normalized request and active assignment. Never queue for capacity. Pending approval retries do not enter the pool. Recheck the source, assignment and generation before debit. Hold the reservation through child reaping and descriptor close. Cancel and drain affected workers before committing disablement or changes to active policy or sources; purge requires completed disablement. Drain all before releasing installation ownership.
 
+## Recovery HTTP ingress
+
 **NET-001.** Append `/d/<id>` to the configured public recovery origin without a trailing slash. Use `http://tang.example.com:9090/d/<id>` directly or `https://tang.example.com/d/<id>` behind a TLS proxy. The recovery listener itself speaks only HTTP. Accept only GET `/adv`, GET `/adv/<kid>` and POST `/rec/<kid>` beneath the device URL. Validate the original path before stripping the prefix. Reject queries, encoding, path normalization, doubled separators and wrong methods. Start with bounded ASCII `[A-Za-z0-9_-]{1,128}` for key IDs. Return 404 for GET `/version` without forwarding; [RFC-006](../research/RFC-006.md) verified Clevis 25 proceeds without it.
 
 **NET-002.** In direct mode use the actual TCP peer and ignore all forwarding headers. In explicit proxy mode restrict ingress to trusted proxy peers and require one source address overwritten by that proxy from verified peer metadata. Reject missing, repeated, comma-separated or ambiguous values; never fall back to the proxy address. Parse IPv4/IPv6 with `net/netip`; canonicalize before matching, reject zones and ambiguous mapped forms. Apply source rules to advertisements and recovery alike. Unknown, disabled or forbidden endpoints receive generic failures without notifications.
 
 **NET-003.** For allowed exchanges preserve method, body, content type and response semantics. No cache, alternate worker, redirects to workers, automatic POST retry or body logging. Bound headers, payloads, deadlines and concurrency. Keep workers inaccessible from public, adjacent and untrusted container networks.
+
+The [development listener](../../internal/recovery/server.go) accepts one
+HTTP request per connection. The following limits are project choices,
+independent of worker reservations and not YAML settings:
+
+- Up to 256 accepted connections. Close excess connections immediately.
+- 8 KiB for the request line and headers together. The wire tests check
+  the pinned Go server's extra read allowance at the exact boundary.
+- Five seconds for headers, ten seconds total for request reads and a
+  fifteen-second write deadline measured from receipt of the headers.
+- GET has no body or content type. POST requires a fixed length, at most
+  16 KiB, one `Content-Type: application/jwk+json` and one UTF-8 JSON object.
+  Reject transfer encoding, content encoding and trailers.
+
+Proxy mode accepts exactly one bare IP in `X-Forwarded-For` from a configured
+peer. Never parse a chain. See the [proxy requirements](operations.md).
+Unknown routes and noncanonical device IDs return 404, invalid source
+metadata 403, bad framing or JSON 400, oversized bodies 413 and incorrect
+POST media types 415. The HTTP parser can reject invalid wire syntax before
+dispatch. Handler responses are empty and marked `Cache-Control: no-store`.
+For TG-005A valid requests return 503 without consulting registrations or
+starting workers. Binding the port alone does not establish recovery readiness.
