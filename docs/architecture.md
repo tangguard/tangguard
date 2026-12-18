@@ -26,6 +26,7 @@ Choose one recovery path per deployment. The backend listener terminates mTLS di
 3. For protected recovery, the first eligible POST creates a **pending request** and fails promptly. The **backend** is an authenticated remote authority permitted to decide for that device. The client must retry. No original HTTP request waits on a human.
 4. Matching retries keep the interaction active without reminders. Inactivity ends it. Explicit denial starts a persistent device cooldown; only a local administrator can clear it early. See [ADR-0025](decisions/0025-recovery-request-lifecycle.md).
 5. An accepted approval creates a **grant**: a small number of matching future forwards within a short window. The caller that consumes a permit might differ from the original caller. TangGuard relays the authorized exchange to upstream Tang; it cannot tell whether LUKS opened.
+6. On restart or disconnect, suspend protected work. After fresh authentication, [resume eligible server state](decisions/0039-authorization-continuity.md) without repeating an acknowledged alert, renewing a grant or accepting old session actions.
 
 ## Boundaries
 

@@ -1,6 +1,6 @@
 # ADR-0013: Ephemeral authorization
 
-Accepted · 2026-12-14
+Superseded by [ADR-0039](0039-authorization-continuity.md) · Originally accepted 2026-12-14
 
 ## Context
 

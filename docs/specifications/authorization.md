@@ -6,20 +6,22 @@
 
 | State | Input | Effect |
 |---|---|---|
-| Idle | Eligible POST, backend ready, cooldown elapsed | Generate ≥128 random bits, bind to session, schedule asynchronous delivery, return 403 |
+| Idle | Eligible POST, backend ready, cooldown elapsed | Commit ≥128-bit random ID and scope, schedule asynchronous delivery on current session, return 403 |
 | Pending | Eligible matching retry before expiry | Update last activity only, 403 |
 | Pending | Valid approval after dispatch | Invalidate ID; start bounded grant now |
 | Pending | Valid denial after dispatch | Invalidate ID; persist device denial deadline |
 | Pending | Inactive or absolute cap reached | Invalidate ID; report expired, no denial cooldown |
 | Denied | Any recovery POST | Return 403 without notification; never extend deadline |
 | Denied | Deadline reached or local reset | Idle; require a new eligible POST and fresh approval |
-| Granted | Matching eligible POST | Debit before forwarding; idle on exhaustion |
+| Granted | Matching eligible POST | Durably debit before forwarding; idle on exhaustion |
 | Granted | Expired | Discard remaining permits |
-| Any protected | Backend unavailable | Reject; retain at most bounded recent demand and cooldowns |
+| Pending or granted | Disconnect or restart | Suspend without extending deadlines; reject protected POSTs |
+| Suspended | Same backend freshly ready | Recheck eligibility and expiry; resume valid state without repeating acknowledged alerts |
+| Idle | Backend unavailable | Reject; retain at most bounded recent demand and cooldowns |
 
 **AUTH-002.** A grant MUST have a positive TTL and count (default 120 seconds, one forward; maximum 120 seconds and ten forwards). No refund on downstream failure. A grant uses its own fixed TTL after approval; retries cannot extend it. Recheck backend readiness and current policy atomically with consumption.
 
-**AUTH-003.** First valid decision wins. Disconnect, session replacement, policy change, revocation, disable or restart invalidates applicable pending IDs and grants. An exchange already forwarded cannot be recalled. Never persist pending requests, grants, activity, delivery state or sessions. On reconnection issue fresh IDs only for recent eligible demand when cooldown and rate limits permit. Explicit denial survives disconnect and restart; see [STATE-001](operations.md).
+**AUTH-003.** First valid committed decision wins. Follow [ADR-0039](../decisions/0039-authorization-continuity.md) for restart, disconnect, time and restore. Invalidate old sessions immediately. A plain reconnect can resume the same interaction ID or remaining grant only after fresh authentication, readiness and scope checks. No traffic refreshes suspended work. Relevant policy or permission changes, credential invalidation, revocation and disablement retire affected positive state. An exchange already forwarded cannot be recalled. Explicit denial survives disconnect and restart; see [STATE-001](operations.md).
 
 **AUTH-004.** Bound timers and queues by registrations and enforce global, per-device and per-source limits, including new interactions after inactivity or reconnect. No per-retry goroutines or network calls under state locks. Dispatch once per pending interaction; no periodic reminders. For failed or ambiguous delivery use a finite attempt budget per ID, ten seconds apart, with the same ID and stable tag. Matching POSTs cannot replenish the budget. Stop on acknowledgement, exhaustion, invalidation or decision. A late failure cannot undo an accepted decision. Serialize terminal updates and clear notifications best-effort without clearing newer actions.
 

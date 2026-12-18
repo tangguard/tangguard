@@ -14,7 +14,7 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0010 · Mutual TLS identities](0010-mutual-tls-identities.md) — Accepted
 - [0011 · Versioned wire contract](0011-versioned-wire-contract.md) — Accepted
 - [0012 · Scoped backend permissions](0012-scoped-backend-permissions.md) — Accepted
-- [0013 · Ephemeral authorization](0013-ephemeral-authorization.md) — Accepted
+- [0013 · Ephemeral authorization](0013-ephemeral-authorization.md) — Superseded by ADR-0039
 - [0014 · Separate approval from administration](0014-separate-approval-from-administration.md) — Accepted
 - [0015 · Native Home Assistant integration](0015-native-home-assistant-integration.md) — Accepted
 - [0016 · Independent async Python client](0016-independent-async-python-client.md) — Accepted
@@ -40,3 +40,4 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0036 · One operational writer behind a local socket](0036-local-administration.md) — Accepted
 - [0037 · One local enablement flag and explicit permanent cleanup](0037-device-lifecycle.md) — Accepted
 - [0038 · Confine each Tang worker before exec](0038-worker-confinement.md) — Accepted
+- [0039 · Resume bounded server approvals after restart](0039-authorization-continuity.md) — Accepted design

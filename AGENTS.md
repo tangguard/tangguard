@@ -12,4 +12,4 @@ Follow [secure engineering](docs/secure-engineering.md) and [dependency admissio
 
 Verification: follow [development and CI](docs/development.md). Run `./scripts/dev check`, `cross` and `vulncheck` as applicable. Keep research modules separate. Document checks that cannot run.
 
-Never deploy, operate on real disks or commit credentials, private keys or raw event data. Protected recovery fails closed. Never regenerate missing keys or persist approvals.
+Never deploy, operate on real disks or commit credentials, private keys or raw event data. Protected recovery fails closed. Never regenerate missing keys. Until [ADR-0039](docs/decisions/0039-authorization-continuity.md) merges, never persist approvals. After merge, only its bounded server records may persist; never persist sessions, client actions or group windows.

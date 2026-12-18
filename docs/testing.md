@@ -35,9 +35,21 @@ Exercise [RFC-005](https://github.com/tangguard/home-assistant/issues/1) with a 
 
 ## Storage and standby checks
 
-Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the production writer. Inject faults around file and directory sync, metadata commit, migration, backup and reset. Check single-writer exclusion, missing mounts, invalid inventories, stale revisions and policy drift. Restore an authenticated encrypted backup on a fenced replacement. Test old and new bindings, denial and revocation without restoring grants. Reject promotion until missing changes are reconciled.
+Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the production writer. Inject faults around file and directory sync, metadata commit, migration, backup and reset. Check single-writer exclusion, missing mounts, invalid inventories, stale revisions and policy drift. Restore an authenticated encrypted backup on a fenced replacement. Test old and new bindings, denial and revocation. Reject promotion until missing changes are reconciled. Compare a snapshot immediately before debit with one after it: demonstrate the [bounded rollback risk](decisions/0039-authorization-continuity.md) and zero forwards at or after the original end. Reject stale pending rows without independent confirmation.
 
 ## Activity-driven approval checks
+
+Repeat across disconnect, process death, planned container replacement and
+host reboot. Require zero protected forwards until the same backend is
+freshly ready. Reconcile one acknowledged interaction without a second
+alert. Reject old actions and stale acknowledgements. Crash before and after
+attempt reservation, acknowledgement, decision and debit commits. Verify
+remaining permits, no refund, no replenished delivery budget and no fresh
+TTL. Race a delayed activity batch against expiry, decision, disablement
+and recreation. Loss of dirty activity may only shorten the interaction.
+Test suspend, UTC jumps, repeated restarts, invalid clock evidence,
+credential changes and tighter group deadlines. Confirm unrelated unattended
+recovery remains independent of backend and clock availability.
 
 Use a fake clock and independent interactions. Confirm one ID and one acknowledged notification across 24 hours of matching retries; separately approve after 12 hours and consume exactly once within 120 seconds. With both fields omitted, test just before and exactly at each 120-second deadline: inactivity from last matching activity, grant expiry from approval. Expire before refresh, decision or consumption. Test a configured absolute cap despite activity and fresh IDs after expiry. Invalid or mismatched traffic cannot extend a request. Bound failed dispatch attempts and notification churn across gaps and reconnects.
 
