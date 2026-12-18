@@ -53,6 +53,8 @@ After `./scripts/dev runtime` or `./scripts/dev runtime-check`, use
 `localhost/tangguard:dev` without rebuilding, executing or publishing it.
 For opt-in [experimental SPDX generation](release.md#experimental-runtime-spdx)
 use `./scripts/dev runtime-sbom` with a locally verified scanner archive.
+`./scripts/dev runtime-scan` also downloads the [experimental vulnerability
+feed](release.md#experimental-vulnerability-scan) and compares offline scans.
 See [release inventories](release.md) for output paths and scope. Run fixture
 tests with `python3 -IB -m unittest discover -s scripts/release/tests`.
 Run `./scripts/dev runtime-notices` after inventory generation to create
