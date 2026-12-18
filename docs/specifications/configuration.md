@@ -48,11 +48,12 @@ Listeners use `:port`, `IPv4:port` or `[IPv6]:port`, numeric port 1–65535 with
 |---|---|---|
 | `inactivity_timeout` | `120s` | Yes |
 | `absolute_lifetime` | No cap | Yes, may introduce or shorten a cap |
-| `denial_cooldown` | `12h` | Yes |
 | `grant_lifetime` | `120s` (maximum `120s`) | No |
 | `max_recoveries` | `1` (maximum `10`) | No |
 
 Durations are positive whole decimal numbers with one unit: `s`, `m`, `h` or `d` (24 hours); rotation uses `d` only. No leading zeroes, fractions, compound units or implicit units. Reject overflow before multiplication into signed 64-bit nanoseconds or deadline arithmetic. Validate each policy independently, then apply explicit overrides to resolved defaults. A cap must be at least the inactivity timeout at both stages. Removing an override restores inheritance. Neither inactivity nor an absolute cap changes a grant already issued.
+
+Remove `denial_cooldown` from earlier development configurations before upgrading. The strict loader rejects this obsolete field. [Explicit denials](../decisions/0040-reversible-decisions.md) do not expire and have no timing override.
 
 The [two-minute defaults](../decisions/0031-protected-retry-window.md) apply only to omitted fields. To limit exposure where retries are reliably fast, explicitly shorten both timers:
 
@@ -71,7 +72,7 @@ policies:
 1. **File preflight:** apply all syntax, structure and field checks, including unassigned policies. An unassigned protected policy may await enrollment. A file-only result must explicitly report that registrations were not checked; it cannot substitute for pre-activation validation.
 2. **Effective preflight:** validate a consistent snapshot of CLI-owned state with the same rules on startup, restore and mutation. Reject duplicate IDs or aliases within each namespace, dangling assignments, unknown scope targets, invalid overrides and unauthorized active assignments. Pin the immutable backend ID at assignment: alias reuse or a different backend requires explicit reassignment. Active protected assignments require a configured listener, enabled registration and approval scope for that device. A disconnected backend blocks protected recovery at runtime, not configuration validation. Keep incomplete provisioning disabled. Never reinterpret missing storage as an empty fleet.
 3. **Source rules:** require nonempty CIDRs per assigned device. Parse with `net/netip`; reject host bits, zones, mapped IPv6, duplicates and overlaps within one list. Different devices may share sources. Detect coverage of a whole family even via adjacent prefixes (e.g. both IPv4 `/1`s). Reject such proxy trust outright. For unattended devices require a separate explicit CLI acknowledgment for each unrestricted family, bound to the device, policy assignment and source set. Revalidate on edits; a protected-to-unattended change cannot inherit consent. Never infer consent from `mode: none`.
-4. **Commit or reject:** reject the entire candidate on any error. Apply YAML only on restart; serialize CLI changes against the validated revision. Preserve denial deadlines and other prohibitions. Report a stable field path and reason, never raw parser output, input lines, credentials or binding URLs. See [operations](operations.md) for CLI conventions.
+4. **Commit or reject:** reject the entire candidate on any error. Apply YAML only on restart; serialize CLI changes against the validated revision. Preserve denials and other prohibitions. Report a stable field path and reason, never raw parser output, input lines, credentials or binding URLs. See [operations](operations.md) for CLI conventions.
 
 ## Acceptance cases for the validator
 

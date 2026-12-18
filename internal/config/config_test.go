@@ -99,7 +99,7 @@ func TestSources(t *testing.T) {
 func TestProtectedTiming(t *testing.T) {
 	a := example().Policies["protected"].Approval
 	got, err := a.resolve("approval")
-	if err != nil || got != (Timing{Inactivity: 120 * time.Second, Grant: 120 * time.Second, Denial: 12 * time.Hour, MaxRecoveries: 1}) {
+	if err != nil || got != (Timing{Inactivity: 120 * time.Second, Grant: 120 * time.Second, MaxRecoveries: 1}) {
 		t.Fatal(got, err)
 	}
 	for _, bad := range []string{"", "0s", "01s", "-1h", "+1m", "1.5s", "10", "1m1s", "1x", "106752d", "9223372037s", "18446744073709551616s"} {

@@ -28,6 +28,7 @@ func TestStrictYAML(t *testing.T) {
 		"empty second document": minimal + "---\n",
 		"unknown":               minimal + "private-field: private-content\n",
 		"unknown nested":        strings.Replace(minimal, "mode: none", "mode: none, private: true", 1),
+		"removed denial timer":  strings.Replace(minimal, "mode: none", "mode: required, backend: home, denial_cooldown: 12h", 1),
 		"device":                minimal + "devices: {}\n", "backend registration": minimal + "backends: {}\n",
 		"directive":       "%YAML 1.1\n---\n" + minimal,
 		"tag":             strings.Replace(minimal, "none", "!!str none", 1),

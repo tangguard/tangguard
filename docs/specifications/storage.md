@@ -88,10 +88,17 @@ the generation. No grant on ambiguity. A committed debit remains spent if
 the client disappears, startup intervenes or the worker fails. Release
 leases on all outcomes. Never keep a transaction open through execution.
 
-## Denial time across restarts
+## Indefinite denial across restarts
 
-Commit device ID, decision UTC, original deadline UTC, revision and audit reason atomically. Use a monotonic timer for the original duration while running; wall-clock jumps and later configuration changes cannot change that duration. Record expiration durably before admitting fresh demand. A local `clear-denial` removes only the targeted denial under the same transaction rules and requires a fresh POST.
+Commit device ID, interaction ID and version, decision UTC, backend and actor attribution, original scope, consumed count, revision and audit outcome atomically. Denial has no expiry column or timer. Persist changes even when revoking a partially consumed grant. Never let expiry cleanup, terminal history retention or a delayed checkpoint remove a denial.
 
-After restart use the original deadline minus trusted current UTC, clamped at zero, then run that remainder monotonically. Do not restart a 12-hour interval. An untrusted clock, regression before issuance, impossible interval or suspect rollback requires visible reconciliation for affected devices, not silent expiry or an invented new deadline. Verify time or use an audited local reset. This requirement concerns the server's persisted denials, not client HTTP boot time.
+Serialize the enabled-to-disabled transition against decisions and debit.
+After draining workers, commit disablement, retirement of the current
+interaction (including any denial), revision and audit outcome together.
+Rollback leaves the previous denial intact. On uncertain commit block
+recovery until reconciled. Preserve audit history and unrelated restrictions.
+An enable operation on an already enabled device cannot clear a denial.
+
+Apply [ADR-0040](../decisions/0040-reversible-decisions.md) under the same serialization. Audit each reversal with its expected version and result. Clear deletes only the denial; reapproval replaces it atomically with a checked grant. Never commit an intermediate unrestricted state. Separate displayed versions from internal write revisions so routine retries do not invalidate operator actions. Require new matching demand after restart; never derive eligibility from a restored last-seen timestamp.
 
 A local store cannot detect every plausible clock error or a coherent rollback of itself. On restore compare with an independently retained trusted revision and administrative history. If freshness is unknown, isolate the replacement and reconcile missing restrictions before promotion. See [backup and restore](../deployment/backup-and-restore.md).

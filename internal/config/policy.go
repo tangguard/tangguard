@@ -17,7 +17,6 @@ type Approval struct {
 	Backend       *string `yaml:"backend"`
 	Inactivity    *string `yaml:"inactivity_timeout"`
 	Absolute      *string `yaml:"absolute_lifetime"`
-	Denial        *string `yaml:"denial_cooldown"`
 	Grant         *string `yaml:"grant_lifetime"`
 	MaxRecoveries *int    `yaml:"max_recoveries"`
 }
@@ -32,12 +31,11 @@ type Rotation struct {
 type Overrides struct {
 	Inactivity *string
 	Absolute   *string
-	Denial     *string
 }
 
 type Timing struct {
-	Inactivity, Absolute, Denial, Grant time.Duration
-	MaxRecoveries                       int
+	Inactivity, Absolute, Grant time.Duration
+	MaxRecoveries               int
 }
 
 const (
@@ -108,8 +106,8 @@ func (a Approval) resolve(field string) (Timing, error) {
 	if count < 1 || count > 10 {
 		return Timing{}, invalid(field+".max_recoveries", "expected 1 through 10")
 	}
-	defaults := Timing{Inactivity: 120 * time.Second, Denial: 12 * time.Hour, Grant: grant, MaxRecoveries: count}
-	return defaults.apply(field, Overrides{a.Inactivity, a.Absolute, a.Denial})
+	defaults := Timing{Inactivity: 120 * time.Second, Grant: grant, MaxRecoveries: count}
+	return defaults.apply(field, Overrides{a.Inactivity, a.Absolute})
 }
 
 func (t Timing) apply(field string, o Overrides) (Timing, error) {
@@ -129,9 +127,5 @@ func (t Timing) apply(field string, o Overrides) (Timing, error) {
 		return Timing{}, invalid(field+".absolute_lifetime", "cannot be shorter than inactivity")
 	}
 	t.Absolute = cap
-	t.Denial, err = duration(field+".denial_cooldown", o.Denial, t.Denial, false)
-	if err != nil {
-		return Timing{}, err
-	}
 	return t, nil
 }

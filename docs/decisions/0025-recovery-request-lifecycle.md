@@ -3,6 +3,7 @@
 Accepted · 2026-12-15 · [RFC-006](../research/RFC-006.md)
 
 **Timing defaults superseded by [ADR-0031](0031-protected-retry-window.md).** The original 30-second settings below are historical.
+The timed denial and local-only reset below are superseded by [ADR-0040](0040-reversible-decisions.md).
 
 ## Context
 

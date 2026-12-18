@@ -44,6 +44,8 @@ An alternative to staged commissioning is `device enable workstation --policy un
 
 [Disabling](../decisions/0037-device-lifecycle.md) is possible even with unhealthy keys. It retains the name, keys, policy and sources. Repeating `disable` with a new `--reason` edits the current reason without changing `disabled_at`; omission preserves it. Local `list` and `inspect` expose the current reason; JSON uses `disabled_reason` and `disabled_at`, null when absent. Only enabling clears both.
 
+With [protected recovery](../decisions/0040-reversible-decisions.md#local-disablement-ends-the-interaction), `disable` ends any interaction. Report the previous interaction state, whether an active denial was cleared and the number of unused permits revoked in text and JSON. Re-enabling starts idle; protected recovery requires fresh consent.
+
 All device mutations accept `--reason TEXT`. Use 1–256 Unicode code points, nonblank, without controls, line separators or bidirectional controls. Each committed change retains its own comment in the local audit history, including after re-enablement and purge. Keep secrets out of comments and command arguments. Only `disable` and `create --disabled` also set the current disable reason. Read-only operations reject `--reason`; no-op requests append no event.
 
 `list`, `inspect` and `keys list` report [maintenance](../security-defaults.md) for the current pair using the assigned schedule or defaults for unassigned devices. Advisories never change eligibility.

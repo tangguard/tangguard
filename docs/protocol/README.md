@@ -22,26 +22,45 @@ Require the original capability and clock checks for bounded grants.
 
 ```json
 {"type":"hello","version":1,"capabilities":["approval"]}
-{"type":"welcome","version":1,"backend_id":"home","session_id":"example-session","permissions":["approval.respond"]}
+{"type":"welcome","version":1,"backend_id":"home","session_id":"example-session","permissions":["approval.read","approval.respond"]}
 {"type":"ready"}
-{"type":"approval.request","request_id":"example-request","device":{"id":"example-registration","name":"laptop"},"source":"192.0.2.9","requested_at":"2030-01-10T12:00:00Z","expires_at":null}
-{"type":"approval.dispatched","request_id":"example-request"}
-{"type":"approval.decision","request_id":"example-request","decision":"approve","actor":{"id":"example-operator"}}
-{"type":"approval.result","request_id":"example-request","status":"consumed"}
+{"type":"approval.request","request_id":"example-request","version":1,"device":{"id":"example-registration","name":"laptop"},"source":"192.0.2.9","requested_at":"2030-01-10T12:00:00Z","expires_at":null}
+{"type":"approval.dispatched","request_id":"example-request","version":1}
+{"type":"approval.decision","request_id":"example-request","expected_version":1,"decision":"approve","actor":{"id":"example-operator"}}
+{"type":"approval.updated","request_id":"example-request","version":2,"state":"approved","approved_at":"2030-01-10T12:00:05Z","grant_expires_at":"2030-01-10T12:02:05Z","remaining_recoveries":1}
+{"type":"approval.updated","request_id":"example-request","version":3,"state":"consumed","consumed_at":"2030-01-10T12:00:12Z","remaining_recoveries":0}
 ```
 
-Each line illustrates a separate frame. IDs above are placeholders. `approval.dispatched` reports submission, not delivery or consent. A valid decision may precede the acknowledgement once the server dispatched the request. Decisions are `approve` or `deny`; actor is an audit assertion. Results include approved, denied, expired, cancelled and consumed. Never label consumption as a successful disk unlock.
+Each line illustrates a draft frame. IDs above are placeholders. `approval.dispatched` reports submission, not delivery or consent. A valid decision may precede the acknowledgement once the server dispatched the request. A late acknowledgement never rolls back a decision. Actor is an audit assertion. Never label consumption as a successful disk unlock.
 
-Both time fields are required. `requested_at` is the original interaction start in UTC (RFC 3339). `expires_at` is either `null` (no absolute cap) or a later UTC timestamp for that cap. Neither field slides. The server alone tracks inactivity; no frame is sent per retry. Report `approval.result` with `expired` for either timeout and `cancelled` for other invalidation while connected. Retire actions on decision, expiry, cancellation or session loss. A disconnected backend must discard local actions even without a result. There is no remote denial reset.
+Both request time fields are required. `requested_at` is the original interaction start in UTC (RFC 3339). `expires_at` is either `null` (no absolute pending cap) or a later UTC timestamp for that cap. Neither field slides. The server alone tracks inactivity; no frame is sent per retry. A disconnected backend must discard local actions even without a result.
 
 `device.id` is immutable for the registration and scoped to the authenticated installation. Renaming does not change it. Never reuse it for a replacement. `source` is the canonical observed IP, not a backend assertion. Neither value identifies a boot.
+
+## Interaction updates
+
+Follow [ADR-0040](../decisions/0040-reversible-decisions.md). Publish scoped
+snapshots on readiness and ordered `approval.updated` events after commit,
+including changes from other frontends. Show authorized actor, decision
+origin and timestamps, remaining permits and grant deadline when applicable.
+Track partial consumption as approved with fewer permits. Denied has no
+expiry; expose recent matching demand and last activity separately. Send
+changes in action availability, not a stream of retries. Cleared, consumed,
+expired and cancelled are terminal. Recent terminal summaries are read-only.
+
+Bind actions to installation, device, session, interaction ID and displayed
+version. Advance version on decision, debit, expiry and changes to actionable
+demand, not routine activity checkpoints. Reject missing or stale
+`expected_version` and incompatible transitions. On conflict return current
+scoped state, never automatically retry. Retire superseded actions. Ignore
+duplicates and reconcile gaps before enabling new actions.
 
 ## Optional bounded approval
 
 Negotiate `bounded-grant` in `hello` and confirm it in `welcome.capabilities` before using this form. It only restricts an individual approval; no server receives group membership. For example, an operator decision at 12:00:05 sets a fixed deadline:
 
 ```json
-{"type":"approval.decision","request_id":"example-request","decision":"approve","actor":{"id":"example-operator"},"grant_not_after":"2030-01-10T12:02:05Z"}
+{"type":"approval.decision","request_id":"example-request","expected_version":1,"decision":"approve","actor":{"id":"example-operator"},"grant_not_after":"2030-01-10T12:02:05Z"}
 ```
 
 For this form require one forward, a valid pending request and an RFC 3339 UTC deadline. Reject unnegotiated, malformed, expired or deny-with-cap decisions; never ignore the cap or retry uncapped. At acceptance use the lesser of the policy TTL and remaining time to the deadline, subtracting the conservative bound on clock difference between backend and server. Reject nonpositive budgets or uncertain clock bounds. Enforce that budget monotonically and check the absolute deadline again before forwarding. Clock adjustments must never lengthen it. This requires bounded clock error on the two approval peers only, not the boot client. If unavailable, use separately authorized ordinary requests instead.
@@ -53,6 +72,17 @@ M4 fixtures must cover negotiation, immutable IDs, delay in transit, skew and ro
 **PROTO-002.** Enforce bounded frames, outstanding work, read/write deadlines and heartbeat failure detection. Reject invalid version, malformed or ambiguous messages and unexpected direction without granting. Disconnect on protocol failure, certificate expiry or revocation; reconnect with bounded jittered backoff and fresh session state. Never queue offline decisions.
 
 **PERM-001.** Authorize every message against backend identity, operation and assigned devices. `approval.respond` does not confer `device.read` or administrative rights. Minimize status data. Management operations are deferred; reserve explicit scopes, never arbitrary CLI invocation. An actor field cannot expand backend scope.
+
+- `approval.read`: scoped interaction snapshots and updates, no decisions.
+- `approval.respond`: approve or deny pending work on the assigned backend.
+- `approval.override`: additionally required to deny unused permits, approve
+  recent matching denied demand or `clear` a denial without granting.
+- `recovery.observe`: optional informational unattended forwarding events;
+  never require a subscriber, wait for delivery or expose recovery bodies.
+
+Decisions require read and respond access. Observation does not add another
+decision backend. Recheck permissions on every send and decision; withdraw
+state and controls immediately on scope loss.
 
 M4 must define field constraints, errors, close behavior, compatibility rules and shared positive and negative fixtures before client releases. Pin a reviewed protocol revision across repositories.
 

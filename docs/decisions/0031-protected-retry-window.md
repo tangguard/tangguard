@@ -2,6 +2,8 @@
 
 Accepted · 2026-12-16 · Supersedes only the timing defaults in [ADR-0025](0025-recovery-request-lifecycle.md) and the separate timing profile in [ADR-0026](0026-independent-bindings.md).
 
+[ADR-0040](0040-reversible-decisions.md) replaces the 12-hour denial below. Pending and grant timing remain unchanged.
+
 ## Context
 
 [RFC-012](../research/RFC-012.md) measured a roughly 75-second gap while a second binding stalled. A 30-second grant expired before the next retry. All eight early and late approval trials with 120-second settings succeeded. This was a particular multi-slot experiment, not a universal TCP deadline. An interruption **after** the first eligible request can also delay a single-server retry. An initial connection stall before any request starts neither timer.

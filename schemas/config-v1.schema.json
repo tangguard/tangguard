@@ -90,7 +90,6 @@
         "backend": { "$ref": "#/$defs/name" },
         "inactivity_timeout": { "$ref": "#/$defs/duration", "default": "120s" },
         "absolute_lifetime": { "$ref": "#/$defs/duration" },
-        "denial_cooldown": { "$ref": "#/$defs/duration", "default": "12h" },
         "grant_lifetime": {
           "type": "string",
           "pattern": "^([1-9][0-9]?s|1[01][0-9]s|120s|[12]m)$",
