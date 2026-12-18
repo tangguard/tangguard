@@ -62,6 +62,7 @@ if [ "$target" = runtime ] || [ "$target" = runtime-check ]; then
     image=localhost/tangguard:dev
     build_image --target runtime -t "$image"
     if [ "$target" = runtime-check ]; then
+        "$engine" build -t localhost/tangguard-clevis:fixture -f scripts/clevis/Containerfile scripts/clevis
         exec bash scripts/check-runtime "$engine" "$runtime" "$image"
     fi
     exit 0

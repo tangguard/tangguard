@@ -1,0 +1,14 @@
+#!/bin/bash
+# Substitute only curl. The host forwards one request to the real worker.
+# Keep the transport separate from Clevis's plaintext/ciphertext pipes.
+exec 3<&0 4>&1
+curl() {
+    local body='' reply
+    if [[ $* == *'--data-binary'* ]]; then body=$(cat); fi
+    printf '%s\t%s\n' "${!#}" "$body" >&4
+    IFS= read -rt 15 reply <&3 || return 1
+    printf '%s' "$reply"
+}
+export -f curl
+IFS= read -rt 10 input
+printf '%s' "$input" | clevis "$@"

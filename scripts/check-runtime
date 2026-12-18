@@ -79,16 +79,24 @@ reject "${state[@]}" "$image"
 grep -q invalid_instance_pin "$lab/error"
 reject "${state[@]}" -e TANGGUARD_INSTANCE_ID=00000000-0000-4000-8000-000000000000 "$image"
 grep -q invalid_instance_pin "$lab/error"
-"$engine" run -d --name "$name" "${common[@]}" "${state[@]}" \
-    -e TANGGUARD_INSTANCE_ID="$pin" "$image" >/dev/null
 inside() { "$engine" exec "$name" "$@"; }
-for _ in {1..50}; do
-    if inside tangguardctl status --json >"$lab/status" 2>/dev/null; then break; fi
-    sleep .1
-done
-if ! grep -q "$pin" "$lab/status"; then "$engine" logs "$name"; exit 1; fi
+start() {
+    "$engine" run -d --name "$name" "${common[@]}" "${state[@]}" \
+        --cpus=1 --memory=256m -e TANGGUARD_INSTANCE_ID="$pin" "$image" >/dev/null
+    for _ in {1..50}; do
+        if inside tangguardctl status --json >"$lab/status" 2>/dev/null; then break; fi
+        sleep .1
+    done
+    if ! grep -q "$pin" "$lab/status"; then "$engine" logs "$name"; exit 1; fi
+}
+stop() {
+    "$engine" stop -t 10 "$name" >/dev/null
+    test "$("$engine" inspect --format '{{.State.ExitCode}}' "$name")" = 0
+    "$engine" rm "$name" >/dev/null
+}
+interop() { python3 -I scripts/clevis-interop.py "$engine" "$name" "$lab" "$1"; }
+start
 inside tangguardctl storage check
-inside tangguardctl device create test --policy unattended --allow-source 192.0.2.1/32 >/dev/null
 # shellcheck disable=SC2016 # Expanded inside the image.
 inside sh -ec '
     test "$(cat /proc/1/comm)" = tangguard
@@ -97,11 +105,50 @@ inside sh -ec '
     test ! -w /etc/tangguard/config.yaml
     test ! -w /tmp
     test "$(stat -c "%u:%a" /run/tangguard/admin.sock)" = 10001:600
-    set -- /var/lib/tangguard/devices/*/generations/1
-    test "$#" = 1
-    printf "GET /adv HTTP/1.1\r\nHost: worker\r\nConnection: close\r\n\r\n" |
-        /usr/libexec/tangguard-worker 3<"$1"' >"$lab/adv"
-grep -q '^HTTP/1.1 200 OK' "$lab/adv"
-"$engine" stop -t 10 "$name" >/dev/null
-test "$("$engine" inspect --format '{{.State.ExitCode}}' "$name")" = 0
-echo "PASS: $arch runtime, guidance, administration, confined advertisement and shutdown"
+    for table in /proc/net/tcp /proc/net/tcp6; do
+        if test -r "$table"; then test "$(wc -l <"$table")" -eq 1; fi
+    done'
+# shellcheck disable=SC2016 # Expanded inside the image.
+if inside sh -ec '
+    read -r quota period </sys/fs/cgroup/cpu.max
+    test "$quota" = "$period"
+    test "$(cat /sys/fs/cgroup/memory.max)" = 268435456'; then
+    echo "Verified cgroup limits: 1 CPU, 256 MiB"
+else
+    echo "Runtime limits not verified: check cgroup v2 delegation" >&2
+    if [[ ${GITHUB_ACTIONS:-} == true && $runtime == docker ]]; then exit 1; fi
+fi
+interop create
+stop
+start
+interop restart
+stop
+# Damage only the disposable first registration's exchange key, while stopped.
+id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["device_id"])' "$lab/alpha")
+[[ $id =~ ^[A-Za-z0-9_-]{22}$ ]]
+for fault in missing corrupt; do
+    # shellcheck disable=SC2016
+    run "${state[@]}" --entrypoint sh "$image" -ec '
+        cd "/var/lib/tangguard/devices/$1/generations/1"
+        chmod 700 .
+        if test "$2" = missing; then
+            rm ECMR.jwk
+        else
+            test ! -e ECMR.jwk
+            echo invalid >ECMR.jwk
+            chmod 400 ECMR.jwk
+        fi
+        chmod 500 .' damage "$id" "$fault"
+    start
+    if [[ $fault == missing ]]; then
+        # A missing file must also stop the launcher before tangd executes.
+        # shellcheck disable=SC2016
+        inside sh -ec '
+            code=0
+            /usr/libexec/tangguard-worker 3<"/var/lib/tangguard/devices/$1/generations/1" || code=$?
+            test "$code" = 125' worker "$id"
+    fi
+    interop "$fault"
+    stop
+done
+echo "PASS: $arch runtime, administration, confined Clevis recovery, restart and isolation"
