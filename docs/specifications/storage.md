@@ -77,17 +77,30 @@ keys, purge intents or administrative revisions. `interactions` holds one
 current record per device. Store UTC instants with nine fractional digits,
 durations in nanoseconds, canonical IPs and the immutable exchange thumbprint.
 The binding identifies the installation, generation and resolved policy scope.
-Validate the persisted record with the engine's own invariants. Until the
-writer and admission checks are integrated, startup refuses nonempty current
-state rather than silently ignoring a denial.
+Validate the persisted record with the engine's own invariants. The
+[SQLite adapter](../../internal/storage/authorization.go) accepts a trusted
+scope resolver and clock. Until the daemon can supply them and enforce
+admission, its startup refuses nonempty current state rather than silently
+ignoring a denial.
 
 `interaction_summaries` holds only the latest terminal outcome per device.
 Keep interaction ID, final version, outcome, backend, decision attribution,
 times and spent count. Never store source, key, session, action or usable
-grant in a summary. Purge removes it with the registration. The future writer
-must replace it on completion, suppress it at age 24 hours or with uncertain
-time, and prune expired rows on startup and during routine cleanup. This
-limit does not apply to active denials or administrative audit records.
+grant in a summary. Purge removes it with the registration. The adapter
+replaces it on completion, suppresses it at age 24 hours or with uncertain
+time, and prunes expired rows on startup and once a minute with trusted
+time. Expiry uses the live deadline, including unflushed activity, rather
+than cleanup time. If an outcome cannot be dated safely, remove the previous
+summary instead of reporting stale status. This limit does not apply to
+active denials or administrative audit records.
+
+Serialize the store before the engine. A single one-second maintenance
+tick checks quiet slots and flushes dirty activity in one transaction.
+An empty dirty set needs no checkpoint transaction. Immediate changes
+include dirty activity and remove the slot from the batch. Compare against
+the durable preimage, including delivery state, before replacing a row.
+On failed writes retire the owner and reconcile from SQLite. Flush under
+exclusive ownership at graceful close and before a coordinated backup.
 
 Use the same pinned SQLite writer. Key the current record by immutable
 device ID, constrain its phase and scope, and check its interaction ID and

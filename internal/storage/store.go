@@ -34,14 +34,15 @@ var (
 )
 
 type Store struct {
-	workers    admission
-	mu         sync.Mutex
-	dir        string
-	lock       *os.File
-	file       os.FileInfo
-	devicesDir os.FileInfo
-	conn       *sql.Conn
-	info       Info
+	authorization *Authorization
+	workers       admission
+	mu            sync.Mutex
+	dir           string
+	lock          *os.File
+	file          os.FileInfo
+	devicesDir    os.FileInfo
+	conn          *sql.Conn
+	info          Info
 }
 
 func (s *Store) Info() Info {
@@ -55,8 +56,13 @@ func (s *Store) Close() error {
 	defer s.mu.Unlock()
 	s.workers.drain("")
 	var err error
+	if s.authorization != nil && s.conn != nil {
+		err = s.authorization.flush()
+	}
 	if s.conn != nil {
-		err = s.conn.Close()
+		if s.conn.Close() != nil {
+			err = ErrUncertain
+		}
 		s.conn = nil
 	}
 	if s.lock != nil {

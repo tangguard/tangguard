@@ -64,6 +64,15 @@ exercise upgrades from schemas 1–4, preservation of identity and keys,
 empty authorization tables after migration, invalid deadlines, single-row
 limits, isolation of terminal summaries and cleanup on purge.
 
+TG-006C.2 exercises the SQLite adapter with a fake clock and scope resolver
+in `internal/storage/authorization_test.go`. Reopen the installation after
+acknowledgement, partial debit, denial and final consumption. Abort the
+second checkpoint in a two-device batch, abort a terminal summary insert,
+and fail a deferred constraint at decision commit. Check rollback and
+exclusive reopening, scope drift, exact summary expiry, replacement and
+unchanged administrative revision for routine activity. These are storage
+tests; no external backend, network worker or production clock is involved.
+
 Verify indefinite denial across 120 seconds of inactivity, days of retries,
 restarts, clock jumps, renames, source and policy changes and key rotation. Expect
 no prompts, including on renewed activity. Check advertisements separately.
