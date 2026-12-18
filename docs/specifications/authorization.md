@@ -32,3 +32,23 @@
 Per [ADR-0025](../decisions/0025-recovery-request-lifecycle.md) and [ADR-0031](../decisions/0031-protected-retry-window.md), expire pending work at the earlier of last matching activity + configured inactivity timeout (default 120 seconds) or an optional absolute cap from creation (off by default). At or beyond either deadline, expire **before** processing a retry or decision, even if cleanup has not run. Recheck eligibility and session synchronously. A later interaction gets a new ID. Inactivity, dismissal and delivery failure neither create nor clear a denial.
 
 The same defaults apply to [redundant recovery](../deployment/independent-bindings.md). A negotiated [bounded approval](../protocol/README.md#optional-bounded-approval) can only shorten that grant. No backend decision can revive an expired request, bypass local restrictions or issue a permit for another registration.
+
+## Engine boundary (TG-006B)
+
+[`internal/authorization`](../../internal/authorization/engine.go) owns one serialized
+slot per device. The owner must supply current eligibility, a never-reused
+ready session with read/respond permission, separately checked override
+permission and a binding covering all relevant policy and credential changes.
+Serialize administrative changes with the slot. Apply invalidation before
+releasing a changed assignment. Check denials even on unattended assignments.
+Only pass already eligible, canonical demand to `Observe`.
+
+Reserve at most three delivery attempts per ID, including ambiguous writes
+to the transport. `Present` records actual presentation on the current
+session, including silent reconciliation. Only `Send` permits a new alert.
+Only `Forward` permits one immediate worker attempt under the verified lease.
+Never queue or replay either effect. A commit error blocks the slot until
+exclusive reconciliation. The writer compares the last durable record and
+commits audit and terminal outcomes alongside replacement or removal.
+Suspension is a property of the live session; terminal events retire the
+record. Neither is reusable authority.
