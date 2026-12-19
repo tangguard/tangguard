@@ -1,4 +1,4 @@
-# Private Alpha 1: test a CLI-approved Clevis recovery
+# Alpha 1: test a CLI-approved Clevis recovery
 
 Use the files from the same prerelease as the image. Choose **one** engine
 on a disposable Linux AMD64 or ARM64 host with synchronized time, Landlock
@@ -13,23 +13,38 @@ and independent security review are outstanding.
 Start in the matching source checkout. Set `engine=podman` for Podman or
 `engine=docker` for Compose. For the system Quadlet and rootful Docker,
 use a root shell throughout, without UID remapping. For rootless Podman use
-your own account. Authenticate to `ghcr.io` as the account running the
-engine using a credential helper or interactive login with a classic GitHub
-token limited to `read:packages`. You need read access to both private
-resources. Do not put credentials in the installation.
+your own account. The [public prerelease](https://github.com/tangguard/tangguard/releases/tag/v0.1.0-alpha.1)
+and GHCR image require no registry credentials. If the prerelease isn't
+available yet, wait for publication. Use the same version throughout.
 
 ```sh
 examples="$PWD/examples/alpha"
 image=ghcr.io/tangguard/tangguard:0.1.0-alpha.1
-"$engine" login ghcr.io
 "$engine" pull "$image"
 "$engine" run --rm --network=none "$image" version --json
 ```
 
 Check the version and revision against the release. For digest pinning
-verify the [release assets](release.md#private-alpha-operator-runbook)
+verify the [release assets](release.md#server-alpha-operator-runbook)
 and replace the entire image reference in the commands and service
 definition with `ghcr.io/tangguard/tangguard@sha256:<index hash>`.
+
+The matching source and notices are available as GitHub release assets
+and in `ghcr.io/tangguard/tangguard:0.1.0-alpha.1-source`. To retrieve
+the entire bundle without running anything, use a fresh directory:
+
+```sh
+source_image=ghcr.io/tangguard/tangguard:0.1.0-alpha.1-source
+"$engine" pull --platform linux/amd64 "$source_image"
+bundle=$("$engine" create --platform linux/amd64 "$source_image" /not-executed)
+"$engine" cp "$bundle:/source" ./alpha-sources
+"$engine" rm "$bundle"
+(cd alpha-sources && sha256sum --strict -c SHA256SUMS)
+```
+
+The data-only container is tagged for the packaging runner's architecture
+and includes both platforms. Use the version tag, not a digest or `alpha`,
+when constructing its name. Compare `SHA256SUMS` with the signed release.
 
 ## Initialize once
 

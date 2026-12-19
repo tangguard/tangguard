@@ -12,29 +12,25 @@ cd release
 digest=$(jq -er .index assets/provenance.json)
 # The immutable-releases settings endpoint needs Administration:read,
 # unavailable to GITHUB_TOKEN. The owner checks it before approval.
-gh api "repos/$repo" | jq -e '.visibility == "private"'
+gh api "repos/$repo" | jq -e '.visibility == "public"'
+for asset in SHA256SUMS oci-index.json; do
+    gh attestation verify "assets/$asset" --repo "$repo" --source-digest "$GITHUB_SHA" \
+        --signer-workflow "$repo/.github/workflows/alpha.yml" --deny-self-hosted-runners
+done
 gh api "repos/$repo/branches/main" | jq -e --arg sha "$GITHUB_SHA" '.commit.sha == $sha'
 gh api "repos/$repo/git/matching-refs/tags/$tag" | jq -e 'length == 0'
 auth="$RUNNER_TEMP/auth.json"
 trap 'rm -f "$auth"' EXIT
 printf '%s' "$GH_TOKEN" | skopeo login --authfile "$auth" --username "$GITHUB_ACTOR" --password-stdin ghcr.io
 package=orgs/tangguard/packages/container/tangguard
-# First push creates a private package on GHCR. Bootstrap with no project
-# contents; a hidden package (404) must not receive candidate bytes.
-if ! gh api "$package" >package.json 2>error; then
-    grep -q 'HTTP 404' error || { cat error >&2; exit 1; }
-    printf 'FROM scratch\nCOPY <<EOF /bootstrap\nprivate\nEOF\nLABEL org.opencontainers.image.source="https://github.com/%s"\n' "$repo" |
-        docker build -t localhost/tg-bootstrap:empty -
-    skopeo copy --authfile "$auth" docker-daemon:localhost/tg-bootstrap:empty \
-        "docker://$image:bootstrap-$GITHUB_RUN_ID"
-fi
-private() {
-    gh api "$package" | jq -e '.visibility == "private" and .repository.full_name == "tangguard/tangguard"'
+# Bootstrap and the one-way package visibility change are owner operations.
+public() {
+    gh api "$package" | jq -e '.visibility == "public" and .repository.full_name == "tangguard/tangguard"'
 }
-private
+public
 skopeo list-tags --authfile "$auth" "docker://$image" > tags.json
 jq -e --arg tag "$TG_VERSION" --arg sha "$sha" \
-    '.Tags | all(. != $tag and . != $sha)' tags.json
+    '.Tags | all(. != $tag and . != $sha and . != ($tag + "-source"))' tags.json
 if jq -e '.Tags | index("alpha") != null' tags.json >/dev/null; then
     previous=$(skopeo inspect --authfile "$auth" "docker://$image:alpha" |
         jq -er '.Labels["org.opencontainers.image.version"]')
@@ -42,7 +38,7 @@ if jq -e '.Tags | index("alpha") != null' tags.json >/dev/null; then
     (( ${TG_VERSION##*.} > BASH_REMATCH[1] ))
 fi
 cat >notes <<EOF
-Private disposable testing only. No live disk bindings. No production qualification.
+Experimental, disposable testing only. No live disk bindings. No production qualification.
 
 Standalone source-restricted Tang recovery with local CLI approval and denial.
 External backends and Home Assistant are not included. Linux AMD64 and ARM64.
@@ -54,6 +50,7 @@ External backends and Home Assistant are not included. Linux AMD64 and ARM64.
 
 Verify SHA256SUMS (SHA-256: $APPROVAL) and the immutable release before use.
 See the attached platform notices, matching source archives and SPDX inventories.
+The same files are available at $image:$TG_VERSION-source under /source.
 EOF
 gh release create "$tag" --draft --prerelease --target "$GITHUB_SHA" \
     --title "TangGuard $tag" --notes-file notes assets/*
@@ -61,14 +58,30 @@ gh release download "$tag" --dir retrieved
 cmp assets/SHA256SUMS retrieved/SHA256SUMS
 (cd retrieved && sha256sum --strict -c SHA256SUMS)
 publish() {
-    private
+    public
     skopeo copy --authfile "$auth" --all --preserve-digests oci:image:alpha "docker://$image:$1"
-    skopeo inspect --authfile "$auth" --raw "docker://$image:$1" | cmp - assets/oci-index.json
+    skopeo inspect --no-creds --raw "docker://$image:$1" | cmp - assets/oci-index.json
 }
-publish "$sha"
-skopeo copy --authfile "$auth" --all --preserve-digests "docker://$image@$digest" oci:check:alpha
-publish "$TG_VERSION"
+# Make signed assets and matching source anonymously retrievable before
+# sending any executable image. Never substitute the workflow token here.
 gh release edit "$tag" --draft=false --prerelease --latest=false
 gh api "repos/$repo/releases/tags/$tag" | jq -e '.immutable and .prerelease and (.draft | not)'
 gh release verify "$tag"
+for asset in assets/*; do
+    curl -fsSL --retry 4 --retry-all-errors "https://github.com/$repo/releases/download/$tag/${asset##*/}" |
+        cmp - "$asset"
+done
+public
+printf 'FROM scratch\nCOPY . /source/\n' |
+    docker build --provenance=false -f - -t localhost/tg-source:alpha assets
+skopeo copy --authfile "$auth" docker-daemon:localhost/tg-source:alpha "docker://$image:$TG_VERSION-source"
+skopeo copy --src-no-creds "docker://$image:$TG_VERSION-source" docker-daemon:localhost/tg-source:check
+container=$(docker create localhost/tg-source:check /not-executed)
+docker cp "$container:/source" source-check
+docker rm "$container"
+cmp assets/SHA256SUMS source-check/SHA256SUMS
+(cd source-check && sha256sum --strict -c SHA256SUMS)
+publish "$sha"
+skopeo copy --src-no-creds --all --preserve-digests "docker://$image@$digest" oci:check:alpha
+publish "$TG_VERSION"
 publish alpha
