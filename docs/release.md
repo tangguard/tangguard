@@ -239,6 +239,13 @@ Never substitute a newer revision or bypass signature failures.
 
 ### Qualification
 
+For private alpha candidates export `TG_VERSION=0.1.0-alpha.1` before
+`./scripts/dev runtime-check` and retain it through `source-archive` and
+`source-verify`. Use a clean committed tree. The image labels and version
+command identify the same Git commit; the application archive records
+`VERSION` alongside `REVISION` for the networkless rebuild. Omit the
+variable for ordinary development. Never reuse an issued version.
+
 Run full collection and independent offline reconstruction for every release
 platform before publication. For an on-demand download check, select
 `collect_sources` in the manual Go verification workflow. Its temporary

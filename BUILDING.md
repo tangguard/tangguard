@@ -31,6 +31,9 @@ export TANGGUARD_MODULE_PROXY="file://$PWD/modules"
 export GOPROXY="$TANGGUARD_MODULE_PROXY"
 go mod download
 go mod verify
+if test -f VERSION; then
+    export TG_VERSION="$(cat VERSION)" TG_REVISION="$(cat REVISION)"
+fi
 make build
 sha256sum bin/tangguard bin/tangguardctl bin/tangguard-worker
 ```
