@@ -5,7 +5,14 @@ key=$(cat Containerfile go.mod go.sum | git hash-object --stdin)
 cache=${XDG_CACHE_HOME:-"$HOME/.cache"}/tangguard/"$key"
 mkdir -p "$cache"
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+cleanup() {
+    # Verified fixture generations are deliberately read-only.
+    if [[ -d "$tmp/state" ]]; then
+        find "$tmp/state" -type d -exec chmod u+w {} +
+    fi
+    rm -rf "$tmp"
+}
+trap cleanup EXIT
 run=(podman run --pull=never --rm --network none)
 image=${DEV_IMAGE:-localhost/tangguard-dev:$key}
 lab=/workspace/experiments/TG-006-resources
@@ -17,14 +24,37 @@ EOF
     -e HOME=/tmp -e GOPATH=/cache/go -e XDG_CACHE_HOME=/cache "$image" \
     go test -mod=readonly -tags libsqlite3,sqlite_omit_load_extension,tg_resources \
     -overlay=/build/overlay.json -c -o /build/lab ./internal/storage
-if [[ ${1:-} == vm ]]; then
+if [[ ${1:-} == lifecycle ]]; then
+    mkdir -m 700 "$tmp/state"
+    for stage in seed resume; do
+        "${run[@]}" --userns keep-id --cap-drop=ALL --security-opt=no-new-privileges \
+            --read-only -v "$tmp/lab:/lab:ro,Z" -v "$tmp/state:/state:Z" \
+            -e TG_CONTINUITY="$stage" "$image" /lab -test.run '^TestAuthorizationLifecycle$' -test.v
+    done
+    # Private regular file only. The runner receives no host devices.
+    mkdir "$tmp/modules"
+    "${run[@]}" --userns keep-id -v "$tmp:/build:Z" --entrypoint sh localhost/rfc006-debian13 -ec '
+        mkfs.ext4 -q -F /build/fixture.img 32M
+        n=0
+        for module in virtio_blk ext4; do
+            modprobe -S "$(ls /lib/modules)" --show-depends "$module" > /tmp/deps
+            while read -r op file rest; do
+                test "$op" = insmod
+                case "$file" in *crc32c-intel*) continue;; esac
+                cp "$file" "/build/modules/$n.ko.xz"
+                n=$((n+1))
+            done < /tmp/deps
+        done'
+    xz -d "$tmp"/modules/*.xz
+fi
+if [[ ${1:-} == vm || ${1:-} == lifecycle ]]; then
     "${run[@]}" --userns keep-id -v "$PWD:/workspace:ro,z" -v "$tmp:/build:Z" \
         -e CGO_ENABLED=0 -e GOCACHE=/tmp/cache "$image" go build -o /build/init "$lab/guest.go"
     "${run[@]}" --entrypoint sh localhost/rfc006-debian13 -ec 'cat /boot/vmlinuz-*' >"$tmp/kernel"
     cp experiments/TG-006-resources/vm.sh "$tmp/"
     chmod 755 "$tmp"
     "${run[@]}" --tmpfs /tmp:exec,mode=1777 -v "$tmp:/build:ro,Z" --entrypoint sh \
-        localhost/rfc006-runner /build/vm.sh
+        localhost/rfc006-runner /build/vm.sh "$1"
     exit
 fi
 if (($#==0)); then set -- home small burst pressure idle fleet active candidates grants denials combined long migration live; fi

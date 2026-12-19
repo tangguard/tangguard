@@ -37,6 +37,10 @@ Before starting a restored instance reconcile purge history against independentl
 
 ## Server authorization after restore
 
+Verify [host synchronization](../specifications/operations.md#host-time)
+before evaluating the original UTC deadlines. An apparently valid time
+inside a grant window is not proof of synchronization.
+
 Unlike ordinary restart, a restored database can predate an accepted decision,
 notification acknowledgement or debit even at the same administrative revision.
 Before reconnecting, retire pending rows unless independently confirmed current.

@@ -93,7 +93,7 @@ durations in nanoseconds, canonical IPs and the immutable exchange thumbprint.
 The binding identifies the installation, generation and resolved policy scope.
 Validate the persisted record with the engine's own invariants. The
 [SQLite adapter](../../internal/storage/authorization.go) accepts a trusted
-scope resolver and clock. Until the daemon has a qualified clock and
+scope resolver and clock. Until the daemon connects [host time](operations.md#host-time) and
 authenticated backend sessions, startup refuses pending requests and grants,
 including during provisional readiness before replacing the old database.
 It can already enforce stored denials, display them and accept audited
