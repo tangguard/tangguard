@@ -65,25 +65,26 @@ debit, including equality. A matching eligible retry can update only unexpired
 pending activity. No refresh during suspension. Neither a restart nor a
 clock adjustment may lengthen a grant or restart the absolute pending cap.
 
-At issuance and recovery require trustworthy server time with bounded error
-for resumable authority. Store a conservative UTC end using the earliest
-plausible event time plus its duration, shortened by any absolute bounds.
-On resumption subtract the latest plausible current UTC, never exceeding
-the original budget. For example, an end of 12:02:00 and an upper time of
-12:01:17 leave at most 43 seconds. Check both elapsed and UTC limits in
-service; use suspend-aware elapsed time on Linux. Preserve tighter bounds
-across repeated restarts. Reject invalid ordering, overflow, regression
-before recorded events, impossible durations and unknown error bounds.
-Do not treat a running clock or merely reaching a systemd target as proof
-of synchronization. Without trustworthy recovery time discard positive
-state before reuse; isolate uncertain denials for reconciliation. Qualify
-the host time evidence on supported deployments before enabling resumption.
-Start with an operator-trusted synchronized host and read-only Linux
-[`adjtimex` and `CLOCK_BOOTTIME`](../../experiments/TG-006-checkpoints/README.md#linux-time-evidence).
-Reject syscall failure, unsynchronized/error status or unusable error bounds;
-kernel estimates alone cannot authenticate the time source. Never add
-clock-setting privileges. Use elapsed values only within one running process.
-No new time service or boot-client clock is assumed.
+**TG-006D amendment (2026-12-19).** Make [synchronized host UTC](../specifications/operations.md#host-time)
+an administrator-provided prerequisite for local protected work. This replaces
+mandatory kernel clock-error qualification. The server neither disciplines
+time nor authenticates NTP sources. The [Linux probe](../../experiments/TG-006-checkpoints/README.md#linux-time-evidence)
+established API availability; `adjtimex` estimates cannot establish source
+trust. Never add clock-setting privileges or a boot-client time dependency.
+
+Keep the original UTC end, shortened by any tighter bounds. An end of
+12:02:00 and a reading of 12:01:17 leave at most 43 seconds. In process,
+advance the expiry check by at least the elapsed `CLOCK_BOOTTIME` delta.
+Never compare boot-relative values across restarts. Reject failed reads,
+invalid ordering, regression before recorded activity or decisions and
+impossible durations. Discard unsafe positive state; preserve prohibitions.
+An incorrect but plausible UTC reading after reboot can appear to be inside
+an expired grant's window. That violates the host prerequisite and cannot
+be reliably detected from the installation alone.
+
+Ordinary host trust supplies no measured cross-host error bound. Keep
+the stricter [bounded-grant](../protocol/README.md#optional-bounded-approval)
+requirements for grouping; otherwise prompt independently.
 
 Use one bounded dirty set and a shared one-second flush target for matching
 activity only ([measurement](../../experiments/TG-006-checkpoints/README.md)).

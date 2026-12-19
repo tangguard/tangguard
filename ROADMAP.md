@@ -89,7 +89,8 @@ protected recovery exercises the complete server path with a test responder.
    versioned reversal and bounded notification attempts. Verify real
    disposable Clevis recovery, unattended service during backend outages
    and manual fallback. Production protected requests stay closed until
-   qualified time and authenticated session readiness are available.
+   [synchronized host time](docs/specifications/operations.md#host-time)
+   and authenticated session readiness are available.
 
 Use the [authorization contract](docs/specifications/authorization.md),
 [source-scoped decisions](docs/decisions/0041-source-scoped-decisions.md)

@@ -28,14 +28,18 @@ func newAuthorizationLab(t *testing.T) *authorizationLab {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := &authorizationLab{t: t, f: f, s: s, d: ds[0], env: auth.Environment{
+	l := authorizationFixture(t, s, f, ds[0])
+	l.start()
+	t.Cleanup(func() { l.s.Close() })
+	return l
+}
+
+func authorizationFixture(t *testing.T, s *Store, f config.File, d Device) *authorizationLab {
+	return &authorizationLab{t: t, f: f, s: s, d: d, env: auth.Environment{
 		Clock:   auth.Clock{UTC: time.Date(2030, 1, 1, 0, 0, 0, 123, time.UTC), Trusted: true},
 		Policy:  auth.Policy{Backend: "home", Binding: "original", Timing: config.Timing{Inactivity: 120 * time.Second, Grant: 120 * time.Second, MaxRecoveries: 1}},
 		Session: "first", Eligible: true, Override: true,
 	}}
-	l.start()
-	t.Cleanup(func() { l.s.Close() })
-	return l
 }
 
 func (l *authorizationLab) start() {
