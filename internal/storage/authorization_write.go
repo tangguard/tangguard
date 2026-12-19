@@ -49,32 +49,96 @@ func changedOne(result sql.Result) error {
 	return nil
 }
 
+// One writer per immediate transaction, shared across every dirty device.
+// Commit or rollback closes statements prepared through sql.Tx.
+type batchWriter struct {
+	tx               *sql.Tx
+	header, activity *sql.Stmt
+}
+
+func (w *batchWriter) writeBatch(id string, b auth.Batch, clock auth.Clock, legacy bool) error {
+	if err := w.writeHeader(id, b.Before, b.After); err != nil {
+		return err
+	}
+	for _, c := range b.Changes {
+		if c.Op == auth.Checkpoint {
+			if err := w.checkpoint(id, c, legacy); err != nil {
+				return err
+			}
+		} else if err := writeInteraction(w.tx, id, c, clock, legacy); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Delivery progress does not advance the displayed version. Compare all
 // header fields even on a target-only checkpoint or a header-only dispatch.
-func writeBatch(tx *sql.Tx, id string, b auth.Batch, clock auth.Clock, legacy bool) error {
-	prev, next := b.Before, b.After
+func (w *batchWriter) writeHeader(id string, prev, next auth.Review) error {
+	const match = ` WHERE device_id=? AND review_version=? AND notice IS NULLIF(?,'') AND attempts=? AND retry_at IS ? AND acknowledged=?`
+	tx := w.tx
 	var result sql.Result
 	var err error
 	if prev.Version == 0 {
 		result, err = tx.Exec(`INSERT INTO device_reviews VALUES(?,?,NULLIF(?,''),?,?,?)`, id, next.Version, next.Notice, next.Attempts, optionalInstant(next.RetryAt), next.Acknowledged)
+	} else if prev == next {
+		// The transaction owns the writer until commit. Validate without
+		// rewriting an unchanged header or adding its page to the journal.
+		if w.header == nil {
+			w.header, err = tx.Prepare("SELECT 1 FROM device_reviews" + match)
+			if err != nil {
+				return err
+			}
+		}
+		var one int
+		err = w.header.QueryRow(id, prev.Version, prev.Notice, prev.Attempts, optionalInstant(prev.RetryAt), prev.Acknowledged).Scan(&one)
+		if err == sql.ErrNoRows {
+			return ErrStale
+		}
+		return err
 	} else {
-		result, err = tx.Exec(`UPDATE device_reviews SET review_version=?,notice=NULLIF(?,''),attempts=?,retry_at=?,acknowledged=?
-			WHERE device_id=? AND review_version=? AND notice IS NULLIF(?,'') AND attempts=? AND retry_at IS ? AND acknowledged=?`,
+		result, err = tx.Exec(`UPDATE device_reviews SET review_version=?,notice=NULLIF(?,''),attempts=?,retry_at=?,acknowledged=?`+match,
 			next.Version, next.Notice, next.Attempts, optionalInstant(next.RetryAt), next.Acknowledged,
 			id, prev.Version, prev.Notice, prev.Attempts, optionalInstant(prev.RetryAt), prev.Acknowledged)
 	}
 	if err != nil {
 		return err
 	}
-	if err := changedOne(result); err != nil {
-		return err
+	return changedOne(result)
+}
+
+// Match the complete schema 7 target, including nulls and activity fields
+// that can change without advancing either version. The engine has already
+// validated both records. A mismatched or missing row aborts the whole flush.
+func (w *batchWriter) checkpoint(id string, c auth.Change, legacy bool) error {
+	r := c.Before
+	want := r
+	want.Last, want.Until = c.After.Last, c.After.Until
+	if legacy || r.Policy.Device != id || (r.Phase != auth.Pending && r.Phase != auth.Denied) || want != c.After {
+		return ErrInvalid
 	}
-	for _, c := range b.Changes {
-		if err := writeInteraction(tx, id, c, clock, legacy); err != nil {
+	if w.activity == nil {
+		var err error
+		w.activity, err = w.tx.Prepare(`UPDATE interactions SET last_at=?,until_at=?
+			WHERE device_id=? AND interaction_id=? AND version=? AND phase=?
+			AND backend=? AND binding=? AND source=? AND exchange_key=?
+			AND inactivity_ns=? AND absolute_ns=? AND grant_ns=? AND permits=?
+			AND spent=? AND bounded=? AND created_at=? AND last_at=? AND until_at IS ?
+			AND decision_at IS ? AND actor IS NULLIF(?,'') AND scope=?`)
+		if err != nil {
 			return err
 		}
 	}
-	return nil
+	p, t := r.Policy, r.Policy.Timing
+	result, err := w.activity.Exec(c.After.Last.Format(instant), optionalInstant(c.After.Until),
+		id, r.ID, r.Version, r.Phase, p.Backend, p.Binding, r.Target.Source.String(), r.Target.Key,
+		t.Inactivity, t.Absolute, t.Grant, t.MaxRecoveries, r.Spent, r.Bounded,
+		r.Created.Format(instant), r.Last.Format(instant), optionalInstant(r.Until),
+		optionalInstant(r.DecisionAt), r.Actor, denialScope(r, ""))
+	if err != nil {
+		return err
+	}
+	return changedOne(result)
 }
 
 // The immediate transaction holds the sole writer. Compare the durable
@@ -94,18 +158,6 @@ func writeInteraction(tx *sql.Tx, id string, c auth.Change, clock auth.Clock, le
 	got, err := scanInteraction(tx.QueryRow("SELECT "+targetColumns+",0,NULL,0,scope FROM interactions WHERE device_id=? AND interaction_id=?", id, r.ID), &scope)
 	if err != nil || got != r || legacy != (scope == "*") {
 		return ErrStale
-	}
-	if c.Op == auth.Checkpoint {
-		// Only activity changes. Do not recreate deleted or replaced work.
-		result, err := tx.Exec(`UPDATE interactions SET last_at=?,until_at=?
-			WHERE device_id=? AND interaction_id=? AND version=? AND phase=?
-			AND last_at=? AND until_at IS ?`,
-			c.After.Last.Format(instant), optionalInstant(c.After.Until),
-			id, r.ID, r.Version, r.Phase, r.Last.Format(instant), optionalInstant(r.Until))
-		if err != nil {
-			return err
-		}
-		return changedOne(result)
 	}
 	deleted, err := tx.Exec("DELETE FROM interactions WHERE device_id=? AND interaction_id=?", id, r.ID)
 	if err != nil {
