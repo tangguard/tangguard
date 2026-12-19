@@ -1,0 +1,124 @@
+# TG-006C.3e.1: authorization resource baseline
+
+2026-12-19 · [Issue #14](https://github.com/tangguard/tangguard/issues/14) ·
+[Reproduce](../../experiments/TG-006-resources/README.md) ·
+[ADR-0041](../decisions/0041-source-scoped-decisions.md)
+
+**Optimize before qualifying eight candidates and 64 denials per device.**
+The 100-device workload fit the diskless 256 MiB guest. Across 1,024
+devices, the combined native workload exceeded the entire host memory
+target even with short labels. Long labels also pushed the checkpoint
+alone past one second. Keep the limits provisional and retain the
+1 vCPU / 256 MiB goal.
+
+## What ran
+
+Linux AMD64, Go 1.27.5, Debian SQLite 3.46.1, server `b3608f6`.
+Rootless Podman reported `cpu.max=max 100000` and `memory.max=max`.
+Native processes were pinned to one logical CPU; host load, GC and
+container writable-layer performance affect these samples. No enforced
+OCI memory result is claimed. These are individual runs, not capacity
+guarantees.
+
+Each process provisioned disposable keys and registrations. A setup
+transaction populated schema 7 without synthesizing historical audit
+volume. The pinned writer, review engine, checkpoints and administration
+then ran with an injected clock and backend. Open and restore exclude
+fixture construction and full daemon readiness. After closing, a fresh
+connection reconstructed the state without a backend session. The lab
+checked persisted activity, denial counts, suspended work and remaining
+permits. Process high-water marks include setup and reopening.
+
+## Native results
+
+P/D/G are pending candidates, source denials and grants. All 1,024-device
+profiles with denials also had 1,024 terminal summaries. `long` sets
+backend, policy binding and decision actor to 256 ASCII bytes each.
+Memory and database sizes are MiB. Heap is live Go memory after restore
+and forced GC; peak is the highest sampled process VmHWM. Times are ms.
+
+| Profile | Devices | P/D/G | DB | Heap | Peak | Open / restore | List | Flush max (n) |
+|---|---:|---|---:|---:|---:|---:|---:|---:|
+| home | 10 | 2/5/0 | 0.04 | 0.9 | 13.4 | 1.9 / 0.3 | 12 | 1.3 (10) |
+| small | 50 | 10/50/0 | 0.08 | 1.0 | 15.5 | 2.8 / 0.7 | 68 | 3.0 (10) |
+| burst | 100 | 100/100/0 | 0.14 | 1.3 | 20.2 | 3.3 / 1.3 | 126 | 13.6 (100) |
+| idle | 1,024 | 0/0/0 | 0.39 | 1.4 | 19.5 | 4.6 / 0.4 | 1,289 | — |
+| fleet | 1,024 | 100/1024/0 | 0.89 | 3.5 | 26.5 | 14.6 / 9.4 | 1,216 | 10.8 (10) |
+| active | 1,024 | 1024/0/0 | 0.72 | 3.3 | 28.7 | 12.1 / 8.2 | 1,347 | 63.1 (10) |
+| candidates | 1,024 | 8192/0/0 | 2.71 | 13.1 | 59.3 | 58.5 / 61.4 | 1,262 | 372 (5) |
+| grants | 1,024 | 0/0/1024 | 0.75 | 3.3 | 25.3 | 10.6 / 7.5 | 1,267 | — |
+| denials | 1,024 | 0/65536/0 | 21.82 | 92.4 | 229.6 | 427 / 513 | 1,281 | — |
+| combined | 1,024 | 8192/65536/0 | 24.23 | 101.2 | 329.2 | 502 / 583 | 1,176 | 817 (3) |
+| long | 1,024 | 8192/65536/0 | 305.63 | 151.1 | 473.2 | 1,060 / 864 | 1,225 | 1,039 (3) |
+
+SQLite reported 2.2 MiB allocated after combined restore. Go allocated
+another 2.20 GB cumulatively between restore and the steady sample
+(list, inspection and three retry/flush cycles), while live heap grew
+by just 0.3 MiB. Peak and retained memory need separate fixes. Median
+combined retry and flush times were 386 and 733 ms respectively. Even
+when the flush alone fits, processing demand can consume the rest of
+the second. The long-label database also exceeds guest RAM; a tmpfs
+copy would confound a constrained saturation test.
+
+Combined inspection, clearing one device's 64 restrictions and disabling
+another took 6.2, 14.1 and 16.1 ms respectively. With long labels these
+were 6.3, 19.6 and 23.6 ms. Listing includes key checks and is expensive
+even when idle. Investigate how long that blocks other users of the store.
+
+The schema 6 migration fixture had one pending target, one denial and
+one summary per device across 1,024 registrations. Migration took 64 ms;
+the original and provisional files together occupied 3.50 MiB at
+readiness. This excludes journals and is not peak free-space guidance.
+Test readiness verified the upgraded database; production still rejects
+positive work without the required resolver.
+
+## Demand and correctness
+
+The 100-device burst had checkpoint p50/p95/p99 of 7.3/8.4/8.8 ms.
+In a separate two-minute run, 100 simultaneous callers created demand
+and retried every second, with a concurrent list every 30 seconds.
+Across 121 waves, request-wave p50/p95/p99/max were 0.9/1.5/169/203 ms;
+maintenance after each barrier took 10.9/14.2/15.0/15.1 ms. Five live
+heap samples stayed between 1.30 and 1.40 MiB. This meets the proposed
+250 ms normal checkpoint p99 here, not a long-term leak test.
+
+The paced run ended with 100 competing decision callers and a list.
+The whole wave took 351 ms; individual decision p99 was 1.4 ms.
+A separate burst run saw 82.6 ms p99, still below the exploratory
+100 ms target. Scheduling affects where lock waits fall. The harness
+rejects another dispatch after acknowledgement and stale decisions,
+then verifies 50 suspended grants and 150 denials after reopening.
+
+At capacity, a different key and 100 changing IPv6 sources could not
+displace eight live candidates. A matching denied retry stayed silent.
+In `pressure`, denial 65 failed without eviction. With seven candidates
+refreshed, the ninth source remained blocked at 30, 60 and 90 seconds
+and entered at 120 seconds when the eighth expired. Notice identity,
+one attempt and acknowledgement survived. Eight continuously active
+sources can starve a ninth indefinitely. Capacity alone does not provide
+fairness; keep this limitation visible when evaluating admission policy.
+
+## Hard memory boundary
+
+The one-vCPU QEMU TCG guest had 256 MiB configured, 215,556 KiB reported
+by Linux, no swap or disks and a minimal initramfs. With 100 devices,
+100 candidates and 100 denials, three checkpoints, decision contention,
+restart and administration completed with zero OOM kills. Test cgroup
+peak was 10,874,880 bytes; sampled process VmHWM reached 17,740 KiB.
+Shared pages can be charged outside the child cgroup. Neither number
+represents total guest usage. Emulation and RAM-backed SQLite make guest
+timings unsuitable for durable storage comparisons.
+
+## C.3e.2 and release gates
+
+1. Profile full-review snapshots and copies on each retry. Measure compact
+   inactive denials separately from temporary allocations. Preserve the
+   conditional transaction, immutable caller results and denial semantics.
+2. Repeat this matrix, including the long-label disk footprint, with an
+   enforced OCI limit and representative persistent fixture storage. Check
+   checkpoint scheduling under concurrent writes and administrative reads.
+   Revisit limits only after measuring the improvements.
+3. Before advertising minimum hardware, qualify the whole service and host:
+   real listeners, workers, backend sessions, OS and container overhead,
+   migration headroom, storage faults and native ARM64. The idle adapter
+   result does not qualify the proposed ten-second daemon startup target.
