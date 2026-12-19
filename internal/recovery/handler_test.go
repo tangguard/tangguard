@@ -53,7 +53,8 @@ func TestAdvertisementFailures(t *testing.T) {
 		err  error
 		want int
 	}{
-		{storage.ErrDenied, 403}, {storage.ErrDisabled, 403}, {storage.ErrNotFound, 403},
+		{storage.ErrDenied, 403}, {storage.ErrSpent, 403}, {storage.ErrDisabled, 403}, {storage.ErrNotFound, 403},
+		{storage.ErrUncertain, 503},
 		{storage.ErrCapacity, 503}, {storage.ErrKeys, 503}, {worker.ErrSandbox, 503},
 		{context.DeadlineExceeded, 503}, {errors.New("private diagnostic"), 503}, {nil, 404},
 	} {

@@ -92,6 +92,12 @@ Reserve at most three delivery attempts per ID, including ambiguous writes
 to the transport. `Present` records actual presentation on the current
 session, including silent reconciliation. Only `Send` permits a new alert.
 Only `Forward` permits one immediate worker attempt under the verified lease.
+`Debited` alone records consumption. Recheck readiness, session, policy,
+deadline and cancellation after commit; suppress forwarding without refund
+if a check fails. The policy compares device, backend and timing directly
+and binds installation ID, generation, signing and exchange thumbprints,
+policy name and effective source prefixes by a SHA-256 digest. The resolver
+and admission must derive the same binding. Renames do not change it.
 Never queue or replay either effect. A commit error blocks the slot until
 exclusive reconciliation. The writer compares the last durable record and
 commits audit and terminal outcomes alongside replacement or removal.

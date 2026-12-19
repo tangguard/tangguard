@@ -142,12 +142,15 @@ routine activity, delivery and grant consumption must not invalidate CLI
 edits or trigger a new backup requirement. Denials, resets and administrative
 changes retain their existing audit and revision requirements.
 
-For [ADR-0039](../decisions/0039-authorization-continuity.md), extend the
-current in-memory debit boundary to distinguish a durable debit, refusal
-and uncertain storage. Recheck eligibility after reserving and verifying
-the generation. No grant on ambiguity. A committed debit remains spent if
-the client disappears, startup intervenes or the worker fails. Release
-leases on all outcomes. Never keep a transaction open through execution.
+Under [ADR-0039](../decisions/0039-authorization-continuity.md), only
+worker admission can request a durable debit. Hold storage ownership from
+registration lookup through reservation, generation verification, conditional
+commit and final eligibility checks. A refusal before debit spends nothing.
+A committed debit remains spent if the client disappears, startup intervenes
+or the worker fails. On uncertainty, release this reservation and descriptor
+before draining other workers and retiring the writer. Never forward on
+ambiguity. Execute outside the transaction and storage lock; release the
+lease after reaping the child.
 
 ## Indefinite denial across restarts
 
