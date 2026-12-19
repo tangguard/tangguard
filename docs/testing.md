@@ -47,7 +47,15 @@ offline review without ASN data and with misleading labels. Verify legacy
 denials cannot silently lose scope during migration. Schema 6 tests cover
 legacy reconciliation, independent IPv4 and IPv6 denials, selective and
 bulk clear, rollback on the second removal and a full denial set alongside
-a live grant. Multiple pending candidates and network labels remain future gates.
+a live grant. Network labels remain a frontend acceptance gate.
+
+TG-006C.3c uses a conditional in-memory batch writer and fake clock in
+`internal/authorization/device_test.go`. Race two presented approvals;
+require one grant and atomic retirement of competitors. Exercise stale
+shortcuts, denial across keys, fresh presentation after restart, shared
+delivery retries, failed selection and dispatch, late debit, independent
+deadlines and rejection of a ninth candidate without eviction. SQLite
+integration and resource qualification remain separate gates.
 
 Repeat across disconnect, process death, planned container replacement and
 host reboot. Require zero protected forwards until the same backend is

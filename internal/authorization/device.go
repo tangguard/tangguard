@@ -1,0 +1,302 @@
+package authorization
+
+import (
+	"errors"
+	"slices"
+	"sync"
+	"time"
+)
+
+// Provisional ADR-0041 bounds. No live target is evicted to admit another.
+const (
+	MaxCandidates = 8
+	MaxDenials    = 64
+)
+
+var (
+	ErrCandidatesFull = errors.New("pending candidate limit")
+	ErrDenialsFull    = errors.New("source denial limit")
+)
+
+// Review is the durable device header. Notice is stable while any candidate
+// remains, even if the candidate that caused the first alert is gone.
+type Review struct {
+	Version      uint64
+	Notice       string
+	Attempts     int
+	RetryAt      time.Time
+	Acknowledged bool
+}
+
+// Batch is one conditional transaction. Compare the header and apply Changes
+// in order, including audit and terminal effects, or commit none of them.
+// Dispatch and acknowledgement may change only the header.
+type Batch struct {
+	Before, After Review
+	Changes       []Change
+}
+
+type DeviceResult struct {
+	Review
+	Targets       []Result
+	Send, Forward bool
+}
+
+// Device serializes all targets for one registration. read resolves the
+// device policy and session under the owner's lock. Only validated eligible
+// sources and keys may reach Observe. The binding covers the entire inventory.
+// Callbacks must not reenter Device or perform network I/O.
+type Device struct {
+	mu      sync.Mutex
+	id      string
+	read    func() Environment
+	commit  func(Batch) error
+	review  Review
+	targets []*Engine
+	staged  []Change
+	blocked bool
+	clock   window
+}
+
+// NewDevice accepts source-scoped records only. A legacy device-wide
+// prohibition must be enforced outside this engine, never narrowed here.
+func NewDevice(id string, review Review, records []Record, read func() Environment, commit func(Batch) error) (*Device, error) {
+	if id == "" || read == nil || commit == nil || len(records) > MaxCandidates+MaxDenials ||
+		(len(records) > 0 && review.Version == 0) {
+		return nil, ErrUncertain
+	}
+	d := &Device{id: id, read: read, commit: commit, review: review}
+	for _, r := range records {
+		if !r.Valid(id) || r.Phase == Idle || r.Attempts != 0 {
+			return nil, ErrUncertain
+		}
+		for _, m := range d.targets {
+			p := m.live
+			if p.ID == r.ID || p.Target == r.Target ||
+				(p.Target.Source == r.Target.Source && (p.Phase == Denied || r.Phase == Denied)) ||
+				(p.Phase != Denied && r.Phase != Denied && (p.Phase == Granted || r.Phase == Granted || p.Policy != r.Policy)) {
+				return nil, ErrUncertain
+			}
+		}
+		d.add(r)
+	}
+	n := d.count(Pending)
+	if n > MaxCandidates || d.count(Denied) > MaxDenials || !review.valid(n) {
+		return nil, ErrUncertain
+	}
+	return d, nil
+}
+
+func (r Review) valid(pending int) bool {
+	if pending == 0 {
+		return r == (Review{Version: r.Version})
+	}
+	if !validID(r.Notice) {
+		return false
+	}
+	if r.Attempts == 0 {
+		return !r.Acknowledged && r.RetryAt.IsZero()
+	}
+	return r.Attempts > 0 && r.Attempts <= attemptLimit && timestamp(r.RetryAt)
+}
+
+func (d *Device) add(r Record) *Engine {
+	m := &Engine{device: d.id, saved: r, live: r, clock: d.clock, commit: func(c Change) error {
+		d.staged = append(d.staged, c)
+		return nil
+	}}
+	d.targets = append(d.targets, m)
+	return m
+}
+
+func (d *Device) count(phase Phase) int {
+	n := 0
+	for _, m := range d.targets {
+		if m.live.Phase == phase {
+			n++
+		}
+	}
+	return n
+}
+
+// Finish a group of staged transitions before accepting another action.
+// Routine activity and delivery progress leave displayed versions usable.
+func (d *Device) finish(start int) {
+	d.targets = slices.DeleteFunc(d.targets, func(m *Engine) bool { return m.live.Phase == Idle })
+	for _, c := range d.staged[start:] {
+		if c.Before.Ref != c.After.Ref {
+			d.review.Version++
+			if d.review.Version == 0 {
+				d.blocked = true
+			}
+			for _, m := range d.targets {
+				m.presented = Ref{}
+			}
+			break
+		}
+	}
+	if d.count(Pending) == 0 {
+		d.review = Review{Version: d.review.Version}
+	} else if d.review.Notice == "" {
+		d.review.Notice = newID()
+	}
+}
+
+func (d *Device) publish(before Review) error {
+	if d.blocked {
+		return ErrUncertain
+	}
+	if len(d.staged) > 0 || before != d.review {
+		if err := d.commit(Batch{before, d.review, d.staged}); err != nil {
+			d.blocked = true
+			return ErrUncertain
+		}
+	}
+	d.staged = nil
+	return nil
+}
+
+// Apply requires both the displayed device version and the selected Ref for
+// session actions. Never infer a target from display order or an event IP.
+func (d *Device) Apply(e Event, expected uint64) (DeviceResult, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.blocked {
+		return DeviceResult{}, ErrUncertain
+	}
+	env := d.read()
+	if env.Policy.Device != d.id {
+		return DeviceResult{}, ErrRejected
+	}
+	before := d.review
+	trusted := d.clock.sample(env.Clock)
+	op := Check
+	switch e.Op {
+	case Disable, Invalidate, Checkpoint:
+		op = e.Op
+	}
+	for _, m := range d.targets {
+		if _, err := m.transition(Event{Op: op, Actor: e.Actor}, env, false); err != nil {
+			d.blocked = true
+			return DeviceResult{}, ErrUncertain
+		}
+	}
+	d.finish(0)
+	start := len(d.staged)
+	m, err := d.selectTarget(e, expected)
+	var prior Record
+	if err == nil && m != nil {
+		prior = m.live
+		err = d.act(m, e, env)
+	}
+	if err == ErrUncertain {
+		d.blocked = true
+	}
+	d.finish(start)
+	if d.publish(before) != nil {
+		return DeviceResult{}, ErrUncertain
+	}
+
+	var effect Result
+	if err == nil && (e.Op == Debit || e.Op == Dispatch) {
+		// The transaction may have outlasted the grant or the session.
+		after := d.read()
+		trusted = d.clock.sample(after.Clock)
+		effect, err = m.effect(e.Op, prior, env, after, Result{})
+		before = d.review
+		d.finish(0)
+		if err == ErrUncertain {
+			d.blocked = true
+		}
+		if d.publish(before) != nil {
+			return DeviceResult{}, ErrUncertain
+		}
+		env = after
+	}
+	out := DeviceResult{Review: d.review, Send: effect.Send, Forward: effect.Forward}
+	for _, slot := range d.targets {
+		out.Targets = append(out.Targets, Result{Current: slot.live, Recent: slot.recent,
+			Suspended: env.Session == "" || !env.Eligible || slot.live.Policy != env.Policy || !trusted})
+	}
+	return out, err
+}
+
+func (d *Device) selectTarget(e Event, expected uint64) (*Engine, error) {
+	switch e.Op {
+	case Check, Checkpoint, Disable, Invalidate:
+		return nil, nil
+	case Observe:
+		if !e.Target.valid() {
+			return nil, ErrRejected
+		}
+		for _, m := range d.targets {
+			r := m.live
+			if r.Target == e.Target {
+				return m, nil
+			}
+			if r.Phase == Denied && r.Target.Source == e.Target.Source {
+				return nil, ErrRejected
+			}
+		}
+		if d.count(Granted) > 0 {
+			return nil, ErrRejected
+		}
+		if d.count(Pending) >= MaxCandidates {
+			return nil, ErrCandidatesFull
+		}
+		return d.add(Record{}), nil
+	}
+	if expected != d.review.Version {
+		return nil, ErrConflict
+	}
+	for _, m := range d.targets {
+		if m.live.Ref == e.Ref {
+			if e.Target != (Target{}) && e.Target != m.live.Target {
+				return nil, ErrRejected
+			}
+			return m, nil
+		}
+	}
+	return nil, ErrConflict
+}
+
+func (d *Device) act(m *Engine, e Event, env Environment) error {
+	if e.Op == Approve && d.count(Granted) > 0 {
+		return ErrConflict
+	}
+	if e.Op == Deny && d.count(Denied) >= MaxDenials {
+		return ErrDenialsFull
+	}
+	if e.Op == Dispatch || e.Op == Acknowledge {
+		r := &d.review
+		if m.live.Phase != Pending || env.Session == "" || e.Session != env.Session || !e.Cap.IsZero() {
+			return ErrRejected
+		}
+		if e.Op == Acknowledge {
+			if m.presented != m.live.Ref {
+				return ErrRejected
+			}
+			r.Acknowledged = true
+			return nil
+		}
+		if r.Acknowledged || r.Attempts >= attemptLimit || m.clock.early.Before(r.RetryAt) {
+			return ErrRejected
+		}
+		r.Attempts++
+		r.RetryAt = m.clock.late.Add(retryDelay)
+		return nil
+	}
+	if _, err := m.transition(e, env, d.review.Attempts > 0); err != nil {
+		return err
+	}
+	if e.Op == Approve || e.Op == Deny {
+		for _, other := range d.targets {
+			if other.live.Phase == Pending && (e.Op == Approve || other.live.Target.Source == m.live.Target.Source) {
+				if err := other.write(Invalidate, Record{}, e.Actor); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
