@@ -108,6 +108,12 @@ missing row, roll back the batch and retire the owner. Expire one candidate
 while checkpointing another in the same review; reopen and verify both
 the terminal timestamp and surviving deadline at nanosecond precision.
 
+The disposable [Clevis client](../scripts/clevis/Containerfile) pins the
+Debian 13 build of source `clevis 20-1` for each native architecture.
+[The first private rehearsal](https://github.com/tangguard/tangguard/actions/runs/50540682328)
+completed the AMD64 build but ARM64 required the `+b1` binary rebuild.
+Verify both native jobs before promoting a candidate.
+
 TG-007: `./scripts/dev runtime-check` exercises the Unix socket CLI and
 confined worker with disposable Clevis plaintext. Require 100 pending POSTs
 to return 403 with a stable selector, verify local denial and approval in
