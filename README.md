@@ -1,8 +1,24 @@
 # TangGuard
 
-TangGuard is a proposed server for network-bound disk encryption with [Clevis](https://github.com/latchset/clevis) and [Tang](https://github.com/latchset/tang). Each device gets its own Tang URL and keys. A policy can restrict source networks, require human approval, or combine both.
+TangGuard is a standalone server for network-bound disk encryption with
+[Clevis](https://github.com/latchset/clevis) and [Tang](https://github.com/latchset/tang).
+It gives each device independent Tang keys and a URL, checks the source
+network and can require a human decision before forwarding to upstream Tang.
 
-**Early development.** The Linux CLI validates configuration files and [initializes storage](docs/specifications/storage.md#offline-cli). The daemon verifies pinned storage and serves [local administration](docs/specifications/administration.md), including [device provisioning and Clevis command generation](docs/specifications/devices.md#local-provisioning). The [HTTP listener](docs/specifications/devices.md#recovery-http-ingress) supports unattended recovery and [manual CLI approval](docs/specifications/administration.md#local-recovery-decisions). External approval backends are planned. Use disposable test data only. See [development and CI](docs/development.md) and the [roadmap](ROADMAP.md).
+> **Experimental — Alpha 1.** Use disposable plaintext only. No live disk
+> bindings. Production qualification and independent security review are
+> outstanding. [Report security concerns privately](SECURITY.md).
+
+Start with the [installation and disposable Clevis test](docs/alpha.md)
+for Podman Quadlet or Compose. The Linux CLI handles [storage initialization](docs/specifications/storage.md#offline-cli)
+and [device provisioning](docs/specifications/devices.md#local-provisioning).
+Choose unattended recovery or [manual approval](docs/specifications/administration.md#local-recovery-decisions).
+The first protected attempt returns 403. Approving a request permits a
+later matching retry, by default once within 120 seconds. Source addresses
+are constraints, not device identities: clients behind NAT can share an IP.
+External backends and Home Assistant are [planned](ROADMAP.md).
+
+## Build from source
 
 With Git and rootless Podman or Docker (see [runtime image and first-run instructions](docs/development.md#runtime-image)):
 
@@ -25,10 +41,8 @@ The [standalone design](docs/decisions/0023-standalone-transport.md) needs one c
 
 ## Find the right document
 
-- [Private Alpha 1: installation and disposable Clevis test](docs/alpha.md)
-
 - [Secure engineering standard](docs/secure-engineering.md) · [Dependency register and update policy](docs/dependencies.md)
-- [GitHub governance and public v1 launch checklist](docs/github-governance.md)
+- [GitHub governance and public launch checklist](docs/github-governance.md)
 - [Architecture and vocabulary](docs/architecture.md) · [Threat model](docs/threat-model.md) · [Decision records](docs/decisions/README.md)
 - [Security defaults, rotation reminders and their rationale](docs/security-defaults.md)
 - Server requirements: [devices and workers](docs/specifications/devices.md) · [authorization](docs/specifications/authorization.md) · [configuration and operations](docs/specifications/operations.md)

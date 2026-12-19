@@ -11,9 +11,10 @@ the [authorization baseline](docs/research/TG-006-resources.md) into
 [release qualification](https://github.com/tangguard/tangguard/issues/74).
 The capacity limits remain provisional.
 
-These are private readiness checkpoints until public v1, not a requirement
-to publish packages or synchronize version strings across repositories.
-Track exact component revisions for each candidate.
+The server opens for experimental testing at Alpha 1. Public availability
+does not authorize a production pilot. Keep the Python and Home Assistant
+repositories private until separate reviews and owner decisions at their
+respective milestones. Track exact component revisions for each candidate.
 
 | Target | Exit evidence |
 |---|---|
@@ -92,6 +93,15 @@ protected recovery exercises the complete server path with the local CLI.
 Use the [authorization contract](docs/specifications/authorization.md),
 [source-scoped decisions](docs/decisions/0041-source-scoped-decisions.md)
 and [verification gates](docs/testing.md) for all three steps.
+
+## Public server Alpha 1
+
+Before opening the repository, complete the [disclosure audit](https://github.com/tangguard/tangguard/issues/108)
+and [private rehearsal](https://github.com/tangguard/tangguard/issues/102).
+After owner approval, verify [public protections and reporting](https://github.com/tangguard/tangguard/issues/106)
+and [publish verified source and images](https://github.com/tangguard/tangguard/issues/107).
+Keep deployment qualification, independent security review and a separate
+pilot decision mandatory before stable v1.
 
 ## M4 — Protocol
 
