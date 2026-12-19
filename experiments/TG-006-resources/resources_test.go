@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/pprof"
 	"slices"
 	"strings"
 	"sync"
@@ -132,6 +133,29 @@ func seedReviews(t *testing.T, s *Store, ds []Device, p loadProfile, env auth.En
 	labCheck(tx.Commit())
 }
 
+func labProfile() func() {
+	dir := os.Getenv("TG_METERS")
+	if dir == "" {
+		return func() {}
+	}
+	heap := func(name string) {
+		runtime.GC()
+		file, err := os.Create(filepath.Join(dir, name))
+		labCheck(err)
+		labCheck(pprof.WriteHeapProfile(file))
+		labCheck(file.Close())
+	}
+	heap("before")
+	file, err := os.Create(filepath.Join(dir, "cpu"))
+	labCheck(err)
+	labCheck(pprof.StartCPUProfile(file))
+	return func() {
+		pprof.StopCPUProfile()
+		labCheck(file.Close())
+		heap("after")
+	}
+}
+
 func TestResourceLab(t *testing.T) {
 	name := os.Getenv("TG_PROFILE")
 	p, ok := profiles[name]
@@ -209,8 +233,12 @@ func TestResourceLab(t *testing.T) {
 		labCheck(s.conn.QueryRowContext(t.Context(), "SELECT count(*) FROM interaction_summaries").Scan(&count))
 		labRequire(count == 1024)
 	}
+	full := os.Getenv("FULL_VIEW") == "1"
+	fmt.Println("full_view", full)
+	stop := labProfile()
+	labMemory("before_retries")
 	if name == "live" {
-		labLive(t, a, ds, f, &env)
+		labLive(t, a, ds, f, &env, full)
 	}
 	var flush, wave []time.Duration
 	for round := 0; round < p.rounds; round++ {
@@ -219,9 +247,15 @@ func TestResourceLab(t *testing.T) {
 		start := time.Now()
 		for j := 0; j < p.pending; j++ {
 			d := ds[j%len(ds)]
-			out, err := a.Apply(d.ID, auth.Event{Op: auth.Observe, Target: labTarget(d, j/len(ds))}, 0)
-			labCheck(err)
-			labRequire(out.Dirty && !out.Send && !out.Forward)
+			target := labTarget(d, j/len(ds))
+			if full {
+				out, err := a.Apply(d.ID, auth.Event{Op: auth.Observe, Target: target}, 0)
+				labCheck(err)
+				labRequire(out.Dirty && !out.Send && !out.Forward)
+			} else {
+				labCheck(a.Observe(d.ID, target))
+				labRequire(a.dirty[d.ID])
+			}
 		}
 		wave = append(wave, time.Since(start))
 		start = time.Now()
@@ -234,6 +268,7 @@ func TestResourceLab(t *testing.T) {
 	labStats("retries", wave)
 	labStats("flush", flush)
 	labMemory("steady")
+	stop()
 	if p.pending >= 8*len(ds) {
 		// Different key at an eligible address, then an explicitly denied IP.
 		d := ds[0]
@@ -338,7 +373,7 @@ func labPressure(a *Authorization, d Device, env *auth.Environment) {
 }
 
 // Use a barrier per second so the injected clock cannot change during Apply.
-func labLive(t *testing.T, a *Authorization, ds []Device, f config.File, env *auth.Environment) {
+func labLive(t *testing.T, a *Authorization, ds []Device, f config.File, env *auth.Environment, full bool) {
 	start := time.Now()
 	var waves, ticks []time.Duration
 	for round := 0; round < 121; round++ {
@@ -351,6 +386,10 @@ func labLive(t *testing.T, a *Authorization, ds []Device, f config.File, env *au
 		for _, d := range ds {
 			wg.Go(func() {
 				<-gate
+				if !full {
+					labCheck(a.Observe(d.ID, labTarget(d, 0)))
+					return
+				}
 				out, err := a.Apply(d.ID, auth.Event{Op: auth.Observe, Target: labTarget(d, 0)}, 0)
 				labCheck(err)
 				labRequire(!out.Forward && !out.Send && len(out.Targets) == 2)
@@ -366,6 +405,10 @@ func labLive(t *testing.T, a *Authorization, ds []Device, f config.File, env *au
 		close(gate)
 		wg.Wait()
 		waves = append(waves, time.Since(before))
+		for _, d := range ds {
+			review := a.devices[d.ID]
+			labRequire(len(review.targets) == 2 && review.primary().Current.Last == env.Clock.UTC)
+		}
 		before = time.Now()
 		labCheck(a.tick())
 		ticks = append(ticks, time.Since(before))
