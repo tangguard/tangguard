@@ -113,14 +113,14 @@ func TestAssignmentInvalidation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			lease, err := l.s.admit(t.Context(), l.f, l.d.ID, netip.MustParseAddr("192.0.2.1"), p, nil)
+			lease, err := l.s.admit(t.Context(), l.f, l.d.ID, netip.MustParseAddr("192.0.2.1"), p)
 			if lease != nil {
 				l.s.workers.release(lease)
 			}
 			if p.Advertisement() && err != nil || !p.Advertisement() && err != ErrDenied {
 				t.Fatal(req.Method, err)
 			}
-			other, err := l.s.admit(t.Context(), l.f, l.d.ID, netip.MustParseAddr("192.0.2.2"), p, nil)
+			other, err := l.s.admit(t.Context(), l.f, l.d.ID, netip.MustParseAddr("192.0.2.2"), p)
 			if err != nil {
 				t.Fatal("unrelated address blocked", err)
 			}

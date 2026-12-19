@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"context"
 	"fmt"
 	"net/netip"
 	"testing"
@@ -124,95 +123,16 @@ func TestProtectedAdvertisement(t *testing.T) {
 	a := config.Assignment{Mode: "required", BackendID: "backend", Sources: []netip.Prefix{
 		netip.MustParsePrefix("192.0.2.1/32"), netip.MustParsePrefix("2001:db8::1/128"),
 	}}
-	debit := func(string, netip.Addr, config.Assignment) bool { t.Fatal("advertisement spent grant"); return false }
 	for _, prefix := range a.Sources {
 		source := prefix.Addr()
-		if _, err := s.pin(ctx, d, source.Next(), a, p, debit); err != ErrDenied {
+		if _, err := s.pin(ctx, d, source.Next(), a, p); err != ErrDenied {
 			t.Fatal("source bypass", err)
 		}
-		l, err := s.pin(ctx, d, source, a, p, debit)
+		l, err := s.pin(ctx, d, source, a, p)
 		if err != nil {
 			t.Fatal(err)
 		}
 		s.workers.release(l)
-	}
-}
-
-func TestProtectedDebit(t *testing.T) {
-	s, f := setupDevices(t)
-	ctx := t.Context()
-	ds, _, err := s.Devices(ctx, f, Request{Action: "create", Name: "fixture", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := ds[0]
-	// Backend enrollment is not available yet. Exercise the admission boundary
-	// with a synthetic protected assignment and a single-use grant.
-	a := config.Assignment{Mode: "required", BackendID: "backend", Sources: []netip.Prefix{netip.MustParsePrefix("192.0.2.1/32")}}
-	source := a.Sources[0].Addr()
-	p, err := (worker.Request{Method: "POST", Path: "/rec/" + d.Exchange, ContentType: "application/jwk+json", Body: []byte("{}")}).Prepare()
-	if err != nil {
-		t.Fatal(err)
-	}
-	calls := 0
-	if l, err := s.pin(ctx, d, source, a, p, nil); l != nil || err != ErrDenied {
-		t.Fatal("protected recovery admitted without grant authority")
-	}
-	debit := func(id string, ip netip.Addr, got config.Assignment) bool {
-		if id != d.ID || ip != source || got.BackendID != a.BackendID {
-			t.Error("wrong authority")
-		}
-		calls++
-		return calls == 1
-	}
-	var last *lease
-	for i := range 7 {
-		l, err := s.workers.reserve(ctx, fmt.Sprint(i), approved)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if i == 6 {
-			last = l
-		} else {
-			defer s.workers.release(l)
-		}
-	}
-	check := func(ctx context.Context, d Device, want error) {
-		t.Helper()
-		l, err := s.pin(ctx, d, source, a, p, debit)
-		if l != nil {
-			s.workers.release(l)
-		}
-		if err != want {
-			t.Fatalf("got %v want %v", err, want)
-		}
-	}
-	check(ctx, d, ErrCapacity)
-	s.workers.release(last)
-	bad := d
-	bad.Exchange = d.Signing
-	check(ctx, bad, ErrKeys)
-	cancelled, cancel := context.WithCancel(ctx)
-	cancel()
-	check(cancelled, d, context.Canceled)
-	if calls != 0 {
-		t.Fatal("spent before admission")
-	}
-	// Lose the client after spending the only grant. The failed exchange
-	// must not restore authority or consume a second grant automatically.
-	l, err := s.pin(ctx, d, source, a, p, debit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.cancel()
-	_, err = p.Run(l.ctx, l.fd)
-	s.workers.release(l)
-	if err != context.Canceled || calls != 1 {
-		t.Fatal("unexpected post-debit result", err, calls)
-	}
-	check(ctx, d, ErrDenied)
-	if calls != 2 || len(s.workers.active) != 6 {
-		t.Fatal("debit or release", calls)
 	}
 }
 
@@ -228,7 +148,7 @@ func TestDrainBeforePurge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := s.admit(ctx, f, d.ID, netip.MustParseAddr("192.0.2.1"), p, nil)
+	l, err := s.admit(ctx, f, d.ID, netip.MustParseAddr("192.0.2.1"), p)
 	if err != nil {
 		t.Fatal(err)
 	}

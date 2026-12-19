@@ -2,12 +2,15 @@ package storage
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"net/netip"
 	"os"
 	"slices"
 	"sync"
 
+	auth "github.com/tangguard/tangguard/internal/authorization"
 	"github.com/tangguard/tangguard/internal/config"
 	"github.com/tangguard/tangguard/internal/worker"
 )
@@ -15,6 +18,7 @@ import (
 var (
 	ErrCapacity = errors.New("worker_capacity")
 	ErrDenied   = errors.New("worker_denied")
+	ErrSpent    = errors.New("worker_debit_suppressed")
 )
 
 type traffic uint8
@@ -24,10 +28,6 @@ const (
 	approved
 	unattended
 )
-
-// Debit must atomically recheck and spend one matching live grant. It runs
-// under Store.mu: no I/O or calls back into Store. No debit means no approval.
-type Debit func(id string, source netip.Addr, assignment config.Assignment) bool
 
 type lease struct {
 	id     string
@@ -107,7 +107,7 @@ func (a *admission) drain(id string) {
 
 // Exchange takes the daemon's active configuration and verified source, never
 // a client-selected priority. Pending approval retries belong upstream.
-func (s *Store) Exchange(ctx context.Context, f config.File, id string, source netip.Addr, r worker.Request, debit Debit) (worker.Response, error) {
+func (s *Store) Exchange(ctx context.Context, f config.File, id string, source netip.Addr, r worker.Request) (worker.Response, error) {
 	p, err := r.Prepare()
 	if err != nil {
 		return worker.Response{}, err
@@ -124,7 +124,7 @@ func (s *Store) Exchange(ctx context.Context, f config.File, id string, source n
 	if full {
 		return worker.Response{}, ErrCapacity
 	}
-	l, err := s.admit(ctx, f, id, source, p, debit)
+	l, err := s.admit(ctx, f, id, source, p)
 	if err != nil {
 		return worker.Response{}, err
 	}
@@ -132,7 +132,7 @@ func (s *Store) Exchange(ctx context.Context, f config.File, id string, source n
 	return p.Run(l.ctx, l.fd)
 }
 
-func (s *Store) admit(ctx context.Context, f config.File, id string, source netip.Addr, p worker.Prepared, debit Debit) (*lease, error) {
+func (s *Store) admit(ctx context.Context, f config.File, id string, source netip.Addr, p worker.Prepared) (*lease, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -170,10 +170,10 @@ func (s *Store) admit(ctx context.Context, f config.File, id string, source neti
 	if err != nil {
 		return nil, err
 	}
-	return s.pin(ctx, d, source, all[id], p, debit)
+	return s.pin(ctx, d, source, all[id], p)
 }
 
-func (s *Store) pin(ctx context.Context, d Device, source netip.Addr, a config.Assignment, p worker.Prepared, debit Debit) (*lease, error) {
+func (s *Store) pin(ctx context.Context, d Device, source netip.Addr, a config.Assignment, p worker.Prepared) (*lease, error) {
 	if source.Is4In6() || source.Zone() != "" || !slices.ContainsFunc(a.Sources, func(n netip.Prefix) bool { return n.Contains(source) }) {
 		return nil, ErrDenied
 	}
@@ -183,7 +183,11 @@ func (s *Store) pin(ctx context.Context, d Device, source netip.Addr, a config.A
 		class = advertisement
 	case a.Mode == "none":
 		class = unattended
-	case a.Mode == "required" && debit != nil:
+	case a.Mode == "required" && s.authorization != nil:
+		review := s.authorization.devices[d.ID]
+		if review == nil || review.primary().Current.Phase != auth.Granted {
+			return nil, ErrDenied
+		}
 		class = approved
 	default:
 		return nil, ErrDenied
@@ -195,13 +199,67 @@ func (s *Store) pin(ctx context.Context, d Device, source netip.Addr, a config.A
 	l.fd, err = s.openGeneration(d)
 	if err == nil {
 		err = l.ctx.Err()
-		if err == nil && class == approved && !debit(d.ID, source, a) {
-			err = ErrDenied
+		if err == nil && class == approved {
+			err = s.debit(l.ctx, d, a, auth.Target{Source: source, Key: p.ExchangeKey()})
 		}
 	}
 	if err != nil {
 		s.workers.release(l)
+		if err == ErrUncertain && s.conn != nil {
+			return nil, s.poison()
+		}
 		return nil, err
 	}
 	return l, nil
+}
+
+// protectedPolicy binds authority to the pinned installation, inventory and
+// effective assignment, never to the mutable device alias or audit revision.
+// The session resolver must supply this same policy when creating a review.
+func (s *Store) protectedPolicy(d Device, a config.Assignment) (auth.Policy, error) {
+	raw, err := json.Marshal(struct {
+		Instance, Generation, Signing, Exchange, Policy string
+		Sources                                         []netip.Prefix
+	}{s.info.InstanceID, d.Generation, d.Signing, d.Exchange, d.Policy, a.Sources})
+	if err != nil {
+		return auth.Policy{}, ErrInvalid
+	}
+	sum := sha256.Sum256(raw)
+	return auth.Policy{Device: d.ID, Backend: a.BackendID, Binding: b64.EncodeToString(sum[:]), Timing: a.Timing}, nil
+}
+
+// Called only under Store.mu with capacity and a verified descriptor held.
+// The engine resamples session, policy and time before and after the commit.
+func (s *Store) debit(ctx context.Context, d Device, assignment config.Assignment, target auth.Target) error {
+	a := s.authorization
+	review := a.devices[d.ID]
+	grant := review.primary().Current
+	policy, err := s.protectedPolicy(d, assignment)
+	if err != nil {
+		return err
+	}
+	if grant.Target != target || target.Key != d.Exchange || grant.Policy != policy {
+		return ErrDenied
+	}
+	session := a.resolve(d.ID).Session
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	out, err := a.transition(d.ID, auth.Event{
+		Op: auth.Debit, Ref: grant.Ref, Target: target, Session: session, Canceled: ctx.Done(),
+	}, review.header.Version)
+	switch {
+	case err == ErrUncertain:
+		return err
+	case out.Debited && (err != nil || !out.Forward || ctx.Err() != nil):
+		return ErrSpent
+	case err == auth.ErrRejected || err == auth.ErrConflict:
+		return ErrDenied
+	case err != nil:
+		return err
+	case !out.Debited || !out.Forward:
+		return ErrDenied
+	default:
+		return nil
+	}
 }

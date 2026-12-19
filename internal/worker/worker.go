@@ -143,14 +143,25 @@ func (w *capped) Write(p []byte) (int, error) {
 type Prepared struct {
 	data  []byte
 	limit int
+	key   string
 }
 
 func (r Request) Prepare() (Prepared, error) {
 	data, limit, err := r.wire()
-	return Prepared{data, limit}, err
+	if err != nil {
+		return Prepared{}, err
+	}
+	p := Prepared{data: data, limit: limit}
+	if r.Method == "POST" {
+		p.key = r.Path[len("/rec/"):]
+	}
+	return p, nil
 }
 
 func (p Prepared) Advertisement() bool { return p.limit == advertisementLimit }
+
+// ExchangeKey is the exact validated POST suffix, empty for advertisements.
+func (p Prepared) ExchangeKey() string { return p.key }
 
 // Run borrows a verified generation descriptor until the child is reaped.
 // The caller owns admission, generation lifetime and shutdown cancellation.

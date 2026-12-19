@@ -28,7 +28,7 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, err := h.forward(r.Context(), x)
 	switch err {
-	case storage.ErrNotFound, storage.ErrDisabled, storage.ErrDenied:
+	case storage.ErrNotFound, storage.ErrDisabled, storage.ErrDenied, storage.ErrSpent:
 		w.WriteHeader(http.StatusForbidden)
 	case nil:
 		// The worker already validated status, media type, framing and body.

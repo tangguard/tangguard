@@ -171,9 +171,13 @@ The confined worker selects the signing key; an unknown thumbprint returns
 Capacity exhaustion, unhealthy keys and worker failures return 503. Each
 request is independent; do not retry or use another device's keys.
 
-POST uses the same admission path. Only an enabled device with a matching
-source and explicit `approval.mode: none` can recover. Without grant authority,
-protected POSTs return 403. Forward at most once to the selected generation.
+POST requires an enabled registration and an allowed, non-denied source.
+Unattended recovery requires explicit `approval.mode: none`. Protected
+recovery requires a committed permit for the exact prepared POST key and
+source. Missing or mismatched authority returns 403, as does a committed
+debit whose final eligibility check fails. Uncertain writes return 503.
+Production protected recovery remains closed pending authenticated sessions
+and qualified time. Forward at most once to the selected generation.
 Return the validated `application/jwk+json` body unchanged on success, 404
 for an unknown exchange key or 400 for an invalid recovery object. A client
 disconnect cancels the exchange. Never log the body or retry on failure.

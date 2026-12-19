@@ -122,6 +122,16 @@ func (a *Authorization) Apply(id string, e auth.Event, expected uint64) (auth.De
 // The returned targets belong to the store and are valid only under Store.mu
 // until the next transition for this device.
 func (a *Authorization) apply(id string, e auth.Event, expected uint64) (auth.DeviceResult, error) {
+	out, err := a.transition(id, e, expected)
+	if err == ErrUncertain && a.outer == nil && a.store.conn != nil {
+		return auth.DeviceResult{}, a.store.poison()
+	}
+	return out, err
+}
+
+// transition leaves retirement to the caller. A worker admission must
+// release its own reservation before poison can drain the worker pool.
+func (a *Authorization) transition(id string, e auth.Event, expected uint64) (auth.DeviceResult, error) {
 	s := a.store
 	if s.conn == nil {
 		return auth.DeviceResult{}, ErrUncertain
@@ -162,9 +172,6 @@ func (a *Authorization) apply(id string, e auth.Event, expected uint64) (auth.De
 	}
 	out, err := d.engine.ApplyActiveInto(e, expected, d.targets)
 	if err == auth.ErrUncertain {
-		if a.outer == nil && s.conn != nil {
-			return auth.DeviceResult{}, s.poison()
-		}
 		return auth.DeviceResult{}, ErrUncertain
 	}
 	// Early rejections carry no snapshot. Never drop a live restriction.

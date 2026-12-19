@@ -108,6 +108,21 @@ missing row, roll back the batch and retire the owner. Expire one candidate
 while checkpointing another in the same review; reopen and verify both
 the terminal timestamp and surviving deadline at nanosecond precision.
 
+TG-006C.4 uses disposable registrations and an injected protected assignment
+at the storage admission boundary. Race 100 callers for one permit. Check
+the committed summary before execution, preserve partial budgets across
+reopen, and race disablement and denial against consumption. Test changed
+scope, wrong key and source, capacity, broken inventory and cancellation.
+Move expiry and disconnect across commit. Force a deferred SQLite constraint
+failure with another worker active; require drain without self-deadlock,
+no forwarding and reconciliation on reopen.
+
+Run `./scripts/test-worker` with the disposable RFC-001 image. In addition
+to the unattended Clevis round trip, `TestProtectedWorkerFixture` sends
+the winning prepared request to the confined Tang executable and requires
+HTTP 200 with a JWK response. Reopen and reject reuse. Protected HTTP
+orchestration and backend authentication are separate integration gates.
+
 Repeat across disconnect, process death, planned container replacement and
 host reboot. Require zero protected forwards until the same backend is
 freshly ready. Reconcile one acknowledged interaction without a second
