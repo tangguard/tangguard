@@ -1,0 +1,145 @@
+# Private Alpha 1: test a CLI-approved Clevis recovery
+
+Use the files from the same prerelease as the image. Choose **one** engine
+on a disposable Linux AMD64 or ARM64 host with synchronized time, Landlock
+ABI 6 or later, seccomp, Clevis with the Tang pin, and `jq`. This is a
+loopback demonstration with synthetic plaintext, not a disk binding.
+No Home Assistant, external approval service or certificates are needed.
+The [host qualification matrix](https://github.com/tangguard/tangguard/issues/74)
+and independent security review are outstanding.
+
+## Get the image
+
+Start in the matching source checkout. Set `engine=podman` for Podman or
+`engine=docker` for Compose. For the system Quadlet and rootful Docker,
+use a root shell throughout, without UID remapping. For rootless Podman use
+your own account. Authenticate to `ghcr.io` as the account running the
+engine using a credential helper or interactive login with a classic GitHub
+token limited to `read:packages`. You need read access to both private
+resources. Do not put credentials in the installation.
+
+```sh
+examples="$PWD/examples/alpha"
+image=ghcr.io/tangguard/tangguard:0.1.0-alpha.1
+"$engine" login ghcr.io
+"$engine" pull "$image"
+"$engine" run --rm --network=none "$image" version --json
+```
+
+Check the version and revision against the release. For digest pinning
+verify the [release assets](release.md#private-alpha-operator-runbook)
+and replace the entire image reference in the commands and service
+definition with `ghcr.io/tangguard/tangguard@sha256:<index hash>`.
+
+## Initialize once
+
+Rootless Podman (requires `pasta`, subordinate IDs and a user systemd instance):
+
+```sh
+mkdir -m 700 "$HOME/tangguard" && cd "$HOME/tangguard"
+podman run --rm --network=none --userns=keep-id:uid=10001,gid=10001 \
+  -v "$PWD:/install:Z" -w /install "$image" init
+```
+
+Alternatively, system Podman or Docker Compose, on a fresh host with
+`/srv/tangguard` absent. The image runs as `10001:10001` in all three cases:
+
+```sh
+mkdir -m 700 /srv/tangguard && cd /srv/tangguard
+chown 10001:10001 /srv/tangguard
+"$engine" run --rm --network=none -v "$PWD:/install:Z" -w /install "$image" init
+chown root:root /srv/tangguard
+```
+
+Stop on any error. Record the printed UUID separately. From the new
+installation directory, replace `UUID_FROM_INIT` below and install the
+[manual policy](../examples/alpha/config.yaml). Overwrite only the newly
+generated starter configuration, retaining its owner and mode.
+
+```sh
+umask 077
+printf '%s\n' 'TANGGUARD_INSTANCE_ID=UUID_FROM_INIT' > instance.env
+cat "$examples/config.yaml" > config.yaml
+```
+
+## Start one service
+
+- [Rootless Quadlet](../examples/alpha/rootless/tangguard.container):
+
+  ```sh
+  cp "$examples/rootless/tangguard.container" .
+  mkdir -p "$HOME/.config/containers/systemd"
+  ln -s "$PWD/tangguard.container" "$HOME/.config/containers/systemd/"
+  systemctl --user daemon-reload
+  systemctl --user start tangguard.service
+  ```
+
+  Enable lingering for this user if testing unattended startup.
+- [System Quadlet](../examples/alpha/system/tangguard.container):
+
+  ```sh
+  cp "$examples/system/tangguard.container" .
+  mkdir -p /etc/containers/systemd
+  ln -s "$PWD/tangguard.container" /etc/containers/systemd/
+  systemctl daemon-reload
+  systemctl start tangguard.service
+  ```
+
+- [Docker Compose v2](../examples/alpha/compose.yaml):
+
+  ```sh
+  cp "$examples/compose.yaml" .
+  docker compose config --quiet
+  docker compose up -d
+  ```
+
+## Test one permit
+
+Run on the same host. Only port 9090 on IPv4 loopback is published.
+The example accepts any IPv4 candidate for this disposable protected
+registration because the engine can translate the loopback address.
+Do not expose it externally. For external tests first verify
+[source preservation](deployment/podman-networking.md) and narrow the CIDR.
+
+```sh
+ctl() { "$engine" exec tangguard tangguardctl "$@"; }
+ctl status
+cfg=$(ctl device create demo --policy manual --allow-source 0.0.0.0/0 --json |
+  jq -ec '.binding.config')
+jwe=$(printf '%s' 'alpha test' | clevis encrypt tang "$cfg")
+printf '%s' "$jwe" | clevis decrypt
+ctl device requests list demo
+```
+
+The first decrypt must fail with HTTP 403. Check the source, then replace
+`REQUEST_ID` with the displayed selector. Run within 120 seconds of the
+attempt. The next decrypt should print `alpha test`; repeating it must fail.
+
+```sh
+ctl device requests approve demo REQUEST_ID
+printf '%s' "$jwe" | clevis decrypt
+printf '%s' "$jwe" | clevis decrypt
+ctl device requests list demo
+```
+
+To try denial, use the new ID with `ctl device requests deny demo REQUEST_ID`.
+Check `ctl device denials list demo` after restarting the service.
+[Reversal and clear](specifications/administration.md#local-recovery-decisions)
+are distinct operations.
+
+## Update and back up
+
+Stop the selected service with `systemctl --user stop tangguard`,
+`systemctl stop tangguard` or `docker compose down`. Back up the entire
+installation directory privately with ownership and modes preserved,
+including the unit or Compose file, config, pin, database and all keys.
+Keep an independent record of the expected UUID and image digest. Follow
+the [restore and fencing rules](deployment/backup-and-restore.md); never
+start two copies. Do not initialize over missing or damaged state.
+
+For a later test release, verify and pull its exact image, change `Image=`
+or `image:`, then reload systemd and start the unit or run `docker compose
+up -d`. Check `ctl status`, `ctl version` and the same ciphertext after
+approval. Image rollback cannot undo a storage migration. The `alpha` tag
+moves; these examples deliberately pin a version. Automatic updates and
+rollback still require qualification.

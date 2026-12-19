@@ -1,0 +1,26 @@
+services:
+  tangguard:
+    image: ghcr.io/tangguard/tangguard:0.1.0-alpha.1
+    container_name: tangguard
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:9090:9090"
+    env_file: ./instance.env
+    tmpfs:
+      - /run/tangguard:rw,noexec,nosuid,nodev,size=1m,mode=0700,uid=10001,gid=10001
+    volumes:
+      - type: bind
+        source: ./config.yaml
+        target: /etc/tangguard/config.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+          selinux: Z
+      - type: bind
+        source: ./data
+        target: /var/lib/tangguard
+        bind:
+          create_host_path: false
+          selinux: Z
