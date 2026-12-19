@@ -2,6 +2,11 @@
 
 This is the shared design contract. Message names and fields remain provisional until M4 fixtures and compatibility tests exist. The server owns policy, time and permits. A backend authenticates the operator locally.
 
+[ADR-0041](../decisions/0041-source-scoped-decisions.md) requires candidate
+identity and independent source decisions. The single-target examples below
+predate that change. Never infer the selected IP from a device ID or list
+position. Optional ASN and organization labels are display context only.
+
 **PKI-001.** The backend initiates WSS to a dedicated native Go mTLS listener. Both peers MUST use explicitly provisioned private trust anchors, verify certificate purpose and validity, and reject untrusted chains without falling back to system roots. The backend verifies the server DNS name or IP against its SAN. TangGuard requires a distinct client certificate, mapped to an enabled registration. Never accept identity from a forwarded certificate header or a claimed JSON ID. No plaintext or insecure mode.
 
 Follow [manual enrollment](../deployment/private-pki.md) with the default offline CLI issuer or an external private CA. Provision anchors through an authenticated channel **before** first connection. Generate keys locally, transfer only CSRs for signing and keep CA signing keys outside the service. Require TLS 1.3, explicit server/client authentication purpose, server SAN matching and fresh handshakes without session tickets. After chain validation require the client leaf's SHA-256 DER fingerprint to map uniquely to an enabled registration before upgrade. Resolve permissions locally. Reject expired, retired and ambiguous pins.

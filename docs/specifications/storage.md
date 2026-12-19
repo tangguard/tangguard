@@ -67,10 +67,14 @@ Resolve each worker against one committed, read-only generation. Keep old genera
 Evaluate all applicable prohibitions before approval or unattended recovery:
 
 - Invalid storage, absent or retired registration, local disable, suspension, invalid inventory, missing policy or source mismatch blocks recovery. Local policy defines the maximum permission. If future remote suspension is enabled, store it separately and require both local and remote restrictions to be lifted. A remote resume cannot undo a local suspension or revocation.
-- Active explicit denial blocks recovery for that device across source, alias and policy changes. Clearing it does not lift other restrictions. A protected policy also requires a ready, authorized, unrevoked backend and a matching live grant. Unattended policies have no backend dependency.
+- Under [ADR-0041](../decisions/0041-source-scoped-decisions.md), explicit denial blocks the device's recovery from the exact denied IP across keys, source rule changes, aliases and policies. Clearing it does not lift other restrictions. A protected policy also requires a ready, authorized, unrevoked backend and a matching live grant. Unattended policies have no backend dependency.
 - Invalidate pending interactions and grants on applicable policy or permission changes. Serialize against final grant consumption; already forwarded work cannot be recalled. Apply the [restore rules](../deployment/backup-and-restore.md) before standby promotion.
 
 ## Server approval records
+
+The following describes schema 5, which still enforces a device-wide denial.
+The source-scoped design requires a migration before use. Never reinterpret
+an existing prohibition as applying to just its original address.
 
 Schema 5 adds two empty strict tables without changing registration IDs,
 keys, purge intents or administrative revisions. `interactions` holds one
