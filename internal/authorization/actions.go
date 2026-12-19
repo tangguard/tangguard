@@ -7,7 +7,7 @@ const (
 	retryDelay   = 10 * time.Second
 )
 
-func (m *Engine) action(e Event, env Environment) error {
+func (m *Engine) action(e Event, env Environment, dispatched bool) error {
 	r := m.live
 	switch e.Op {
 	case Dispatch:
@@ -20,7 +20,7 @@ func (m *Engine) action(e Event, env Environment) error {
 	case Present:
 		// The transport marks presentation on this session, including
 		// silent reconciliation. Reservation alone cannot enable decisions.
-		if r.Phase == Pending && r.Attempts == 0 {
+		if r.Phase == Pending && r.Attempts == 0 && !dispatched {
 			return ErrRejected
 		}
 		m.presented = r.Ref

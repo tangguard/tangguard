@@ -33,13 +33,33 @@ Per [ADR-0025](../decisions/0025-recovery-request-lifecycle.md) and [ADR-0031](.
 
 The same defaults apply to [redundant recovery](../deployment/independent-bindings.md). A negotiated [bounded approval](../protocol/README.md#optional-bounded-approval) can only shorten that grant. No backend decision can revive an expired request, bypass local restrictions or issue a permit for another registration.
 
-## Engine boundary (TG-006B)
+## Device review (TG-006C.3c)
 
-This describes the schema 5 implementation. ADR-0041 changes the contents
-of the device slot; the multi-candidate engine is pending.
+The [device engine](../../internal/authorization/device.go) stages target
+changes under a single registration lock. One review version covers the
+displayed set. Session actions must identify both that version and an
+exact target ID/version. A membership change or decision invalidates prior
+presentations, including single-source shortcuts. Activity checkpoints and
+delivery progress do not. Resolve all eligibility and inventory changes
+under the same ownership; never accept an arbitrary caller-supplied target.
+
+The notification ID, attempt count, retry deadline and acknowledgement are
+shared while any pending candidate survives. Removing the original candidate
+does not reset them. Present the updated review silently. Eight live
+source/key pairs are the provisional limit: expire first, then reject
+additional candidates without displacement. A denial removes all pending
+keys for that address. An approval retires every competing pending target.
+Neither action clears unrelated prohibitions.
+
+Compare the durable review and target preimages and commit all changes as
+one batch. A failed batch blocks the whole device until reconciliation.
+The schema 6 adapter still uses the single-target engine for each denial
+and one pending request or grant. Multi-candidate persistence is separate.
+
+## Target engine boundary (TG-006B)
 
 [`internal/authorization`](../../internal/authorization/engine.go) owns one serialized
-slot per device. The owner must supply current eligibility, a never-reused
+slot per target. The owner must supply current eligibility, a never-reused
 ready session with read/respond permission, separately checked override
 permission and a binding covering all relevant policy and credential changes.
 Serialize administrative changes with the slot. Apply invalidation before

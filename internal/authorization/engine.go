@@ -63,7 +63,7 @@ type Result struct {
 	Send, Forward     bool
 }
 
-// Engine owns one device slot. Callbacks run inside its lock; they must not
+// Engine owns one target. Callbacks run inside its lock; they must not
 // reenter the engine, acquire locks in reverse order or perform network I/O.
 type Engine struct {
 	mu          sync.Mutex
@@ -113,6 +113,17 @@ func (m *Engine) Apply(e Event) (Result, error) {
 		return Result{}, ErrUncertain
 	}
 	env := m.read()
+	before := m.live
+	out, err := m.transition(e, env, false)
+	if err != nil || (e.Op != Debit && e.Op != Dispatch) {
+		return out, err
+	}
+	return m.effect(e.Op, before, env, m.read(), out)
+}
+
+// transition can also stage a target change inside a device transaction.
+// Only the outermost owner may release effects, after its durable commit.
+func (m *Engine) transition(e Event, env Environment, dispatched bool) (Result, error) {
 	if env.Policy.Device != m.device {
 		return Result{}, ErrRejected
 	}
@@ -145,8 +156,6 @@ func (m *Engine) Apply(e Event) (Result, error) {
 	}
 	ready := validTime && env.Eligible && env.Session != "" && env.Policy.valid() &&
 		(m.live.Phase == Idle || env.Policy == m.live.Policy)
-	until := m.live.Until
-	bounded := m.live.Bounded
 	var err error
 	switch {
 	case !e.Cap.IsZero() && e.Op != Approve:
@@ -167,29 +176,28 @@ func (m *Engine) Apply(e Event) (Result, error) {
 	case e.Op == Debit:
 		err = m.debit(e.Target)
 	default:
-		err = m.action(e, env)
+		err = m.action(e, env, dispatched)
 	}
 	if m.blocked {
 		return Result{}, ErrUncertain
 	}
 	out := Result{Current: m.live, Recent: m.recent, Suspended: m.live.Phase != Idle && !ready}
-	if err != nil || (e.Op != Debit && e.Op != Dispatch) {
-		return out, err
-	}
+	return out, err
+}
 
+func (m *Engine) effect(op Operation, before Record, env, after Environment, out Result) (Result, error) {
 	// A commit can outlast the session or the grant. Never refund a
 	// committed debit or delivery attempt, even if its effect is suppressed.
-	after := m.read()
 	trusted := m.clock.sample(after.Clock)
-	if !trusted || !after.Eligible || after.Policy != env.Policy || (bounded && !after.Bounded) ||
-		after.Session != env.Session || !m.clock.late.Before(until) {
+	if !trusted || !after.Eligible || after.Policy != env.Policy || (before.Bounded && !after.Bounded) ||
+		after.Session != env.Session || !m.clock.late.Before(before.Until) {
 		if err := m.reconcile(after, trusted); err != nil {
 			return Result{}, err
 		}
 		return Result{}, ErrRejected
 	}
-	out.Send = e.Op == Dispatch
-	out.Forward = e.Op == Debit
+	out.Send = op == Dispatch
+	out.Forward = op == Debit
 	return out, nil
 }
 
