@@ -113,6 +113,9 @@ func (s *Store) changeDevice(ctx context.Context, f config.File, ds []Device, d 
 		return err
 	}
 	var err error
+	if op == "disable" {
+		d.AuthorizationChange = s.authorizationChange(d.ID)
+	}
 	if before.Enabled && s.authorization != nil && s.authorization.slots[d.ID] != nil {
 		action := auth.Invalidate
 		if !d.Enabled {
@@ -138,7 +141,7 @@ func (s *Store) editInteraction(event Event, op auth.Operation, edit func(*sql.T
 	outcome := "cancelled"
 	if r.Phase == auth.Denied {
 		outcome = "retained"
-		if op == auth.Disable {
+		if op == auth.Disable || op == auth.LocalClear {
 			outcome = "cleared"
 		}
 	}

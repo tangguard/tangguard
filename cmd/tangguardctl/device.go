@@ -195,13 +195,13 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 				Devices []storage.Device `json:"devices"`
 			}{1, res.Devices})
 		}
-		fmt.Fprintln(&text, "NAME\tENABLED\tPOLICY\tVERIFIED\tDEVICE ID\tDISABLE REASON")
+		fmt.Fprintln(&text, "NAME\tENABLED\tPOLICY\tVERIFIED\tAUTHORIZATION\tDEVICE ID\tDISABLE REASON")
 		for _, d := range res.Devices {
 			reason := "—"
 			if d.Reason != nil {
 				reason = *d.Reason
 			}
-			fmt.Fprintf(&text, "%s\t%t\t%s\t%t\t%s\t%s\n", d.Name, d.Enabled, d.Policy, d.Healthy, d.ID, reason)
+			fmt.Fprintf(&text, "%s\t%t\t%s\t%t\t%s\t%s\t%s\n", d.Name, d.Enabled, d.Policy, d.Healthy, authorizationLabel(d.Authorization), d.ID, reason)
 		}
 		for _, d := range res.Devices {
 			if d.Pending {
@@ -233,6 +233,19 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 		if d.Reason != nil {
 			fmt.Fprintln(&text, "Disable reason:", *d.Reason)
 		}
+		if d.Authorization != nil {
+			authorizationText(&text, d.Authorization)
+		}
+		if c := d.AuthorizationChange; c != nil {
+			fmt.Fprintf(&text, "Previous authorization: %s\nDenial cleared: %t\nUnused permits revoked: %d\n", c.Previous, c.Cleared, c.Revoked)
+		}
+		if action == "clear-denial" {
+			if res.Changed {
+				fmt.Fprintln(&text, "No grant issued. The next recovery request follows current policy.")
+			} else {
+				fmt.Fprintln(&text, "No active denial to clear.")
+			}
+		}
 		if d.Pending {
 			fmt.Fprintln(&text, "Permanent purge pending since:", d.RequestedAt, "\nPurge error:", d.PurgeError, "\nName reserved. Inspect storage and retry purge.")
 		}
@@ -255,6 +268,41 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 	}
 	_, err := io.WriteString(out, text.String())
 	return err
+}
+
+func authorizationLabel(a *storage.AuthorizationStatus) string {
+	if a == nil {
+		return "unknown"
+	}
+	if a.Suspended {
+		return a.State + " (suspended)"
+	}
+	return a.State
+}
+
+func authorizationText(out io.Writer, a *storage.AuthorizationStatus) {
+	fmt.Fprintln(out, "Authorization:", authorizationLabel(a))
+	if last := a.Latest; last != nil {
+		fmt.Fprintf(out, "Latest outcome: %s at %s\nBackend: %q\nPermits consumed: %d\n", last.Outcome, last.EndedAt, last.Backend, last.Spent)
+		if last.Actor != "" {
+			fmt.Fprintf(out, "Decision by: %q at %s\n", last.Actor, last.DecisionAt)
+		}
+	}
+	if a.State == "idle" {
+		return
+	}
+	fmt.Fprintf(out, "Backend: %q\nSource: %s\nRequested: %s\nLast request: %s\n", a.Backend, a.Source, a.RequestedAt, a.LastAt)
+	if a.Actor != "" {
+		fmt.Fprintf(out, "Decision by: %q at %s\n", a.Actor, a.DecisionAt)
+	}
+	if a.Recent != nil {
+		fmt.Fprintf(out, "Recent matching demand: %t\nExpires: never\n", *a.Recent)
+	} else if a.Until != "" {
+		fmt.Fprintln(out, "Expires:", a.Until)
+	}
+	if a.State == "approved" || a.Spent > 0 {
+		fmt.Fprintf(out, "Permits consumed: %d\nPermits remaining: %d\n", a.Spent, a.Remaining)
+	}
 }
 
 func maintenanceText(out io.Writer, d storage.Device, detail bool) {

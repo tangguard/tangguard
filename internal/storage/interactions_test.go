@@ -79,6 +79,9 @@ func TestInteractionValidation(t *testing.T) {
 	if _, err := s.conn.ExecContext(ctx, insert, args...); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.Prepare(f); err != ErrInvalid {
+		t.Fatal("served pending interaction without session resolver", err)
+	}
 	if _, err := s.conn.ExecContext(ctx, insert, args...); err == nil {
 		t.Fatal("two current records for one device")
 	}
@@ -101,9 +104,6 @@ func TestInteractionValidation(t *testing.T) {
 	}
 	if _, err := s.Snapshot(true); err != nil {
 		t.Fatal(err)
-	}
-	if err := s.Prepare(f); err != ErrInvalid {
-		t.Fatal("served despite unenforced denial", err)
 	}
 	if _, err := s.conn.ExecContext(ctx, `UPDATE interactions SET phase='approved', until_at=?`, now.Add(121*time.Second).Format(instant)); err != nil {
 		t.Fatal(err)

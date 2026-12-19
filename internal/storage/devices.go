@@ -46,25 +46,27 @@ var (
 )
 
 type Device struct {
-	ID          string              `json:"device_id"`
-	Name        string              `json:"name"`
-	Enabled     bool                `json:"enabled"`
-	DisabledAt  *string             `json:"disabled_at"`
-	Reason      *string             `json:"disabled_reason"`
-	Maintenance *config.Maintenance `json:"key_maintenance,omitempty"`
-	Policy      string              `json:"policy"`
-	Sources     []string            `json:"allowed_sources"`
-	Created     string              `json:"created_at"`
-	Generation  string              `json:"generation"`
-	Signing     string              `json:"signing_thumbprint"`
-	Exchange    string              `json:"exchange_thumbprint"`
-	Healthy     bool                `json:"inventory_verified"`
-	URL         string              `json:"url"`
-	Pending     bool                `json:"purge_pending,omitempty"`
-	RequestedAt string              `json:"purge_requested_at,omitempty"`
-	PurgeError  string              `json:"purge_error,omitempty"`
-	Purge       *PurgePreview       `json:"purge,omitempty"`
-	intent      *purgeIntent
+	ID                  string               `json:"device_id"`
+	Name                string               `json:"name"`
+	Enabled             bool                 `json:"enabled"`
+	DisabledAt          *string              `json:"disabled_at"`
+	Reason              *string              `json:"disabled_reason"`
+	Maintenance         *config.Maintenance  `json:"key_maintenance,omitempty"`
+	Policy              string               `json:"policy"`
+	Sources             []string             `json:"allowed_sources"`
+	Created             string               `json:"created_at"`
+	Generation          string               `json:"generation"`
+	Signing             string               `json:"signing_thumbprint"`
+	Exchange            string               `json:"exchange_thumbprint"`
+	Healthy             bool                 `json:"inventory_verified"`
+	URL                 string               `json:"url"`
+	Pending             bool                 `json:"purge_pending,omitempty"`
+	RequestedAt         string               `json:"purge_requested_at,omitempty"`
+	PurgeError          string               `json:"purge_error,omitempty"`
+	Purge               *PurgePreview        `json:"purge,omitempty"`
+	Authorization       *AuthorizationStatus `json:"authorization,omitempty"`
+	AuthorizationChange *AuthorizationChange `json:"authorization_change,omitempty"`
+	intent              *purgeIntent
 }
 
 type Request struct {
@@ -126,7 +128,7 @@ func (r Request) Valid() bool {
 	if r.Action == "rename" {
 		return namePattern.MatchString(r.NewName)
 	}
-	return r.Action == "disable" || r.Reason == nil && (r.Action == "inspect" || r.Action == "binding" || r.Action == "keys.list")
+	return r.Action == "disable" || r.Action == "clear-denial" || r.Reason == nil && (r.Action == "inspect" || r.Action == "binding" || r.Action == "keys.list")
 }
 
 func encoded(text string, size int) bool {
@@ -288,13 +290,10 @@ func (s *Store) Prepare(f config.File) error {
 			return err
 		}
 	}
-	// Until the transactional engine is connected, never serve an
-	// installation whose outstanding restrictions we cannot enforce.
-	var active bool
-	if s.conn.QueryRowContext(context.Background(), "SELECT EXISTS(SELECT 1 FROM interactions)").Scan(&active) != nil || active {
-		return ErrInvalid
-	}
 	if err := s.ValidateConfig(f); err != nil {
+		return err
+	}
+	if err := s.prepareDenials(); err != nil {
 		return err
 	}
 	return s.resumePurges()
@@ -350,6 +349,12 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 		d.URL = f.Recovery.PublicURL + "/d/" + d.ID
 		if r.Action == "list" || d.Name == r.Name {
 			d.Healthy = !d.Pending && s.healthy(*d)
+			if r.Action == "list" || r.Action == "inspect" {
+				d.Authorization, err = s.authorizationStatus(d.ID, r.Action == "inspect")
+				if err != nil {
+					return nil, false, err
+				}
+			}
 			if d.Pending {
 				if _, err := s.purgeTree(*d, false); err != nil {
 					d.PurgeError = err.Error()
@@ -385,6 +390,9 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 	}
 	if d.Pending {
 		return nil, false, ErrPending
+	}
+	if r.Action == "clear-denial" {
+		return s.clearDenial(d, r.Reason)
 	}
 	if !d.Healthy && r.Action != "disable" {
 		return nil, false, ErrKeys
