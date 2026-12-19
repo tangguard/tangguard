@@ -1,0 +1,74 @@
+#!/bin/bash
+# Run only after reassembling the approved candidate, in a fresh hosted job.
+set -euo pipefail
+repo=tangguard/tangguard
+image=ghcr.io/$repo
+tag=v${TG_VERSION:?}
+sha=sha-${GITHUB_SHA:?}
+test "${GITHUB_REPOSITORY:?}" = "$repo"
+test "$GITHUB_REF" = refs/heads/main
+test "$(sha256sum release/assets/SHA256SUMS | cut -d' ' -f1)" = "${APPROVAL:?}"
+cd release
+digest=$(jq -er .index assets/provenance.json)
+# The immutable-releases settings endpoint needs Administration:read,
+# unavailable to GITHUB_TOKEN. The owner checks it before approval.
+gh api "repos/$repo" | jq -e '.visibility == "private"'
+gh api "repos/$repo/branches/main" | jq -e --arg sha "$GITHUB_SHA" '.commit.sha == $sha'
+gh api "repos/$repo/git/matching-refs/tags/$tag" | jq -e 'length == 0'
+auth="$RUNNER_TEMP/auth.json"
+trap 'rm -f "$auth"' EXIT
+printf '%s' "$GH_TOKEN" | skopeo login --authfile "$auth" --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+package=orgs/tangguard/packages/container/tangguard
+# First push creates a private package on GHCR. Bootstrap with no project
+# contents; a hidden package (404) must not receive candidate bytes.
+if ! gh api "$package" >package.json 2>error; then
+    grep -q 'HTTP 404' error || { cat error >&2; exit 1; }
+    printf 'FROM scratch\nCOPY <<EOF /bootstrap\nprivate\nEOF\nLABEL org.opencontainers.image.source="https://github.com/%s"\n' "$repo" |
+        docker build -t localhost/tg-bootstrap:empty -
+    skopeo copy --authfile "$auth" docker-daemon:localhost/tg-bootstrap:empty \
+        "docker://$image:bootstrap-$GITHUB_RUN_ID"
+fi
+private() {
+    gh api "$package" | jq -e '.visibility == "private" and .repository.full_name == "tangguard/tangguard"'
+}
+private
+skopeo list-tags --authfile "$auth" "docker://$image" > tags.json
+jq -e --arg tag "$TG_VERSION" --arg sha "$sha" \
+    '.Tags | all(. != $tag and . != $sha)' tags.json
+if jq -e '.Tags | index("alpha") != null' tags.json >/dev/null; then
+    previous=$(skopeo inspect --authfile "$auth" "docker://$image:alpha" |
+        jq -er '.Labels["org.opencontainers.image.version"]')
+    [[ $previous =~ ^0\.1\.0-alpha\.([1-9][0-9]{0,5})$ ]]
+    (( ${TG_VERSION##*.} > BASH_REMATCH[1] ))
+fi
+cat >notes <<EOF
+Private disposable testing only. No live disk bindings. No production qualification.
+
+Standalone source-restricted Tang recovery with local CLI approval and denial.
+External backends and Home Assistant are not included. Linux AMD64 and ARM64.
+
+    $image@$digest
+
+[Installation and disposable testing](https://github.com/$repo/blob/$tag/docs/alpha.md)
+· [Candidate verification](https://github.com/$repo/actions/runs/$CANDIDATE)
+
+Verify SHA256SUMS (SHA-256: $APPROVAL) and the immutable release before use.
+See the attached platform notices, matching source archives and SPDX inventories.
+EOF
+gh release create "$tag" --draft --prerelease --target "$GITHUB_SHA" \
+    --title "TangGuard $tag" --notes-file notes assets/*
+gh release download "$tag" --dir retrieved
+cmp assets/SHA256SUMS retrieved/SHA256SUMS
+(cd retrieved && sha256sum --strict -c SHA256SUMS)
+publish() {
+    private
+    skopeo copy --authfile "$auth" --all --preserve-digests oci:image:alpha "docker://$image:$1"
+    skopeo inspect --authfile "$auth" --raw "docker://$image:$1" | cmp - assets/oci-index.json
+}
+publish "$sha"
+skopeo copy --authfile "$auth" --all --preserve-digests "docker://$image@$digest" oci:check:alpha
+publish "$TG_VERSION"
+gh release edit "$tag" --draft=false --prerelease --latest=false
+gh api "repos/$repo/releases/tags/$tag" | jq -e '.immutable and .prerelease and (.draft | not)'
+gh release verify "$tag"
+publish alpha
