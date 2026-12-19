@@ -46,7 +46,7 @@ func TestDeliveryAndReconnect(t *testing.T) {
 func TestDeliveryExhaustionAndEarlyDecision(t *testing.T) {
 	l := setup(t)
 	l.do(Observe)
-	for range attemptLimit {
+	for range MaxAttempts {
 		l.do(Dispatch)
 		l.do(Observe)
 		l.open()

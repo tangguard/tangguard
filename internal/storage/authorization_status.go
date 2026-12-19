@@ -42,6 +42,8 @@ func denialsOnly(conn *sql.Conn) (int, error) {
 // Local status deliberately omits interaction IDs, versions, session data,
 // policy bindings and key material. A terminal outcome is not current state.
 type AuthorizationStatus struct {
+	*AuthorizationDetails
+	PendingCount  int             `json:"pending_count"`
 	DeniedSources int             `json:"denied_sources"`
 	DeviceWide    bool            `json:"legacy_device_denial,omitempty"`
 	State         string          `json:"state"`
@@ -57,6 +59,80 @@ type AuthorizationStatus struct {
 	Spent         int             `json:"consumed"`
 	Remaining     int             `json:"remaining"`
 	Latest        *TerminalStatus `json:"latest,omitempty"`
+}
+
+// Only inspect embeds these fields. Keep empty collections explicit in JSON.
+type AuthorizationDetails struct {
+	CandidateLimit   int             `json:"candidate_limit"`
+	DenialLimit      int             `json:"denial_limit"`
+	BackendReadiness string          `json:"backend_readiness"`
+	Notification     *DeliveryStatus `json:"notification"`
+	Candidates       []TargetStatus  `json:"candidates"`
+	Grant            *GrantStatus    `json:"grant"`
+	Denials          []Denial        `json:"denials"`
+}
+
+type TargetStatus struct {
+	Source      string `json:"source"`
+	Exchange    string `json:"exchange_thumbprint"`
+	KeyStatus   string `json:"exchange_key_status"`
+	RequestedAt string `json:"requested_at"`
+	LastAt      string `json:"last_request_at"`
+	Until       string `json:"expires_at"`
+}
+
+type GrantStatus struct {
+	TargetStatus
+	Actor      string `json:"actor"`
+	DecisionAt string `json:"decision_at"`
+	Issued     int    `json:"issued"`
+	Spent      int    `json:"consumed"`
+	Remaining  int    `json:"remaining"`
+}
+
+type DeliveryStatus struct {
+	Attempts     int    `json:"attempts"`
+	Maximum      int    `json:"maximum_attempts"`
+	Acknowledged bool   `json:"acknowledged"`
+	RetryAt      string `json:"retry_not_before,omitempty"`
+}
+
+func (a *AuthorizationDetails) populate(device Device, d *deviceReview) {
+	for _, t := range d.targets {
+		r := t.Current
+		if r.Phase == auth.Denied {
+			continue
+		}
+		a.BackendReadiness = "unavailable"
+		if d.readyBackend == r.Policy.Backend {
+			a.BackendReadiness = "ready"
+		}
+		target := TargetStatus{Source: r.Target.Source.String(), Exchange: r.Target.Key, KeyStatus: "unknown",
+			RequestedAt: decisionTime(r.Created), LastAt: decisionTime(r.Last), Until: decisionTime(r.Until)}
+		if device.Healthy && device.Exchange == r.Target.Key {
+			target.KeyStatus = "current"
+		}
+		if r.Phase == auth.Granted {
+			a.Grant = &GrantStatus{TargetStatus: target, Actor: r.Actor, DecisionAt: decisionTime(r.DecisionAt),
+				Issued: r.Policy.Timing.MaxRecoveries, Spent: r.Spent, Remaining: r.Remaining()}
+		} else {
+			a.Candidates = append(a.Candidates, target)
+		}
+	}
+	if len(a.Candidates) == 0 {
+		return
+	}
+	slices.SortFunc(a.Candidates, func(x, y TargetStatus) int {
+		if x.Source != y.Source {
+			return strings.Compare(x.Source, y.Source)
+		}
+		return strings.Compare(x.Exchange, y.Exchange)
+	})
+	h := d.header
+	a.Notification = &DeliveryStatus{Attempts: h.Attempts, Maximum: auth.MaxAttempts, Acknowledged: h.Acknowledged}
+	if !h.Acknowledged && h.Attempts < auth.MaxAttempts {
+		a.Notification.RetryAt = decisionTime(h.RetryAt)
+	}
 }
 
 type TerminalStatus struct {
@@ -82,8 +158,13 @@ func decisionTime(t time.Time) string {
 	return t.Format(time.RFC3339Nano)
 }
 
-func (s *Store) authorizationStatus(id string, detail bool) (*AuthorizationStatus, error) {
+func (s *Store) authorizationStatus(device Device, detail bool) (*AuthorizationStatus, error) {
+	id := device.ID
 	status := &AuthorizationStatus{State: "idle"}
+	if detail {
+		status.AuthorizationDetails = &AuthorizationDetails{CandidateLimit: auth.MaxCandidates, DenialLimit: auth.MaxDenials,
+			BackendReadiness: "unknown", Candidates: []TargetStatus{}, Denials: []Denial{}}
+	}
 	a := s.authorization
 	if a == nil {
 		return status, nil
@@ -92,6 +173,7 @@ func (s *Store) authorizationStatus(id string, detail bool) (*AuthorizationStatu
 		return nil, err
 	}
 	if d := a.devices[id]; d != nil {
+		status.State = "denied"
 		status.DeniedSources = d.countDenied()
 		if d.legacy {
 			status.DeviceWide = true
@@ -99,12 +181,22 @@ func (s *Store) authorizationStatus(id string, detail bool) (*AuthorizationStatu
 		}
 		out := d.primary()
 		r := out.Current
+		if r.Phase == auth.Pending {
+			status.PendingCount = len(d.targets) - status.DeniedSources
+		}
+		if detail {
+			status.populate(device, d)
+			status.Denials = s.listDenials(id)
+			if !d.legacy {
+				status.Backend = r.Policy.Backend
+			}
+		}
 		if r.Phase != auth.Idle {
 			status.State = string(r.Phase)
 			status.Suspended = out.Suspended && r.Phase != auth.Denied
 			status.Spent, status.Remaining = r.Spent, r.Remaining()
-			if detail && len(d.targets)-d.countDenied() <= 1 {
-				status.Backend, status.Source = r.Policy.Backend, r.Target.Source.String()
+			if detail && !d.legacy && status.PendingCount <= 1 {
+				status.Source = r.Target.Source.String()
 				status.RequestedAt, status.LastAt = decisionTime(r.Created), decisionTime(r.Last)
 				status.Actor, status.DecisionAt = r.Actor, decisionTime(r.DecisionAt)
 				status.Until = decisionTime(r.Until)
@@ -112,10 +204,7 @@ func (s *Store) authorizationStatus(id string, detail bool) (*AuthorizationStatu
 					status.Recent = &out.Recent
 				}
 			}
-			return status, nil
 		}
-		status.State = "denied"
-		return status, nil
 	}
 	if detail {
 		last, ok, err := a.latest(id, "")
@@ -169,6 +258,8 @@ var ErrLegacyDenial = errors.New("device_wide_denial_requires_all")
 var ErrDenialLimit = errors.New("source_denial_limit")
 
 type Denial struct {
+	Spent      int    `json:"consumed"`
+	Recent     bool   `json:"recent_demand"`
 	Scope      string `json:"scope"`
 	Source     string `json:"source,omitempty"`
 	Backend    string `json:"backend"`
@@ -177,7 +268,7 @@ type Denial struct {
 }
 
 func (s *Store) listDenials(id string) []Denial {
-	var out []Denial
+	out := []Denial{}
 	if s.authorization == nil || s.authorization.devices[id] == nil {
 		return nil
 	}
@@ -187,7 +278,8 @@ func (s *Store) listDenials(id string) []Denial {
 		if r.Phase != auth.Denied {
 			continue
 		}
-		d := Denial{Scope: "source", Source: r.Target.Source.String(), Backend: r.Policy.Backend, Actor: r.Actor, DecisionAt: decisionTime(r.DecisionAt)}
+		d := Denial{Scope: "source", Source: r.Target.Source.String(), Backend: r.Policy.Backend,
+			Actor: r.Actor, DecisionAt: decisionTime(r.DecisionAt), Recent: target.Recent, Spent: r.Spent}
 		if review.legacy {
 			d.Scope = "device"
 			d.Source = ""
