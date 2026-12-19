@@ -93,7 +93,7 @@ func TestInteractionValidation(t *testing.T) {
 	for _, change := range []string{
 		"version=2, attempts=1, retry_at=until_at, acknowledged=1",
 		"version=3, phase='approved', decision_at=last_at, actor='operator', attempts=0, retry_at=NULL, acknowledged=0",
-		"version=4, phase='denied', until_at=NULL",
+		"version=4, phase='denied', scope=source, until_at=NULL",
 	} {
 		if _, err := s.Snapshot(true); err != nil {
 			t.Fatal(err)
@@ -105,7 +105,7 @@ func TestInteractionValidation(t *testing.T) {
 	if _, err := s.Snapshot(true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.conn.ExecContext(ctx, `UPDATE interactions SET phase='approved', until_at=?`, now.Add(121*time.Second).Format(instant)); err != nil {
+	if _, err := s.conn.ExecContext(ctx, `UPDATE interactions SET phase='approved', scope='', until_at=?`, now.Add(121*time.Second).Format(instant)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Snapshot(true); err != ErrInvalid {

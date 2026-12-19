@@ -3,6 +3,10 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"net/netip"
+	"slices"
+	"strings"
 	"time"
 
 	auth "github.com/tangguard/tangguard/internal/authorization"
@@ -30,19 +34,21 @@ func (s *Store) prepareDenials() error {
 // Local status deliberately omits interaction IDs, versions, session data,
 // policy bindings and key material. A terminal outcome is not current state.
 type AuthorizationStatus struct {
-	State       string          `json:"state"`
-	Suspended   bool            `json:"suspended"`
-	Backend     string          `json:"backend,omitempty"`
-	Source      string          `json:"source,omitempty"`
-	RequestedAt string          `json:"requested_at,omitempty"`
-	LastAt      string          `json:"last_request_at,omitempty"`
-	Recent      *bool           `json:"recent_demand,omitempty"`
-	Actor       string          `json:"actor,omitempty"`
-	DecisionAt  string          `json:"decision_at,omitempty"`
-	Until       string          `json:"expires_at,omitempty"`
-	Spent       int             `json:"consumed"`
-	Remaining   int             `json:"remaining"`
-	Latest      *TerminalStatus `json:"latest,omitempty"`
+	DeniedSources int             `json:"denied_sources"`
+	DeviceWide    bool            `json:"legacy_device_denial,omitempty"`
+	State         string          `json:"state"`
+	Suspended     bool            `json:"suspended"`
+	Backend       string          `json:"backend,omitempty"`
+	Source        string          `json:"source,omitempty"`
+	RequestedAt   string          `json:"requested_at,omitempty"`
+	LastAt        string          `json:"last_request_at,omitempty"`
+	Recent        *bool           `json:"recent_demand,omitempty"`
+	Actor         string          `json:"actor,omitempty"`
+	DecisionAt    string          `json:"decision_at,omitempty"`
+	Until         string          `json:"expires_at,omitempty"`
+	Spent         int             `json:"consumed"`
+	Remaining     int             `json:"remaining"`
+	Latest        *TerminalStatus `json:"latest,omitempty"`
 }
 
 type TerminalStatus struct {
@@ -55,6 +61,7 @@ type TerminalStatus struct {
 }
 
 type AuthorizationChange struct {
+	Count    int    `json:"denials_cleared"`
 	Previous string `json:"previous_state"`
 	Cleared  bool   `json:"denial_cleared"`
 	Revoked  int    `json:"revoked_permits"`
@@ -73,8 +80,14 @@ func (s *Store) authorizationStatus(id string, detail bool) (*AuthorizationStatu
 	if a == nil {
 		return status, nil
 	}
-	if a.slots[id] != nil {
-		out, err := a.apply(id, auth.Event{Op: auth.Check})
+	slots := a.slots[id]
+	status.DeniedSources = slots.countDenied()
+	if slots["*"] != nil {
+		status.DeviceWide = true
+		status.DeniedSources = 0
+	}
+	if slot := slots.primary(); slot != nil {
+		out, err := a.apply(id, auth.Event{Op: auth.Check, Ref: slot.saved.Ref})
 		if err != nil {
 			return nil, err
 		}
@@ -95,6 +108,10 @@ func (s *Store) authorizationStatus(id string, detail bool) (*AuthorizationStatu
 			return status, nil
 		}
 	}
+	if slots.countDenied() > 0 {
+		status.State = "denied"
+		return status, nil
+	}
 	if detail {
 		last, ok, err := a.latest(id, "")
 		if err != nil {
@@ -110,21 +127,93 @@ func (s *Store) authorizationStatus(id string, detail bool) (*AuthorizationStatu
 
 func (s *Store) authorizationChange(id string) *AuthorizationChange {
 	if a := s.authorization; a != nil && a.slots[id] != nil {
-		r := a.slots[id].saved
-		return &AuthorizationChange{Previous: string(r.Phase), Cleared: r.Phase == auth.Denied, Revoked: r.Remaining()}
+		slots := a.slots[id]
+		n := slots.countDenied()
+		change := &AuthorizationChange{Previous: "denied", Cleared: n > 0, Count: n}
+		if slot := slots[""]; slot != nil {
+			change.Previous = string(slot.saved.Phase)
+			change.Revoked = slot.saved.Remaining()
+		}
+		return change
 	}
 	return &AuthorizationChange{Previous: "idle"}
 }
 
-func (s *Store) clearDenial(d Device, reason *string) ([]Device, bool, error) {
-	change := s.authorizationChange(d.ID)
-	if !change.Cleared {
+func (slots deviceSlots) primary() *authorizationSlot {
+	if len(slots) == 1 {
+		for _, slot := range slots {
+			return slot
+		}
+	}
+	return slots[""]
+}
+
+var ErrLegacyDenial = errors.New("device_wide_denial_requires_all")
+var ErrDenialLimit = errors.New("source_denial_limit")
+
+type Denial struct {
+	Scope      string `json:"scope"`
+	Source     string `json:"source,omitempty"`
+	Backend    string `json:"backend"`
+	Actor      string `json:"actor"`
+	DecisionAt string `json:"decision_at"`
+}
+
+func (s *Store) listDenials(id string) []Denial {
+	var out []Denial
+	if s.authorization == nil {
+		return nil
+	}
+	for scope, slot := range s.authorization.slots[id] {
+		if scope == "" {
+			continue
+		}
+		r := slot.saved
+		d := Denial{Scope: "source", Source: scope, Backend: r.Policy.Backend, Actor: r.Actor, DecisionAt: decisionTime(r.DecisionAt)}
+		if scope == "*" {
+			d.Scope = "device"
+			d.Source = ""
+		}
+		out = append(out, d)
+	}
+	slices.SortFunc(out, func(a, b Denial) int { return strings.Compare(a.Source, b.Source) })
+	return out
+}
+
+func (s *Store) clearDenials(d Device, req Request) ([]Device, bool, error) {
+	var targets deviceSlots
+	if a := s.authorization; a != nil {
+		slots := a.slots[d.ID]
+		targets = make(deviceSlots)
+		if req.All {
+			for scope, slot := range slots {
+				if scope != "" {
+					targets[scope] = slot
+				}
+			}
+		} else {
+			if slots["*"] != nil {
+				return nil, false, ErrLegacyDenial
+			}
+			addr, err := netip.ParseAddr(req.Source)
+			if err != nil {
+				return nil, false, ErrRequest
+			}
+			if slot := slots[addr.String()]; slot != nil {
+				targets[addr.String()] = slot
+			}
+		}
+	}
+	if len(targets) == 0 {
 		return []Device{d}, false, nil
 	}
-	event := deviceEvent("approval.local-clear", d.ID, reason)
-	if err := s.editInteraction(event, auth.LocalClear, func(*sql.Tx) error { return nil }); err != nil {
+	event := deviceEvent("approval.local-clear", d.ID, req.Reason)
+	if req.All {
+		event.Operation = "approval.local-clear-all"
+	}
+	if err := s.editInteraction(event, auth.LocalClear, targets, func(*sql.Tx) error { return nil }); err != nil {
 		return nil, false, err
 	}
-	d.AuthorizationChange = change
+	d.AuthorizationChange = &AuthorizationChange{Previous: "denied", Cleared: true, Count: len(targets)}
 	return []Device{d}, true, nil
 }

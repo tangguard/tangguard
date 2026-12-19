@@ -48,7 +48,9 @@ With [protected recovery](../decisions/0040-reversible-decisions.md#local-disabl
 
 ```sh
 tangguardctl device inspect workstation --json
-tangguardctl device clear-denial workstation --reason "Verified expected boot" --json
+tangguardctl device denials list workstation --json
+tangguardctl device denials clear workstation --source 192.0.2.15 --reason "Verified expected boot" --json
+tangguardctl device denials clear workstation --all --reason "Reviewed all addresses"
 ```
 
 `list` and `inspect` report `authorization.state` (`idle`, `pending`,
@@ -61,12 +63,22 @@ not proof that the original machine is still present. When idle, `latest`
 can report the last terminal outcome for up to 24 hours with trusted time.
 Consumption does not establish that the client unlocked a disk.
 
-Local clear needs no backend session. It removes only a denial and grants
-nothing. With no denial it returns `changed: false` without an audit entry,
-even if a grant is outstanding. Successful clear and enabled-to-disabled
-transitions report `authorization_change.previous_state`, `denial_cleared`
-and `revoked_permits`. Check the current policy before clearing: unattended
-recovery may resume on the next eligible POST.
+`authorization.denied_sources` counts exact addresses independently of
+pending or approved work. A `denied` state alone need not block all sources.
+`denials list` shows scope, address, UTC decision time, backend and actor.
+Its JSON `denials` array is empty when there are no denials. Schema 5
+device-wide denials are listed with `scope: "device"` and no source;
+only `--all` can clear one through this command.
+
+Local clear needs no backend session. Supply exactly one `--source` IPv4
+or IPv6 address (no CIDRs, zones or mapped IPv6) or `--all` for this
+registration. Neither grants recovery nor cancels unrelated work. With
+no match it returns `changed: false` without an audit entry. Successful
+clear and enabled-to-disabled transitions report `authorization_change`
+with `previous_state`, `denial_cleared`, `denials_cleared` and
+`revoked_permits`. Check the current policy before clearing: unattended
+recovery may resume on the next eligible POST. The old pre-release
+`clear-denial` spelling has no alias. Local denial creation is unsupported.
 
 All device mutations accept `--reason TEXT`. Use 1–256 Unicode code points, nonblank, without controls, line separators or bidirectional controls. Each committed change retains its own comment in the local audit history, including after re-enablement and purge. Keep secrets out of comments and command arguments. Only `disable` and `create --disabled` also set the current disable reason. Read-only operations reject `--reason`; no-op requests append no event.
 

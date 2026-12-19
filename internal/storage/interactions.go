@@ -17,8 +17,20 @@ const instant = "2006-01-02T15:04:05.000000000Z"
 
 // binding covers the installation, generation and resolved authorization
 // inputs. Compare against freshly resolved policy before resuming authority.
+const interactionsV5 = `CREATE TABLE interactions (
+ device_id TEXT PRIMARY KEY REFERENCES devices(id),` + interactionFields + `
+) STRICT, WITHOUT ROWID`
+
+// Empty scope is the single pending/grant slot. Only migration may create
+// a device-wide (*) denial; all new denials use the canonical address.
 const interactionsSQL = `CREATE TABLE interactions (
- device_id TEXT PRIMARY KEY REFERENCES devices(id),
+ device_id TEXT NOT NULL REFERENCES devices(id),
+ scope TEXT NOT NULL DEFAULT '',` + interactionFields + `,
+ PRIMARY KEY(device_id,scope),
+ CHECK((phase='denied' AND scope IN ('*',source)) OR (phase<>'denied' AND scope=''))
+) STRICT, WITHOUT ROWID`
+
+const interactionFields = `
  interaction_id TEXT NOT NULL CHECK(length(interaction_id)=22),
  version INTEGER NOT NULL CHECK(version>0),
  phase TEXT NOT NULL CHECK(phase IN ('pending','approved','denied')),
@@ -43,8 +55,7 @@ const interactionsSQL = `CREATE TABLE interactions (
  CHECK((phase='denied')=(until_at IS NULL)),
  CHECK((attempts=0)=(retry_at IS NULL) AND acknowledged<=attempts),
  CHECK((phase='pending' AND decision_at IS NULL AND actor IS NULL AND spent=0 AND bounded=0)
-    OR (phase<>'pending' AND decision_at IS NOT NULL AND actor IS NOT NULL AND attempts=0))
-) STRICT, WITHOUT ROWID`
+    OR (phase<>'pending' AND decision_at IS NOT NULL AND actor IS NOT NULL AND attempts=0))`
 
 // Summaries cannot reconstruct a grant. Purging a registration also removes
 // its last summary, independently of the administrative audit.
@@ -93,15 +104,16 @@ const interactionColumns = `device_id,interaction_id,version,phase,backend,bindi
  inactivity_ns,absolute_ns,grant_ns,permits,spent,bounded,created_at,last_at,until_at,
  decision_at,actor,attempts,retry_at,acknowledged`
 
-func scanInteraction(rows interface{ Scan(...any) error }) (authorization.Record, error) {
+func scanInteraction(rows interface{ Scan(...any) error }, scope ...any) (authorization.Record, error) {
 	var r authorization.Record
 	var source, created, last string
 	var until, decision, actor, retry sql.NullString
 	p := &r.Policy
 	t := &p.Timing
-	err := rows.Scan(&p.Device, &r.ID, &r.Version, &r.Phase, &p.Backend, &p.Binding, &source, &r.Target.Key,
+	fields := []any{&p.Device, &r.ID, &r.Version, &r.Phase, &p.Backend, &p.Binding, &source, &r.Target.Key,
 		&t.Inactivity, &t.Absolute, &t.Grant, &t.MaxRecoveries, &r.Spent, &r.Bounded, &created, &last,
-		&until, &decision, &actor, &r.Attempts, &retry, &r.Acknowledged)
+		&until, &decision, &actor, &r.Attempts, &retry, &r.Acknowledged}
+	err := rows.Scan(append(fields, scope...)...)
 	if err != nil {
 		return authorization.Record{}, ErrInvalid
 	}

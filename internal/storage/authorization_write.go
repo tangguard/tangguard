@@ -14,15 +14,25 @@ func optionalInstant(t time.Time) any {
 	return t.Format(instant)
 }
 
-func insertInteraction(tx *sql.Tx, r auth.Record) error {
+func denialScope(r auth.Record, previous string) string {
+	if r.Phase != auth.Denied {
+		return ""
+	}
+	if previous == "*" {
+		return "*"
+	}
+	return r.Target.Source.String()
+}
+
+func insertInteraction(tx *sql.Tx, r auth.Record, previous string) error {
 	p, t := r.Policy, r.Policy.Timing
 	if !encoded(r.Target.Key, 32) || !validLabel(p.Backend) || !validLabel(p.Binding) || !validLabel(r.Actor) {
 		return ErrInvalid
 	}
-	result, err := tx.Exec(`INSERT INTO interactions (`+interactionColumns+`)
-		SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?,''),?,?,?
+	result, err := tx.Exec(`INSERT INTO interactions (scope,`+interactionColumns+`)
+		SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?,''),?,?,?
 		FROM devices WHERE id=? AND enabled=1`,
-		p.Device, r.ID, r.Version, r.Phase, p.Backend, p.Binding, r.Target.Source.String(), r.Target.Key,
+		denialScope(r, previous), p.Device, r.ID, r.Version, r.Phase, p.Backend, p.Binding, r.Target.Source.String(), r.Target.Key,
 		t.Inactivity, t.Absolute, t.Grant, t.MaxRecoveries, r.Spent, r.Bounded,
 		r.Created.Format(instant), r.Last.Format(instant), optionalInstant(r.Until),
 		optionalInstant(r.DecisionAt), r.Actor, r.Attempts, optionalInstant(r.RetryAt), r.Acknowledged, p.Device)
@@ -45,7 +55,7 @@ func changedOne(result sql.Result) error {
 func writeInteraction(tx *sql.Tx, c auth.Change, clock auth.Clock) error {
 	r := c.Before
 	if r.Phase == auth.Idle {
-		return insertInteraction(tx, c.After)
+		return insertInteraction(tx, c.After, "")
 	}
 	id := r.Policy.Device
 	if c.Op == auth.Checkpoint {
@@ -61,15 +71,16 @@ func writeInteraction(tx *sql.Tx, c auth.Change, clock auth.Clock) error {
 		}
 		return changedOne(result)
 	}
-	got, err := scanInteraction(tx.QueryRow("SELECT "+interactionColumns+" FROM interactions WHERE device_id=?", id))
+	var scope string
+	got, err := scanInteraction(tx.QueryRow("SELECT "+interactionColumns+",scope FROM interactions WHERE device_id=? AND interaction_id=?", id, r.ID), &scope)
 	if err != nil || got != r {
 		return ErrStale
 	}
-	if _, err := tx.Exec("DELETE FROM interactions WHERE device_id=?", id); err != nil {
+	if _, err := tx.Exec("DELETE FROM interactions WHERE device_id=? AND scope=?", id, scope); err != nil {
 		return err
 	}
 	if c.After.Phase != auth.Idle {
-		return insertInteraction(tx, c.After)
+		return insertInteraction(tx, c.After, scope)
 	}
 	return endInteraction(tx, c, clock)
 }

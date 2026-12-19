@@ -32,7 +32,7 @@ func parseDevice(args []string) (storage.Request, options, bool) {
 	if strings.Contains(r.Action, ".") {
 		return r, o, false
 	}
-	if r.Action == "source" || r.Action == "policy" || r.Action == "keys" {
+	if r.Action == "source" || r.Action == "policy" || r.Action == "keys" || r.Action == "denials" {
 		if len(args) < 2 {
 			return r, o, false
 		}
@@ -61,6 +61,8 @@ func parseDevice(args []string) (storage.Request, options, bool) {
 		}
 		seen[opt] = true
 		switch opt {
+		case "--all":
+			r.All = true
 		case "--json":
 			o.json = true
 		case "--disabled", "--if-not-exists":
@@ -79,6 +81,8 @@ func parseDevice(args []string) (storage.Request, options, bool) {
 			v := args[0]
 			args = args[1:]
 			switch opt {
+			case "--source":
+				r.Source = v
 			case "--reason":
 				r.Reason = &v
 			case "--socket":
@@ -212,6 +216,9 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 		}
 	} else {
 		d := res.Devices[0]
+		if action == "denials.list" {
+			return writeDenials(out, d, o.json)
+		}
 		var b *binding
 		var command string
 		if action == "create" || action == "binding" || action == "enable" {
@@ -239,11 +246,14 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 		if c := d.AuthorizationChange; c != nil {
 			fmt.Fprintf(&text, "Previous authorization: %s\nDenial cleared: %t\nUnused permits revoked: %d\n", c.Previous, c.Cleared, c.Revoked)
 		}
-		if action == "clear-denial" {
+		if action == "denials.clear" {
 			if res.Changed {
+				if d.AuthorizationChange != nil {
+					fmt.Fprintln(&text, "Denials cleared:", d.AuthorizationChange.Count)
+				}
 				fmt.Fprintln(&text, "No grant issued. The next recovery request follows current policy.")
 			} else {
-				fmt.Fprintln(&text, "No active denial to clear.")
+				fmt.Fprintln(&text, "No matching denial to clear.")
 			}
 		}
 		if d.Pending {
@@ -270,6 +280,34 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 	return err
 }
 
+func writeDenials(out io.Writer, d storage.Device, machine bool) error {
+	if machine {
+		if d.Denials == nil {
+			d.Denials = []storage.Denial{}
+		}
+		return json.NewEncoder(out).Encode(struct {
+			Schema  int              `json:"schema_version"`
+			ID      string           `json:"device_id"`
+			Name    string           `json:"name"`
+			Denials []storage.Denial `json:"denials"`
+		}{1, d.ID, d.Name, d.Denials})
+	}
+	var text strings.Builder
+	fmt.Fprintln(&text, "SOURCE\tDENIED AT\tBACKEND\tACTOR")
+	for _, entry := range d.Denials {
+		source := entry.Source
+		if entry.Scope == "device" {
+			source = "ALL (legacy device denial)"
+		}
+		fmt.Fprintf(&text, "%s\t%s\t%q\t%q\n", source, entry.DecisionAt, entry.Backend, entry.Actor)
+	}
+	if len(d.Denials) == 0 {
+		fmt.Fprintln(&text, "No active denials.")
+	}
+	_, err := io.WriteString(out, text.String())
+	return err
+}
+
 func authorizationLabel(a *storage.AuthorizationStatus) string {
 	if a == nil {
 		return "unknown"
@@ -282,13 +320,18 @@ func authorizationLabel(a *storage.AuthorizationStatus) string {
 
 func authorizationText(out io.Writer, a *storage.AuthorizationStatus) {
 	fmt.Fprintln(out, "Authorization:", authorizationLabel(a))
+	if a.DeviceWide {
+		fmt.Fprintln(out, "Legacy device-wide denial; clear only with --all.")
+	} else {
+		fmt.Fprintln(out, "Denied sources:", a.DeniedSources)
+	}
 	if last := a.Latest; last != nil {
 		fmt.Fprintf(out, "Latest outcome: %s at %s\nBackend: %q\nPermits consumed: %d\n", last.Outcome, last.EndedAt, last.Backend, last.Spent)
 		if last.Actor != "" {
 			fmt.Fprintf(out, "Decision by: %q at %s\n", last.Actor, last.DecisionAt)
 		}
 	}
-	if a.State == "idle" {
+	if a.State == "idle" || a.Source == "" {
 		return
 	}
 	fmt.Fprintf(out, "Backend: %q\nSource: %s\nRequested: %s\nLast request: %s\n", a.Backend, a.Source, a.RequestedAt, a.LastAt)
