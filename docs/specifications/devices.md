@@ -56,16 +56,37 @@ tangguardctl device denials clear workstation --all --reason "Reviewed all addre
 `list` and `inspect` report `authorization.state` (`idle`, `pending`,
 `approved` or `denied`) separately from enablement and key health. `idle`
 means no current interaction, not permission to recover. `suspended` marks
-positive work awaiting revalidation. `inspect` adds backend, source, UTC
-timestamps, decision actor, consumed and remaining counts where applicable.
-Denials have no expiry. `recent_demand` reports eligibility for review,
-not proof that the original machine is still present. When idle, `latest`
-can report the last terminal outcome for up to 24 hours with trusted time.
-Consumption does not establish that the client unlocked a disk.
+positive work awaiting revalidation. `pending_count` counts source/key
+pairs, including different keys at one address. Fleet listings show counts
+without individual candidates, decision actors or delivery records.
+
+`inspect` includes the following under `authorization`:
+
+- `candidates` sorted by canonical source string then public exchange
+  thumbprint. Each reports first and last request times and its effective
+  exclusive deadline. The key status is `current` for a verified current
+  thumbprint, `unknown` otherwise. Never infer historical retention from
+  a different thumbprint. No single source is selected for multiple candidates.
+- `notification` reports the shared attempt count, maximum, acknowledgement
+  and, when applicable, earliest retry time. It is null without pending work.
+  `backend_readiness` describes the ready responder for pending or granted
+  work (`ready` or `unavailable`), otherwise `unknown`.
+- `grant` is null or contains the selected target, actor, decision time,
+  expiry and permit budget (`issued`, `consumed`, `remaining`). Previously
+  consumed permits count against that budget after reversal. Consumption
+  does not establish that the client unlocked a disk.
+- `denials` lists independent prohibitions. Both collections use `[]` when
+  empty. `latest` may report the most recent terminal outcome alongside
+  current work for up to 24 hours with trusted time. It conveys no authority.
+
+All timestamps are absolute UTC. Internal review and interaction identifiers,
+session credentials, action versions and policy bindings are not exposed.
 
 `authorization.denied_sources` counts exact addresses independently of
 pending or approved work. A `denied` state alone need not block all sources.
-`denials list` shows scope, address, UTC decision time, backend and actor.
+`denials list` shows scope, address, UTC decision time, backend, actor,
+consumed permits and `recent_demand`. Matching eligible demand can become
+inactive without expiring the denial. It is not proof of device identity.
 Its JSON `denials` array is empty when there are no denials. Schema 5
 device-wide denials are listed with `scope: "device"` and no source;
 only `--all` can clear one through this command.

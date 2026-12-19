@@ -124,6 +124,9 @@ func TestSchemaFiveDenialReconciliation(t *testing.T) {
 	if ds := l.edit(Request{Action: "denials.list"}, false).Denials; len(ds) != 1 || ds[0].Scope != "device" || ds[0].Source != "" {
 		t.Fatal(ds)
 	}
+	if a := l.edit(Request{Action: "inspect"}, false).Authorization; !a.DeviceWide || a.Source != "" || a.DeniedSources != 0 || len(a.Denials) != 1 || a.Denials[0].Scope != "device" {
+		t.Fatal("inspection narrowed legacy denial", a)
+	}
 	if _, changed, err := l.s.Devices(t.Context(), l.f, Request{Action: "denials.clear", Name: l.d.Name, Source: "192.0.2.1"}); err != ErrLegacyDenial || changed {
 		t.Fatal(err)
 	}

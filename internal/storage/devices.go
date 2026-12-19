@@ -13,6 +13,7 @@ import (
 	"slices"
 	"time"
 
+	auth "github.com/tangguard/tangguard/internal/authorization"
 	"github.com/tangguard/tangguard/internal/config"
 )
 
@@ -365,7 +366,7 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 		if r.Action == "list" || d.Name == r.Name {
 			d.Healthy = !d.Pending && s.healthy(*d)
 			if r.Action == "list" || r.Action == "inspect" {
-				d.Authorization, err = s.authorizationStatus(d.ID, r.Action == "inspect")
+				d.Authorization, err = s.authorizationStatus(*d, r.Action == "inspect")
 				if err != nil {
 					return nil, false, err
 				}
@@ -407,6 +408,11 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 		return nil, false, ErrPending
 	}
 	if r.Action == "denials.list" {
+		if s.authorization != nil {
+			if _, err := s.authorization.apply(d.ID, auth.Event{Op: auth.Check}, 0); err != nil {
+				return nil, false, err
+			}
+		}
 		d.Denials = s.listDenials(d.ID)
 		return []Device{d}, false, nil
 	}

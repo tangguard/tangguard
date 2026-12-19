@@ -199,13 +199,20 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 				Devices []storage.Device `json:"devices"`
 			}{1, res.Devices})
 		}
-		fmt.Fprintln(&text, "NAME\tENABLED\tPOLICY\tVERIFIED\tAUTHORIZATION\tDEVICE ID\tDISABLE REASON")
+		fmt.Fprintln(&text, "NAME\tENABLED\tPOLICY\tVERIFIED\tAUTHORIZATION\tPENDING\tDENIED IPS\tDEVICE ID\tDISABLE REASON")
 		for _, d := range res.Devices {
 			reason := "—"
 			if d.Reason != nil {
 				reason = *d.Reason
 			}
-			fmt.Fprintf(&text, "%s\t%t\t%s\t%t\t%s\t%s\t%s\n", d.Name, d.Enabled, d.Policy, d.Healthy, authorizationLabel(d.Authorization), d.ID, reason)
+			pending, denied := "—", "—"
+			if a := d.Authorization; a != nil {
+				pending, denied = strconv.Itoa(a.PendingCount), strconv.Itoa(a.DeniedSources)
+				if a.DeviceWide {
+					denied = "ALL (legacy)"
+				}
+			}
+			fmt.Fprintf(&text, "%s\t%t\t%s\t%t\t%s\t%s\t%s\t%s\t%s\n", d.Name, d.Enabled, d.Policy, d.Healthy, authorizationLabel(d.Authorization), pending, denied, d.ID, reason)
 		}
 		for _, d := range res.Devices {
 			if d.Pending {
@@ -293,19 +300,23 @@ func writeDenials(out io.Writer, d storage.Device, machine bool) error {
 		}{1, d.ID, d.Name, d.Denials})
 	}
 	var text strings.Builder
-	fmt.Fprintln(&text, "SOURCE\tDENIED AT\tBACKEND\tACTOR")
-	for _, entry := range d.Denials {
+	denialTable(&text, d.Denials)
+	_, err := io.WriteString(out, text.String())
+	return err
+}
+
+func denialTable(out io.Writer, denials []storage.Denial) {
+	fmt.Fprintln(out, "SOURCE\tDENIED AT\tBACKEND\tACTOR\tRECENT DEMAND\tCONSUMED")
+	for _, entry := range denials {
 		source := entry.Source
 		if entry.Scope == "device" {
 			source = "ALL (legacy device denial)"
 		}
-		fmt.Fprintf(&text, "%s\t%s\t%q\t%q\n", source, entry.DecisionAt, entry.Backend, entry.Actor)
+		fmt.Fprintf(out, "%s\t%s\t%q\t%q\t%t\t%d\n", source, entry.DecisionAt, entry.Backend, entry.Actor, entry.Recent, entry.Spent)
 	}
-	if len(d.Denials) == 0 {
-		fmt.Fprintln(&text, "No active denials.")
+	if len(denials) == 0 {
+		fmt.Fprintln(out, "No active denials.")
 	}
-	_, err := io.WriteString(out, text.String())
-	return err
 }
 
 func authorizationLabel(a *storage.AuthorizationStatus) string {
@@ -320,32 +331,63 @@ func authorizationLabel(a *storage.AuthorizationStatus) string {
 
 func authorizationText(out io.Writer, a *storage.AuthorizationStatus) {
 	fmt.Fprintln(out, "Authorization:", authorizationLabel(a))
+	if a.AuthorizationDetails != nil {
+		fmt.Fprintf(out, "Pending candidates: %d / %d\n", a.PendingCount, a.CandidateLimit)
+		if !a.DeviceWide {
+			fmt.Fprintf(out, "Denied sources: %d / %d\n", a.DeniedSources, a.DenialLimit)
+		}
+		if a.Backend != "" && a.State != "denied" {
+			fmt.Fprintf(out, "Backend: %q\nBackend readiness: %s\n", a.Backend, a.BackendReadiness)
+		}
+		if n := a.Notification; n != nil {
+			state := "not sent"
+			switch {
+			case n.Acknowledged:
+				state = "acknowledged"
+			case n.Attempts >= n.Maximum:
+				state = "attempt limit reached"
+			case n.Attempts > 0:
+				state = "awaiting acknowledgement"
+			}
+			fmt.Fprintf(out, "Notification: %s\nDelivery attempts: %d / %d\n", state, n.Attempts, n.Maximum)
+			if n.RetryAt != "" {
+				fmt.Fprintln(out, "Retry not before:", n.RetryAt)
+			}
+		}
+		for i, c := range a.Candidates {
+			fmt.Fprintf(out, "\nPending candidate %d\n", i+1)
+			targetText(out, c)
+		}
+		if g := a.Grant; g != nil {
+			if a.Suspended {
+				fmt.Fprintln(out, "\nSuspended grant")
+			} else {
+				fmt.Fprintln(out, "\nActive grant")
+			}
+			targetText(out, g.TargetStatus)
+			fmt.Fprintf(out, "Approved by: %q at %s\nPermit budget: %d\nPermits consumed: %d\nPermits remaining: %d\n", g.Actor, g.DecisionAt, g.Issued, g.Spent, g.Remaining)
+		}
+		if len(a.Denials) > 0 {
+			fmt.Fprintln(out, "\nDenials (no expiry)")
+			denialTable(out, a.Denials)
+		}
+	}
 	if a.DeviceWide {
 		fmt.Fprintln(out, "Legacy device-wide denial; clear only with --all.")
-	} else {
-		fmt.Fprintln(out, "Denied sources:", a.DeniedSources)
 	}
 	if last := a.Latest; last != nil {
-		fmt.Fprintf(out, "Latest outcome: %s at %s\nBackend: %q\nPermits consumed: %d\n", last.Outcome, last.EndedAt, last.Backend, last.Spent)
+		fmt.Fprintf(out, "\nLatest outcome: %s at %s\nBackend: %q\nPermits consumed: %d\n", last.Outcome, last.EndedAt, last.Backend, last.Spent)
 		if last.Actor != "" {
 			fmt.Fprintf(out, "Decision by: %q at %s\n", last.Actor, last.DecisionAt)
 		}
 	}
-	if a.State == "idle" || a.Source == "" {
-		return
+	if a.Spent > 0 || a.Latest != nil && a.Latest.Spent > 0 {
+		fmt.Fprintln(out, "Permit consumption does not confirm disk unlock.")
 	}
-	fmt.Fprintf(out, "Backend: %q\nSource: %s\nRequested: %s\nLast request: %s\n", a.Backend, a.Source, a.RequestedAt, a.LastAt)
-	if a.Actor != "" {
-		fmt.Fprintf(out, "Decision by: %q at %s\n", a.Actor, a.DecisionAt)
-	}
-	if a.Recent != nil {
-		fmt.Fprintf(out, "Recent matching demand: %t\nExpires: never\n", *a.Recent)
-	} else if a.Until != "" {
-		fmt.Fprintln(out, "Expires:", a.Until)
-	}
-	if a.State == "approved" || a.Spent > 0 {
-		fmt.Fprintf(out, "Permits consumed: %d\nPermits remaining: %d\n", a.Spent, a.Remaining)
-	}
+}
+
+func targetText(out io.Writer, t storage.TargetStatus) {
+	fmt.Fprintf(out, "Source: %s\nExchange key (%s): %s\nRequested: %s\nLast request: %s\nExpires: %s\n", t.Source, t.KeyStatus, t.Exchange, t.RequestedAt, t.LastAt, t.Until)
 }
 
 func maintenanceText(out io.Writer, d storage.Device, detail bool) {

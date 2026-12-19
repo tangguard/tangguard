@@ -74,6 +74,13 @@ and reject the stale write. Flush delayed activity after selection, then
 reopen to check that cancelled candidates stay retired. Check selective
 clear, assignment invalidation and disablement alongside outstanding work.
 
+TG-006C.3d.3 checks compact fleet counts and detailed inspection across
+rename, independent denials, restart, suspension, selection and consumption.
+Verify that denial demand goes inactive without a new request, and that
+the socket preserves empty arrays. Test CLI text and JSON separately from
+internal action data. Bound the encoded 1,024-device listing with long
+prefixes and escaped reasons against the 8 MiB client response limit.
+
 Repeat across disconnect, process death, planned container replacement and
 host reboot. Require zero protected forwards until the same backend is
 freshly ready. Reconcile one acknowledged interaction without a second

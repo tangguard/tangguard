@@ -21,11 +21,12 @@ type Authorization struct {
 }
 
 type deviceReview struct {
-	engine  *auth.Device
-	header  auth.Review
-	targets []auth.Result
-	legacy  bool
-	sample  auth.Clock
+	readyBackend string
+	engine       *auth.Device
+	header       auth.Review
+	targets      []auth.Result
+	legacy       bool
+	sample       auth.Clock
 }
 
 const maxDenials = auth.MaxDenials
@@ -73,6 +74,10 @@ func (a *Authorization) attach(id string, header auth.Review, records []auth.Rec
 	d := &deviceReview{header: header, legacy: legacy}
 	engine, err := auth.NewDevice(id, header, records, func() auth.Environment {
 		env := a.resolve(id)
+		d.readyBackend = ""
+		if env.Session != "" {
+			d.readyBackend = env.Policy.Backend
+		}
 		d.sample = a.clock()
 		env.Clock = d.sample
 		return env

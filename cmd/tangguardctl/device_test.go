@@ -45,17 +45,17 @@ func TestAuditReasonOptions(t *testing.T) {
 }
 
 func TestAuthorizationOutput(t *testing.T) {
-	recent := false
 	d := storage.Device{Name: "nas", Enabled: true, Healthy: true, Authorization: &storage.AuthorizationStatus{
-		State: "denied", Actor: "operator", Recent: &recent, Source: "192.0.2.1", Backend: "home",
+		State: "denied", DeniedSources: 1, AuthorizationDetails: &storage.AuthorizationDetails{CandidateLimit: 8, DenialLimit: 64,
+			Denials: []storage.Denial{{Scope: "source", Actor: "operator", Source: "192.0.2.1", Backend: "home"}}},
 	}}
 	res := admin.Response{Devices: []storage.Device{d}}
 	var out bytes.Buffer
-	if err := writeDevices(&out, "inspect", res, options{}); err != nil || !strings.Contains(out.String(), "Expires: never") || !strings.Contains(out.String(), "Recent matching demand: false") {
+	if err := writeDevices(&out, "inspect", res, options{}); err != nil || !strings.Contains(out.String(), "Denials (no expiry)") || !strings.Contains(out.String(), `"operator"`+"\tfalse") {
 		t.Fatal(out.String(), err)
 	}
 	out.Reset()
-	if err := writeDevices(&out, "list", res, options{}); err != nil || !strings.Contains(out.String(), "\tdenied\t") || strings.Contains(out.String(), "operator") {
+	if err := writeDevices(&out, "list", res, options{}); err != nil || !strings.Contains(out.String(), "\tdenied\t0\t1\t") || strings.Contains(out.String(), "operator") {
 		t.Fatal(out.String(), err)
 	}
 	out.Reset()
@@ -71,6 +71,35 @@ func TestAuthorizationOutput(t *testing.T) {
 		Binding *binding                    `json:"binding"`
 	}
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil || !got.Changed || !got.Change.Cleared || got.Binding != nil {
+		t.Fatal(out.String(), err)
+	}
+}
+
+func TestReviewTextAndJSON(t *testing.T) {
+	a := &storage.AuthorizationStatus{State: "pending", PendingCount: 2, Backend: "home", AuthorizationDetails: &storage.AuthorizationDetails{
+		CandidateLimit: 8, DenialLimit: 64, BackendReadiness: "ready", Denials: []storage.Denial{},
+		Notification: &storage.DeliveryStatus{Attempts: 1, Maximum: 3, Acknowledged: true},
+		Candidates:   []storage.TargetStatus{{Source: "192.0.2.1", KeyStatus: "current", Exchange: "key-a"}, {Source: "192.0.2.1", KeyStatus: "unknown", Exchange: "key-b"}}}}
+	res := admin.Response{Devices: []storage.Device{{Name: "nas", Authorization: a}}}
+	var out bytes.Buffer
+	if err := writeDevices(&out, "inspect", res, options{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Pending candidates: 2 / 8", "Delivery attempts: 1 / 3", "Notification: acknowledged", "(current): key-a", "(unknown): key-b"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatal(out.String())
+		}
+	}
+	out.Reset()
+	if err := writeDevices(&out, "inspect", res, options{json: true}); err != nil || !strings.Contains(out.String(), `"denials":[]`) || !strings.Contains(out.String(), `"grant":null`) {
+		t.Fatal(out.String(), err)
+	}
+	a.State, a.Suspended, a.PendingCount = "approved", true, 0
+	a.Notification, a.Candidates = nil, []storage.TargetStatus{}
+	a.Grant = &storage.GrantStatus{Actor: "alice", Issued: 3, Spent: 1, Remaining: 2}
+	a.Spent = 1
+	out.Reset()
+	if err := writeDevices(&out, "inspect", res, options{}); err != nil || !strings.Contains(out.String(), "approved (suspended)") || !strings.Contains(out.String(), "Permits remaining: 2") || !strings.Contains(out.String(), "does not confirm disk unlock") {
 		t.Fatal(out.String(), err)
 	}
 }
