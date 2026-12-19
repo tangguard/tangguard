@@ -45,7 +45,7 @@ func TestDisableRetiresInteraction(t *testing.T) {
 			l.env.Session = ""
 			reason := "Investigating"
 			l.edit(Request{Action: "disable", Reason: &reason}, true)
-			if _, err := l.a.Apply(l.d.ID, l.event(auth.Observe)); err != auth.ErrRejected {
+			if _, err := l.a.Apply(l.d.ID, l.event(auth.Observe), 0); err != auth.ErrRejected {
 				t.Fatal("disabled demand", err)
 			}
 			l.edit(Request{Action: "disable"}, false)
@@ -58,7 +58,7 @@ func TestDisableRetiresInteraction(t *testing.T) {
 			}
 			l.edit(Request{Action: "enable"}, true)
 			l.env.Session = "new"
-			if _, err := l.a.Apply(l.d.ID, stale); err != auth.ErrConflict {
+			if _, err := l.a.Apply(l.d.ID, stale, 0); err != auth.ErrConflict {
 				t.Fatal(err)
 			}
 			if r := l.do(auth.Observe).Current; r.ID == start.ID || r.Phase != auth.Pending {

@@ -18,20 +18,21 @@ type Environment struct {
 type Operation string
 
 const (
-	Check       Operation = "check"
-	Observe     Operation = "observe"
-	Checkpoint  Operation = "checkpoint"
-	Dispatch    Operation = "dispatch"
-	Present     Operation = "present"
-	Acknowledge Operation = "acknowledge"
-	Approve     Operation = "approve"
-	Deny        Operation = "deny"
-	Clear       Operation = "clear"
-	Debit       Operation = "debit"
-	LocalClear  Operation = "local-clear"
-	Disable     Operation = "disable"
-	Invalidate  Operation = "invalidate"
-	Expire      Operation = "expire"
+	Check         Operation = "check"
+	Observe       Operation = "observe"
+	Checkpoint    Operation = "checkpoint"
+	Dispatch      Operation = "dispatch"
+	Present       Operation = "present"
+	Acknowledge   Operation = "acknowledge"
+	Approve       Operation = "approve"
+	Deny          Operation = "deny"
+	Clear         Operation = "clear"
+	Debit         Operation = "debit"
+	LocalClear    Operation = "local-clear"
+	LocalClearAll Operation = "local-clear-all"
+	Disable       Operation = "disable"
+	Invalidate    Operation = "invalidate"
+	Expire        Operation = "expire"
 )
 
 // Event is internal, not a wire message. Only Observe can create demand.
