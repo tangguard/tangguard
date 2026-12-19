@@ -374,10 +374,11 @@ func (d *Device) selectTarget(e Event, expected uint64) (*Engine, error) {
 }
 
 func (d *Device) act(m *Engine, e Event, env Environment) error {
-	if e.Op == Approve && d.count(Granted) > 0 {
+	approve, deny := e.Op == Approve || e.Op == LocalApprove, e.Op == Deny || e.Op == LocalDeny
+	if approve && d.count(Granted) > 0 {
 		return ErrConflict
 	}
-	if e.Op == Deny && d.count(Denied) >= MaxDenials {
+	if deny && d.count(Denied) >= MaxDenials {
 		return ErrDenialsFull
 	}
 	if e.Op == Dispatch || e.Op == Acknowledge {
@@ -402,9 +403,9 @@ func (d *Device) act(m *Engine, e Event, env Environment) error {
 	if _, err := m.transition(e, env, d.review.Attempts > 0); err != nil {
 		return err
 	}
-	if e.Op == Approve || e.Op == Deny {
+	if approve || deny {
 		for _, other := range d.targets {
-			if other.live.Phase == Pending && (e.Op == Approve || other.live.Target.Source == m.live.Target.Source) {
+			if other.live.Phase == Pending && (approve || other.live.Target.Source == m.live.Target.Source) {
 				if err := other.write(Invalidate, Record{}, e.Actor); err != nil {
 					return err
 				}

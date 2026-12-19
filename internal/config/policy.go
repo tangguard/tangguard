@@ -86,7 +86,7 @@ func (a Approval) resolve(field string) (Timing, error) {
 		}
 		return Timing{}, nil
 	case "required":
-		if a.Backend == nil || !namePattern.MatchString(*a.Backend) {
+		if a.Backend != nil && !namePattern.MatchString(*a.Backend) {
 			return Timing{}, invalid(field+".backend", "expected a backend alias")
 		}
 	default:

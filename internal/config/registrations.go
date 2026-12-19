@@ -114,12 +114,18 @@ func (f File) ValidateSnapshot(s *Snapshot) (map[string]Assignment, error) {
 			if d.Consent != nil {
 				return nil, invalid(field+".consent", "not applicable to protected recovery")
 			}
-			b, exists := backends[d.BackendID]
-			if (d.Enabled || d.BackendID != "") && (!exists || b.Alias != *p.Approval.Backend) {
-				return nil, invalid(field+".backend", "missing or mismatched backend identity")
-			}
-			if d.Enabled && (f.Backend == nil || !b.Enabled || !scopes[b.ID][d.ID]) {
-				return nil, invalid(field+".backend", "active assignment requires listener, enabled backend and approval scope")
+			if p.Approval.Backend == nil {
+				if d.BackendID != "" {
+					return nil, invalid(field+".backend", "local approval cannot retain a backend pin")
+				}
+			} else {
+				b, exists := backends[d.BackendID]
+				if (d.Enabled || d.BackendID != "") && (!exists || b.Alias != *p.Approval.Backend) {
+					return nil, invalid(field+".backend", "missing or mismatched backend identity")
+				}
+				if d.Enabled && (f.Backend == nil || !b.Enabled || !scopes[b.ID][d.ID]) {
+					return nil, invalid(field+".backend", "active assignment requires listener, enabled backend and approval scope")
+				}
 			}
 			timing, err := p.Approval.resolve(field + ".policy")
 			if err != nil {

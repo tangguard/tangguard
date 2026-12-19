@@ -2,6 +2,8 @@
 
 Accepted · 2026-12-14
 
+[ADR-0042](0042-local-recovery-decisions.md) supersedes the requirement for an external backend.
+
 ## Context
 
 Some infrastructure must boot before any human approval service exists.

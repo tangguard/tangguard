@@ -17,6 +17,9 @@ type Authorization struct {
 	resolve func(string) auth.Environment
 	devices map[string]*deviceReview
 	dirty   map[string]bool
+	// Set only by the daemon's local authority, under Store.mu.
+	local        map[string]auth.Policy
+	localComment *string
 	// Non-nil only under Store.mu during a checkpoint batch or device edit.
 	outer *batchWriter
 }
@@ -186,6 +189,7 @@ func (a *Authorization) transition(id string, e auth.Event, expected uint64) (au
 	}
 	if len(d.targets) == 0 && d.countDenied() == 0 {
 		delete(a.devices, id)
+		delete(a.local, id)
 	}
 	if err == auth.ErrDenialsFull {
 		err = ErrDenialLimit
@@ -258,6 +262,11 @@ func (a *Authorization) persist(id string, b auth.Batch, clock auth.Clock, legac
 		return err
 	}
 	for _, c := range b.Changes {
+		if c.Op == auth.LocalApprove || c.Op == auth.LocalDeny {
+			ev := deviceEvent("approval."+string(c.Op), id, a.localComment)
+			ev.Reason = "local"
+			return s.update(s.info.Revision, ev, write)
+		}
 		if c.Op == auth.Deny || c.Op == auth.Clear || (c.Op == auth.Approve && c.Before.Phase == auth.Denied) {
 			ev := deviceEvent("approval."+string(c.Op), id, nil)
 			ev.Reason = "backend"

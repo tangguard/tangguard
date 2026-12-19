@@ -24,9 +24,9 @@ Choose one recovery path per deployment. The backend listener terminates mTLS di
 1. A **device** is a named recovery domain with one opaque URL identifier, an independent set of signing and exchange keys, source rules and a policy. Several volumes may share that domain. A **kid** identifies an exchange key during recovery, not a disk.
 2. TangGuard validates the raw route and trusted source. It forwards permitted advertisement requests without asking for approval. Unattended recovery checks local policy only.
 3. For protected recovery, the first eligible POST creates a **pending request** and fails promptly. The **backend** is an authenticated remote authority permitted to decide for that device. The client must retry. No original HTTP request waits on a human.
-4. [Source candidates](decisions/0041-source-scoped-decisions.md) expire independently. One device notification presents competing sources for review. Approval selects one exact source and key; denial blocks one IP across keys indefinitely. Local disablement blocks the whole device.
+4. [Source candidates](decisions/0041-source-scoped-decisions.md) expire independently. Review them through the [local CLI](specifications/administration.md#local-recovery-decisions) or an optional backend notification. Approval selects one exact source and key; denial blocks one IP across keys indefinitely. Local disablement blocks the whole device.
 5. An accepted approval creates a **grant**: a small number of matching future forwards within a short window. The caller that consumes a permit might differ from the original caller. TangGuard relays the authorized exchange to upstream Tang; it cannot tell whether LUKS opened.
-6. On restart or disconnect, suspend protected work. After fresh authentication, [resume eligible server state](decisions/0039-authorization-continuity.md) without repeating an acknowledged alert, renewing a grant or accepting old session actions.
+6. On restart, revalidate local work under fresh daemon authority. Remote grants require fresh authentication after disconnect. [Resume eligible server state](decisions/0039-authorization-continuity.md) without repeating an acknowledged alert, renewing a grant or accepting old session actions.
 
 ## Boundaries
 

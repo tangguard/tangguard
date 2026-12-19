@@ -8,7 +8,7 @@ Draft v1. MUST indicates an acceptance requirement. SHOULD deviations need a rec
 
 ## Local provisioning
 
-Use the running [local administration service](administration.md). Review `recovery.public_url` first. The development server supports unattended HTTP recovery. Test only with disposable plaintext. Do not bind disks.
+Use the running [local administration service](administration.md). Review `recovery.public_url` first. The development server supports unattended and [locally approved](administration.md#local-recovery-decisions) HTTP recovery. Test only with disposable plaintext. Do not bind disks.
 
 ```sh
 tangguardctl device create homeserver --policy unattended --allow-source 192.0.2.15/32
@@ -68,7 +68,8 @@ without individual candidates, decision actors or delivery records.
   thumbprint, `unknown` otherwise. Never infer historical retention from
   a different thumbprint. No single source is selected for multiple candidates.
 - `notification` reports the shared attempt count, maximum, acknowledgement
-  and, when applicable, earliest retry time. It is null without pending work.
+  and, when applicable, earliest retry time. It is null without pending work
+  or for local-only reviews (`@local`).
   `backend_readiness` describes the ready responder for pending or granted
   work (`ready` or `unavailable`), otherwise `unknown`.
 - `grant` is null or contains the selected target, actor, decision time,
@@ -176,8 +177,9 @@ Unattended recovery requires explicit `approval.mode: none`. Protected
 recovery requires a committed permit for the exact prepared POST key and
 source. Missing or mismatched authority returns 403, as does a committed
 debit whose final eligibility check fails. Uncertain writes return 503.
-Production protected recovery remains closed pending authenticated sessions
-and integration of [host time](operations.md#host-time). Forward at most once to the selected generation.
+Eligible protected demand creates or refreshes a request under
+[host time](operations.md#host-time). Only a later matching retry can
+consume a local grant. Forward at most once to the selected generation.
 Return the validated `application/jwk+json` body unchanged on success, 404
 for an unknown exchange key or 400 for an invalid recovery object. A client
 disconnect cancels the exchange. Never log the body or retry on failure.

@@ -24,6 +24,26 @@ import (
 	"github.com/tangguard/tangguard/internal/worker"
 )
 
+func TestRequestCommands(t *testing.T) {
+	for _, args := range []string{
+		"requests list", "requests list --json", "requests list nas --socket /run/test.sock",
+		"requests approve nas 2aBCDEFGHJ", "requests deny nas KLMNPQR789 --reason rejected",
+	} {
+		if _, _, ok := parseDevice(strings.Fields(args)); !ok {
+			t.Error("rejected", args)
+		}
+	}
+	for _, args := range []string{
+		"requests", "requests list --reason ignored", "requests approve nas", "requests approve nas ABC",
+		"requests deny nas 2aBCDEFGHJ --all", "requests deny nas --source 192.0.2.1",
+		"requests approve nas 2aBCDEFGHJ --policy unattended", "requests.list nas",
+	} {
+		if _, _, ok := parseDevice(strings.Fields(args)); ok {
+			t.Error("accepted", args)
+		}
+	}
+}
+
 func TestAuditReasonOptions(t *testing.T) {
 	for _, args := range [][]string{
 		{"denials", "clear", "nas", "--source", "192.0.2.1"},

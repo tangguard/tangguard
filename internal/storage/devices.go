@@ -67,6 +67,7 @@ type Device struct {
 	Purge               *PurgePreview        `json:"purge,omitempty"`
 	Authorization       *AuthorizationStatus `json:"authorization,omitempty"`
 	AuthorizationChange *AuthorizationChange `json:"authorization_change,omitempty"`
+	Requests            []RecoveryRequest    `json:"requests,omitempty"`
 	Denials             []Denial             `json:"denials,omitempty"`
 	intent              *purgeIntent
 }
@@ -84,9 +85,22 @@ type Request struct {
 	Confirmation *Confirmation `json:"confirmation,omitempty"`
 	Source       string        `json:"source,omitempty"`
 	All          bool          `json:"all,omitempty"`
+	RequestID    string        `json:"request_id,omitempty"`
 }
 
 func (r Request) Valid() bool {
+	if r.Action == "requests.list" || r.Action == "requests.approve" || r.Action == "requests.deny" {
+		if r.Confirmation != nil || r.Disabled || r.IfAbsent || r.NewName != "" || r.Policy != "" || len(r.Sources) != 0 || r.Source != "" || r.All {
+			return false
+		}
+		if r.Action == "requests.list" {
+			return r.RequestID == "" && r.Reason == nil && (r.Name == "" || namePattern.MatchString(r.Name))
+		}
+		return namePattern.MatchString(r.Name) && requestPattern.MatchString(r.RequestID) && (r.Reason == nil || validReason(*r.Reason))
+	}
+	if r.RequestID != "" {
+		return false
+	}
 	if r.Action == "denials.clear" {
 		if !namePattern.MatchString(r.Name) || r.Confirmation != nil || r.Disabled || r.IfAbsent || r.NewName != "" || r.Policy != "" || len(r.Sources) > 0 || r.Reason != nil && !validReason(*r.Reason) {
 			return false
@@ -294,7 +308,7 @@ func (s *Store) Prepare(f config.File) error {
 				return ErrKeys
 			}
 			// Do not promote a candidate the current daemon cannot resume.
-			if _, err := denialsOnly(conn); err != nil {
+			if err := supportedReviews(conn); err != nil {
 				return err
 			}
 			return validate(f, ds)
@@ -309,7 +323,7 @@ func (s *Store) Prepare(f config.File) error {
 	if err := s.ValidateConfig(f); err != nil {
 		return err
 	}
-	if err := s.prepareDenials(); err != nil {
+	if err := s.prepareLocal(f); err != nil {
 		return err
 	}
 	return s.resumePurges()
@@ -356,8 +370,12 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 	if err != nil {
 		return nil, false, err
 	}
-	if err = validate(f, ds); err != nil {
+	all, err := assignments(f, ds)
+	if err != nil {
 		return nil, false, err
+	}
+	if r.Action == "requests.list" || r.Action == "requests.approve" || r.Action == "requests.deny" {
+		return s.requests(ds, all, r)
 	}
 	var found *Device
 	for i := range ds {

@@ -148,7 +148,9 @@ before admitting affected recovery. Keep audit history and prior debits.
 
 Provide `device denials list NAME` and `device denials clear NAME` with
 exactly one of `--source IP` or explicit `--all`. Never interpret a missing
-selector as “clear all”. Do not offer local denial creation. Expose counts
+selector as “clear all”. [ADR-0042](0042-local-recovery-decisions.md)
+supersedes the original prohibition on local denial creation only for
+decisions on outstanding requests. Expose counts
 and scoped details in text and JSON. Update
 the wire fixtures, Python client and Home Assistant together before shipping.
 

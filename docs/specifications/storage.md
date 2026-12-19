@@ -67,7 +67,7 @@ Resolve each worker against one committed, read-only generation. Keep old genera
 Evaluate all applicable prohibitions before approval or unattended recovery:
 
 - Invalid storage, absent or retired registration, local disable, suspension, invalid inventory, missing policy or source mismatch blocks recovery. Local policy defines the maximum permission. If future remote suspension is enabled, store it separately and require both local and remote restrictions to be lifted. A remote resume cannot undo a local suspension or revocation.
-- Under [ADR-0041](../decisions/0041-source-scoped-decisions.md), explicit denial blocks the device's recovery from the exact denied IP across keys, source rule changes, aliases and policies. Clearing it does not lift other restrictions. A protected policy also requires a ready, authorized, unrevoked backend and a matching live grant. Unattended policies have no backend dependency.
+- Under [ADR-0041](../decisions/0041-source-scoped-decisions.md), explicit denial blocks the device's recovery from the exact denied IP across keys, source rule changes, aliases and policies. Clearing it does not lift other restrictions. Protected forwarding requires a matching live grant. Only remote grants require a ready, authorized, unrevoked backend.
 - Invalidate pending interactions and grants on applicable policy or permission changes. Serialize against final grant consumption; already forwarded work cannot be recalled. Apply the [restore rules](../deployment/backup-and-restore.md) before standby promotion.
 
 ## Server approval records
@@ -93,14 +93,14 @@ durations in nanoseconds, canonical IPs and the immutable exchange thumbprint.
 The binding identifies the installation, generation and resolved policy scope.
 Validate the persisted record with the engine's own invariants. The
 [SQLite adapter](../../internal/storage/authorization.go) accepts a trusted
-scope resolver and clock. Until the daemon connects [host time](operations.md#host-time) and
-authenticated backend sessions, startup refuses pending requests and grants,
-including during provisional readiness before replacing the old database.
-It can already enforce stored denials, display them and accept audited
-local clear without trusting a clock or exposing remote decisions. In this
-mode summaries are unavailable and denied demand is inactive.
+scope resolver and clock. The daemon uses [host time](operations.md#host-time)
+and a fresh runtime identity for the reserved `@local` authority. Startup
+and provisional readiness reject unsupported positive work. Local grants
+require actor `local`. Enforce stored denials regardless of issuer; audited
+local clear needs no trusted clock. After restart require fresh eligible
+demand before reversing a denial to approval.
 
-With an injected clock and resolver, restore one engine per active device
+Restore one engine per active device
 after validating its complete review. Finish reading before reconciliation
 writes on the pinned connection. Compare the durable review and affected
 targets, then commit delivery changes, target updates, terminal outcomes

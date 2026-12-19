@@ -20,6 +20,25 @@ func fleet() (File, *Snapshot) {
 	}
 }
 
+func TestLocalApprovalAssignment(t *testing.T) {
+	f, s := fleet()
+	f.Backend = nil
+	s.Backends = nil
+	s.Devices[1].BackendID = ""
+	if _, err := f.ValidateSnapshot(s); err == nil {
+		t.Fatal("named backend silently became local")
+	}
+	f.Policies["protected"] = Policy{Approval: Approval{Mode: "required"}}
+	got, err := f.ValidateSnapshot(s)
+	if err != nil || got["b"].Timing.Grant != 120*time.Second || got["b"].Timing.MaxRecoveries != 1 {
+		t.Fatal(got, err)
+	}
+	s.Devices[1].BackendID = "original"
+	if _, err := f.ValidateSnapshot(s); err == nil {
+		t.Fatal("retained backend pin")
+	}
+}
+
 func TestEffectivePreflight(t *testing.T) {
 	f, s := fleet()
 	if _, err := f.ValidateSnapshot(nil); err == nil {

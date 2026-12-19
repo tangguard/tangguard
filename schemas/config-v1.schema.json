@@ -84,7 +84,7 @@
     "protected": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["mode", "backend"],
+      "required": ["mode"],
       "properties": {
         "mode": { "const": "required" },
         "backend": { "$ref": "#/$defs/name" },

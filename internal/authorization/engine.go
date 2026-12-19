@@ -28,6 +28,8 @@ const (
 	Deny          Operation = "deny"
 	Clear         Operation = "clear"
 	Debit         Operation = "debit"
+	LocalApprove  Operation = "local-approve"
+	LocalDeny     Operation = "local-deny"
 	LocalClear    Operation = "local-clear"
 	LocalClearAll Operation = "local-clear-all"
 	Disable       Operation = "disable"
