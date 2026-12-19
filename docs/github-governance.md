@@ -1,16 +1,43 @@
-# GitHub governance for the public v1 launch
+# GitHub governance for public repositories
 
 [GOV-001](decisions/0032-github-governance.md) applies to **every existing and future repository** in the public TangGuard organization. The [organization policy](../.github/governance/organization.json) and organization rulesets define the target state. The [repository inventory](../.github/governance/repositories.json) tracks individual settings and CI readiness; it is not a ruleset allowlist.
 
-**Visibility is per repository.** Making organization membership or a profile public does not publish the repositories. When v1 is ready, review and change each repository separately. No template changes visibility or publishes software.
+**Visibility is per repository.** The server opens for experimental testing
+at Alpha 1. Review and approve each companion separately. The organization
+project stays private. No template changes visibility or publishes software.
 
 ## Before opening access
 
 1. Review the complete history, branches, tags, issues, PRs, attachments, Actions logs and artifacts for private material. Resolve disclosure, credential and [redistribution](licensing.md) issues first. Verify a private reporting channel and update each `SECURITY.md` with supported versions and reporting instructions.
 2. In **Organization settings → Authentication security**, verify owner recovery codes, a backup authentication method and affected members, collaborators and bots. Require 2FA and **only secure methods**. Prefer passkeys or hardware security keys for maintainers. Verify access after enforcement.
 3. Under **Member privileges**, set base permissions to **None**. Reserve repository creation, visibility changes, deletion and transfer for owners. Grant only necessary access per repository or team. Review owners, outside collaborators, installed apps and token permissions before launch and on access changes.
-4. Under **Actions → General**, allow only reviewed actions and reusable workflows (initially `actions/checkout`), require full commit SHA pins, select read-only default token permissions and disable Actions approval of PRs. Require approval for all external contributors' fork workflows. Use GitHub-hosted runners and read-only `pull_request` jobs without secrets. Do not execute untrusted checkout code under `pull_request_target`. Inspect workflow changes before approving a run. Keep credentials and publication in separate jobs outside PR verification.
+4. Under **Actions → General**, use the reviewed action pins in the organization policy, require full commit SHA pins, select read-only default token permissions and disable Actions approval of PRs. Require approval for all external contributors' fork workflows. Use GitHub-hosted runners and read-only `pull_request` jobs without secrets. Do not execute untrusted checkout code under `pull_request_target`. Inspect workflow changes before approving a run. Keep credentials and publication in separate jobs outside PR verification.
 5. Under **Repository → General → Releases**, select **All repositories** for [immutable releases](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/establish-provenance-and-integrity/prevent-release-changes) before publishing anything, including prereleases. This applies only to future releases.
+
+## Server cutover
+
+1. Recheck the [audit scope](https://github.com/tangguard/tangguard/issues/108)
+   through the final private commit. Include PR heads, author and committer
+   addresses, workflow logs, run summaries and candidate downloads. Confirm
+   private rehearsal artifacts containing scanner reports have expired or
+   been removed. Record any accepted disclosure privately. Verify the
+   security contact and account recovery before opening access.
+2. Freeze merges, disable Actions during the visibility transition, and
+   obtain an explicit owner decision for **tangguard/tangguard only**.
+   Change repository visibility. Enable private vulnerability reporting
+   and confirm a non-maintainer can reach the private form. Complete all
+   protections below that were unavailable while private. If organization
+   rulesets are unavailable, apply both rulesets at repository scope
+   (omit `conditions.repository_name`) and verify effective protections.
+   Track the organization-wide gap separately.
+3. Check every allowed action SHA and the fork approval policy before
+   re-enabling Actions. Verify a fresh PR and green push on protected main.
+   Test anonymous access to the repository and confirm the project, Python
+   client and HA repositories remain private. Resume merges only after
+   verification. Repository visibility does not grant release approval.
+4. Use the [release runbook](release.md) on the final public commit.
+   Review anonymous source and image retrieval separately. Record the
+   release decision and any gaps in the owning issues.
 
 ## Prepare the merge gate
 
