@@ -23,14 +23,14 @@ const interactionsV5 = `CREATE TABLE interactions (
 
 // Empty scope is the single pending/grant slot. Only migration may create
 // a device-wide (*) denial; all new denials use the canonical address.
-const interactionsSQL = `CREATE TABLE interactions (
+const interactionsV6 = `CREATE TABLE interactions (
  device_id TEXT NOT NULL REFERENCES devices(id),
  scope TEXT NOT NULL DEFAULT '',` + interactionFields + `,
  PRIMARY KEY(device_id,scope),
  CHECK((phase='denied' AND scope IN ('*',source)) OR (phase<>'denied' AND scope=''))
 ) STRICT, WITHOUT ROWID`
 
-const interactionFields = `
+const targetFields = `
  interaction_id TEXT NOT NULL CHECK(length(interaction_id)=22),
  version INTEGER NOT NULL CHECK(version>0),
  phase TEXT NOT NULL CHECK(phase IN ('pending','approved','denied')),
@@ -48,7 +48,9 @@ const interactionFields = `
  last_at TEXT NOT NULL CHECK(last_at>=created_at),
  until_at TEXT,
  decision_at TEXT,
- actor TEXT CHECK(length(CAST(actor AS BLOB)) BETWEEN 1 AND 256),
+ actor TEXT CHECK(length(CAST(actor AS BLOB)) BETWEEN 1 AND 256),`
+
+const interactionFields = targetFields + `
  attempts INTEGER NOT NULL CHECK(attempts BETWEEN 0 AND 3),
  retry_at TEXT,
  acknowledged INTEGER NOT NULL CHECK(acknowledged IN (0,1)),
@@ -100,9 +102,11 @@ func parseInstant(s string, dst *time.Time) bool {
 	return true
 }
 
-const interactionColumns = `device_id,interaction_id,version,phase,backend,binding,source,exchange_key,
+const targetColumns = `device_id,interaction_id,version,phase,backend,binding,source,exchange_key,
  inactivity_ns,absolute_ns,grant_ns,permits,spent,bounded,created_at,last_at,until_at,
- decision_at,actor,attempts,retry_at,acknowledged`
+ decision_at,actor`
+
+const interactionColumns = targetColumns + `,attempts,retry_at,acknowledged`
 
 func scanInteraction(rows interface{ Scan(...any) error }, scope ...any) (authorization.Record, error) {
 	var r authorization.Record
@@ -129,7 +133,7 @@ func scanInteraction(rows interface{ Scan(...any) error }, scope ...any) (author
 	return r, nil
 }
 
-func validInteractions(conn *sql.Conn) bool {
+func validLegacyTargets(conn *sql.Conn) bool {
 	ctx := context.Background()
 	rows, err := conn.QueryContext(ctx, "SELECT "+interactionColumns+" FROM interactions")
 	if err != nil {
@@ -141,9 +145,11 @@ func validInteractions(conn *sql.Conn) bool {
 			return false
 		}
 	}
-	if rows.Err() != nil {
-		return false
-	}
+	return rows.Err() == nil
+}
+
+func validSummaries(conn *sql.Conn) bool {
+	ctx := context.Background()
 	summaries, err := conn.QueryContext(ctx, `SELECT interaction_id,ended_at,backend,actor,decision_at
 		FROM interaction_summaries`)
 	if err != nil {

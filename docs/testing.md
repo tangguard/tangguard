@@ -55,7 +55,15 @@ require one grant and atomic retirement of competitors. Exercise stale
 shortcuts, denial across keys, fresh presentation after restart, shared
 delivery retries, failed selection and dispatch, late debit, independent
 deadlines and rejection of a ninth candidate without eviction. SQLite
-integration and resource qualification remain separate gates.
+batch integration and resource qualification remain separate gates.
+
+TG-006C.3d.1 reconstructs schema 6 in disposable installations. Verify
+that a failed daemon readiness check keeps the old database authoritative.
+With a test readiness callback, migrate an acknowledged request and a
+partially spent grant separately, each alongside a denial and a terminal
+summary. Compare full records after reopening. Verify schema 5 device-wide
+scope and schema 7 rejection of conflicting targets, orphan notices and
+malformed retry times. These fixtures do not qualify production resumption.
 
 Repeat across disconnect, process death, planned container replacement and
 host reboot. Require zero protected forwards until the same backend is

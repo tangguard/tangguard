@@ -53,8 +53,10 @@ Neither action clears unrelated prohibitions.
 
 Compare the durable review and target preimages and commit all changes as
 one batch. A failed batch blocks the whole device until reconciliation.
-The schema 6 adapter still uses the single-target engine for each denial
-and one pending request or grant. Multi-candidate persistence is separate.
+[Schema 7](storage.md#server-approval-records) validates complete reviews.
+The transitional single-target adapter refuses multiple pending records or
+a notice whose original target has retired. The device batch writer follows
+separately.
 
 ## Target engine boundary (TG-006B)
 
