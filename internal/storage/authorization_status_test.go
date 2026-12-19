@@ -98,7 +98,8 @@ func TestClearRacesOverride(t *testing.T) {
 	l.do(auth.Present)
 	e := l.event(auth.Approve)
 	results := make(chan error, 1)
-	go func() { _, err := l.a.Apply(l.d.ID, e); results <- err }()
+	version := l.version()
+	go func() { _, err := l.a.Apply(l.d.ID, e, version); results <- err }()
 	_, changed, err := l.s.Devices(t.Context(), l.f, Request{Action: "denials.clear", Source: "192.0.2.1", Name: l.d.Name})
 	decisionErr := <-results
 	if err != nil {

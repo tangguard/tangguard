@@ -40,6 +40,7 @@ type DeviceResult struct {
 	Review
 	Targets       []Result
 	Send, Forward bool
+	Dirty         bool // at least one target has uncheckpointed activity
 }
 
 // Device serializes all targets for one registration. read resolves the
@@ -180,11 +181,47 @@ func (d *Device) Apply(e Event, expected uint64) (DeviceResult, error) {
 		return DeviceResult{}, ErrRejected
 	}
 	before := d.review
+	if e.Op == LocalClear || e.Op == LocalClearAll {
+		// Local reconciliation is independent of clock and backend readiness.
+		// Do not expire or invalidate unrelated positive work as a side effect.
+		if expected != before.Version || e.Op == LocalClearAll && e.Ref != (Ref{}) {
+			return DeviceResult{}, ErrConflict
+		}
+		for _, m := range d.targets {
+			if m.live.Phase == Denied && (e.Op == LocalClearAll || e.Ref == m.live.Ref) {
+				if err := m.write(LocalClear, Record{}, e.Actor); err != nil {
+					d.blocked = true
+					return DeviceResult{}, ErrUncertain
+				}
+			}
+		}
+		if len(d.staged) == 0 {
+			return DeviceResult{}, ErrConflict
+		}
+		d.finish(0)
+		if err := d.publish(before); err != nil {
+			return DeviceResult{}, err
+		}
+		return d.snapshot(env, env.Clock.Trusted, Result{}), nil
+	}
 	trusted := d.clock.sample(env.Clock)
 	op := Check
 	switch e.Op {
 	case Disable, Invalidate, Checkpoint:
 		op = e.Op
+	}
+	// On disable, retire denials before positive work so a cancelled grant
+	// and its spent count take precedence in the single terminal summary.
+	if op == Disable {
+		slices.SortStableFunc(d.targets, func(a, b *Engine) int {
+			if (a.live.Phase == Denied) == (b.live.Phase == Denied) {
+				return 0
+			}
+			if a.live.Phase == Denied {
+				return -1
+			}
+			return 1
+		})
 	}
 	for _, m := range d.targets {
 		if _, err := m.transition(Event{Op: op, Actor: e.Actor}, env, false); err != nil {
@@ -224,12 +261,17 @@ func (d *Device) Apply(e Event, expected uint64) (DeviceResult, error) {
 		}
 		env = after
 	}
+	return d.snapshot(env, trusted, effect), err
+}
+
+func (d *Device) snapshot(env Environment, trusted bool, effect Result) DeviceResult {
 	out := DeviceResult{Review: d.review, Send: effect.Send, Forward: effect.Forward}
 	for _, slot := range d.targets {
+		out.Dirty = out.Dirty || slot.live != slot.saved
 		out.Targets = append(out.Targets, Result{Current: slot.live, Recent: slot.recent,
 			Suspended: env.Session == "" || !env.Eligible || slot.live.Policy != env.Policy || !trusted})
 	}
-	return out, err
+	return out
 }
 
 func (d *Device) selectTarget(e Event, expected uint64) (*Engine, error) {

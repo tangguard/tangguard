@@ -100,6 +100,15 @@ It can already enforce stored denials, display them and accept audited
 local clear without trusting a clock or exposing remote decisions. In this
 mode summaries are unavailable and denied demand is inactive.
 
+With an injected clock and resolver, restore one engine per active device
+after validating its complete review. Finish reading before reconciliation
+writes on the pinned connection. Compare the durable review and affected
+targets, then commit delivery changes, target updates, terminal outcomes
+and applicable audit entries together. Reuse the outer transaction for
+device edits, bulk clear and shared activity checkpoints. A membership
+change invalidates stale actions, not the delivery budget of surviving
+candidates. A delayed expiry must not replace a more recent terminal result.
+
 `interaction_summaries` holds only the latest terminal outcome per device.
 Keep interaction ID, final version, outcome, backend, decision attribution,
 times and spent count. Never store source, key, session, action or usable
