@@ -1,0 +1,147 @@
+name: Private alpha
+run-name: Alpha ${{ inputs.version }} · ${{ inputs.candidate && 'promote' || 'build' }}
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Alpha version without v
+        default: 0.1.0-alpha.1
+        required: true
+        type: string
+      snapshot:
+        description: Optional Debian snapshot for builds (YYYYMMDDTHHMMSSZ)
+        type: string
+      candidate:
+        description: Leave blank to build. To promote enter the successful build run ID.
+        type: string
+      approval:
+        description: Promotion only — reviewed SHA256SUMS digest from the build summary
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  TG_VERSION: ${{ inputs.version }}
+  CANDIDATE: ${{ inputs.candidate }}
+  APPROVAL: ${{ inputs.approval }}
+  TANGGUARD_DEBIAN_SNAPSHOT: ${{ inputs.snapshot }}
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require a verified main commit in the private repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = tangguard/tangguard
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          [[ $TG_VERSION =~ ^0\.1\.0-alpha\.[1-9][0-9]{0,5}$ ]]
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api "$repo" | jq -e '.visibility == "private"'
+          gh api "$repo/branches/main" | jq -e --arg sha "$GITHUB_SHA" '.commit.sha == $sha'
+          gh api "$repo/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA" |
+            jq -e '.workflow_runs[0].conclusion == "success"'
+          if [[ -z $CANDIDATE ]]; then
+            test -z "$APPROVAL"
+            [[ -z $TANGGUARD_DEBIAN_SNAPSHOT || $TANGGUARD_DEBIAN_SNAPSHOT =~ ^[0-9]{8}T[0-9]{6}Z$ ]]
+          else
+            test -z "$TANGGUARD_DEBIAN_SNAPSHOT"
+            [[ $CANDIDATE =~ ^[1-9][0-9]+$ && $APPROVAL =~ ^[a-f0-9]{64}$ ]]
+            gh api "$repo/collaborators/$GITHUB_ACTOR/permission" | jq -e '.permission == "admin"'
+            gh api "$repo/actions/runs/$CANDIDATE" | jq -e --arg sha "$GITHUB_SHA" '
+              .event == "workflow_dispatch" and .head_branch == "main" and .head_sha == $sha
+              and .path == ".github/workflows/alpha.yml" and .run_attempt == 1 and .conclusion == "success"'
+          fi
+
+  build:
+    if: inputs.candidate == ''
+    needs: gate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            scanner: 64bit
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            scanner: ARM64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build once, test and collect matching evidence
+        run: |
+          set -euo pipefail
+          test "$(dpkg --print-architecture)" = '${{ matrix.arch }}'
+          ./scripts/dev image
+          ./scripts/dev vulncheck
+          ./scripts/dev runtime-check
+          ./scripts/dev runtime-inventory
+          ./scripts/dev runtime-notices
+          ./scripts/dev source-archive
+          ./scripts/dev source-verify
+          docker pull "$(awk '$3=="AS" && $4=="runtime"{print $2}' Containerfile)"
+          export TANGGUARD_TRIVY_ARCHIVE="$RUNNER_TEMP/trivy.tar.gz"
+          curl -fsSL --retry 3 -o "$TANGGUARD_TRIVY_ARCHIVE" \
+            'https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-${{ matrix.scanner }}.tar.gz'
+          ./scripts/dev runtime-scan
+          ./scripts/dev runtime-sources
+          mv dist/tangguard-source.tar.gz dist/linux-${{ matrix.arch }}/
+          printf '%s\n' "$TANGGUARD_DEBIAN_SNAPSHOT" > dist/linux-${{ matrix.arch }}/snapshot.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/linux-${{ matrix.arch }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  review:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: linux-*
+          path: candidate
+      - run: python3 -IB scripts/release/alpha.py
+
+  promote:
+    needs: gate
+    if: inputs.candidate != '' && github.ref == 'refs/heads/main'
+    concurrency: private-alpha-promotion
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      attestations: read
+      packages: write
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate }}
+          pattern: linux-*
+          path: candidate
+      - run: python3 -IB scripts/release/alpha.py
+      - name: Publish reviewed bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release/promote
