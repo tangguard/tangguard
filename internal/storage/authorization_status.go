@@ -88,23 +88,22 @@ func (s *Store) authorizationStatus(id string, detail bool) (*AuthorizationStatu
 	if a == nil {
 		return status, nil
 	}
-	slots := a.slots[id]
-	status.DeniedSources = slots.countDenied()
-	if slots["*"] != nil {
-		status.DeviceWide = true
-		status.DeniedSources = 0
+	if _, err := a.apply(id, auth.Event{Op: auth.Check}, 0); err != nil {
+		return nil, err
 	}
-	if slot := slots.primary(); slot != nil {
-		out, err := a.apply(id, auth.Event{Op: auth.Check, Ref: slot.saved.Ref})
-		if err != nil {
-			return nil, err
+	if d := a.devices[id]; d != nil {
+		status.DeniedSources = d.countDenied()
+		if d.legacy {
+			status.DeviceWide = true
+			status.DeniedSources = 0
 		}
+		out := d.primary()
 		r := out.Current
 		if r.Phase != auth.Idle {
 			status.State = string(r.Phase)
 			status.Suspended = out.Suspended && r.Phase != auth.Denied
 			status.Spent, status.Remaining = r.Spent, r.Remaining()
-			if detail {
+			if detail && len(d.targets)-d.countDenied() <= 1 {
 				status.Backend, status.Source = r.Policy.Backend, r.Target.Source.String()
 				status.RequestedAt, status.LastAt = decisionTime(r.Created), decisionTime(r.Last)
 				status.Actor, status.DecisionAt = r.Actor, decisionTime(r.DecisionAt)
@@ -115,8 +114,6 @@ func (s *Store) authorizationStatus(id string, detail bool) (*AuthorizationStatu
 			}
 			return status, nil
 		}
-	}
-	if slots.countDenied() > 0 {
 		status.State = "denied"
 		return status, nil
 	}
@@ -134,26 +131,38 @@ func (s *Store) authorizationStatus(id string, detail bool) (*AuthorizationStatu
 }
 
 func (s *Store) authorizationChange(id string) *AuthorizationChange {
-	if a := s.authorization; a != nil && a.slots[id] != nil {
-		slots := a.slots[id]
-		n := slots.countDenied()
+	if a := s.authorization; a != nil && a.devices[id] != nil {
+		d := a.devices[id]
+		n := d.countDenied()
 		change := &AuthorizationChange{Previous: "denied", Cleared: n > 0, Count: n}
-		if slot := slots[""]; slot != nil {
-			change.Previous = string(slot.saved.Phase)
-			change.Revoked = slot.saved.Remaining()
+		if r := d.primary().Current; r.Phase != auth.Idle {
+			change.Previous = string(r.Phase)
+			change.Revoked = r.Remaining()
 		}
 		return change
 	}
 	return &AuthorizationChange{Previous: "idle"}
 }
 
-func (slots deviceSlots) primary() *authorizationSlot {
-	if len(slots) == 1 {
-		for _, slot := range slots {
-			return slot
+func (d *deviceReview) countDenied() int {
+	n := 0
+	for _, t := range d.targets {
+		if t.Current.Phase == auth.Denied {
+			n++
 		}
 	}
-	return slots[""]
+	return n
+}
+
+func (d *deviceReview) primary() auth.Result {
+	if d != nil {
+		for _, t := range d.targets {
+			if t.Current.Phase != auth.Denied || len(d.targets) == 1 {
+				return t
+			}
+		}
+	}
+	return auth.Result{}
 }
 
 var ErrLegacyDenial = errors.New("device_wide_denial_requires_all")
@@ -169,16 +178,17 @@ type Denial struct {
 
 func (s *Store) listDenials(id string) []Denial {
 	var out []Denial
-	if s.authorization == nil {
+	if s.authorization == nil || s.authorization.devices[id] == nil {
 		return nil
 	}
-	for scope, slot := range s.authorization.slots[id] {
-		if scope == "" {
+	review := s.authorization.devices[id]
+	for _, target := range review.targets {
+		r := target.Current
+		if r.Phase != auth.Denied {
 			continue
 		}
-		r := slot.saved
-		d := Denial{Scope: "source", Source: scope, Backend: r.Policy.Backend, Actor: r.Actor, DecisionAt: decisionTime(r.DecisionAt)}
-		if scope == "*" {
+		d := Denial{Scope: "source", Source: r.Target.Source.String(), Backend: r.Policy.Backend, Actor: r.Actor, DecisionAt: decisionTime(r.DecisionAt)}
+		if review.legacy {
 			d.Scope = "device"
 			d.Source = ""
 		}
@@ -189,39 +199,34 @@ func (s *Store) listDenials(id string) []Denial {
 }
 
 func (s *Store) clearDenials(d Device, req Request) ([]Device, bool, error) {
-	var targets deviceSlots
-	if a := s.authorization; a != nil {
-		slots := a.slots[d.ID]
-		targets = make(deviceSlots)
-		if req.All {
-			for scope, slot := range slots {
-				if scope != "" {
-					targets[scope] = slot
-				}
-			}
-		} else {
-			if slots["*"] != nil {
-				return nil, false, ErrLegacyDenial
-			}
-			addr, err := netip.ParseAddr(req.Source)
-			if err != nil {
-				return nil, false, ErrRequest
-			}
-			if slot := slots[addr.String()]; slot != nil {
-				targets[addr.String()] = slot
-			}
+	if s.authorization == nil || s.authorization.devices[d.ID] == nil {
+		return []Device{d}, false, nil
+	}
+	review := s.authorization.devices[d.ID]
+	if review.legacy && !req.All {
+		return nil, false, ErrLegacyDenial
+	}
+	addr, _ := netip.ParseAddr(req.Source) // validated by Request.Valid
+	var selected auth.Record
+	count := 0
+	for _, t := range review.targets {
+		if t.Current.Phase == auth.Denied && (req.All || t.Current.Target.Source == addr) {
+			selected = t.Current
+			count++
 		}
 	}
-	if len(targets) == 0 {
+	if count == 0 {
 		return []Device{d}, false, nil
 	}
 	event := deviceEvent("approval.local-clear", d.ID, req.Reason)
+	e := auth.Event{Op: auth.LocalClear, Ref: selected.Ref, Actor: "local"}
 	if req.All {
 		event.Operation = "approval.local-clear-all"
+		e = auth.Event{Op: auth.LocalClearAll, Actor: "local"}
 	}
-	if err := s.editInteraction(event, auth.LocalClear, targets, func(*sql.Tx) error { return nil }); err != nil {
+	if err := s.editInteraction(event, e, selected, count, func(*sql.Tx) error { return nil }); err != nil {
 		return nil, false, err
 	}
-	d.AuthorizationChange = &AuthorizationChange{Previous: "denied", Cleared: true, Count: len(targets)}
+	d.AuthorizationChange = &AuthorizationChange{Previous: "denied", Cleared: true, Count: count}
 	return []Device{d}, true, nil
 }

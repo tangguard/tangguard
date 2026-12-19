@@ -49,58 +49,50 @@ func changedOne(result sql.Result) error {
 	return nil
 }
 
-// Compatibility projection for the single-pending adapter. Never project
-// notification progress onto a grant or an unrelated prohibition.
-const singleTargetQuery = `SELECT ` + targetColumns + `,
- CASE WHEN phase='pending' THEN attempts ELSE 0 END,
- CASE WHEN phase='pending' THEN retry_at END,
- CASE WHEN phase='pending' THEN acknowledged ELSE 0 END,scope
- FROM interactions JOIN device_reviews USING(device_id)`
-
-func writeSingleReview(tx *sql.Tx, c auth.Change) error {
-	r := c.After
-	if c.Before.Phase == auth.Idle {
-		result, err := tx.Exec(`INSERT INTO device_reviews VALUES(?,1,?,0,NULL,0)
-			ON CONFLICT(device_id) DO UPDATE SET review_version=review_version+1,notice=excluded.notice
-			WHERE notice IS NULL`, r.Policy.Device, r.ID)
-		if err != nil {
-			return err
-		}
-		return changedOne(result)
-	}
+// Delivery progress does not advance the displayed version. Compare all
+// header fields even on a target-only checkpoint or a header-only dispatch.
+func writeBatch(tx *sql.Tx, id string, b auth.Batch, clock auth.Clock, legacy bool) error {
+	prev, next := b.Before, b.After
 	var result sql.Result
 	var err error
-	if c.Before.Phase == auth.Pending {
-		var notice any
-		if r.Phase == auth.Pending {
-			notice = r.ID
-		}
-		result, err = tx.Exec(`UPDATE device_reviews SET review_version=review_version+?,notice=?,attempts=?,retry_at=?,acknowledged=?
-			WHERE device_id=? AND notice=?`, c.Before.Ref != r.Ref, notice, r.Attempts, optionalInstant(r.RetryAt), r.Acknowledged, c.Before.Policy.Device, c.Before.ID)
+	if prev.Version == 0 {
+		result, err = tx.Exec(`INSERT INTO device_reviews VALUES(?,?,NULLIF(?,''),?,?,?)`, id, next.Version, next.Notice, next.Attempts, optionalInstant(next.RetryAt), next.Acknowledged)
 	} else {
-		result, err = tx.Exec(`UPDATE device_reviews SET review_version=review_version+? WHERE device_id=?`, c.Before.Ref != r.Ref, c.Before.Policy.Device)
+		result, err = tx.Exec(`UPDATE device_reviews SET review_version=?,notice=NULLIF(?,''),attempts=?,retry_at=?,acknowledged=?
+			WHERE device_id=? AND review_version=? AND notice IS NULLIF(?,'') AND attempts=? AND retry_at IS ? AND acknowledged=?`,
+			next.Version, next.Notice, next.Attempts, optionalInstant(next.RetryAt), next.Acknowledged,
+			id, prev.Version, prev.Notice, prev.Attempts, optionalInstant(prev.RetryAt), prev.Acknowledged)
 	}
 	if err != nil {
 		return err
 	}
-	return changedOne(result)
+	if err := changedOne(result); err != nil {
+		return err
+	}
+	for _, c := range b.Changes {
+		if err := writeInteraction(tx, id, c, clock, legacy); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-// The immediate transaction holds the sole writer. Compare the entire
-// durable preimage: attempts, acknowledgement and activity can all change
-// without changing the displayed version.
-func writeInteraction(tx *sql.Tx, c auth.Change, clock auth.Clock) error {
+// The immediate transaction holds the sole writer. Compare the durable
+// target preimage, including activity that need not advance the version.
+func writeInteraction(tx *sql.Tx, id string, c auth.Change, clock auth.Clock, legacy bool) error {
 	r := c.Before
+	if c.After.Phase != auth.Idle && c.After.Policy.Device != id {
+		return ErrInvalid
+	}
 	if r.Phase == auth.Idle {
-		if err := writeSingleReview(tx, c); err != nil {
-			return err
+		if legacy {
+			return ErrInvalid
 		}
 		return insertInteraction(tx, c.After, "")
 	}
-	id := r.Policy.Device
 	var scope string
-	got, err := scanInteraction(tx.QueryRow(singleTargetQuery+" WHERE device_id=? AND interaction_id=?", id, r.ID), &scope)
-	if err != nil || got != r {
+	got, err := scanInteraction(tx.QueryRow("SELECT "+targetColumns+",0,NULL,0,scope FROM interactions WHERE device_id=? AND interaction_id=?", id, r.ID), &scope)
+	if err != nil || got != r || legacy != (scope == "*") {
 		return ErrStale
 	}
 	if c.Op == auth.Checkpoint {
@@ -115,10 +107,11 @@ func writeInteraction(tx *sql.Tx, c auth.Change, clock auth.Clock) error {
 		}
 		return changedOne(result)
 	}
-	if err := writeSingleReview(tx, c); err != nil {
+	deleted, err := tx.Exec("DELETE FROM interactions WHERE device_id=? AND interaction_id=?", id, r.ID)
+	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec("DELETE FROM interactions WHERE device_id=? AND interaction_id=?", id, r.ID); err != nil {
+	if err := changedOne(deleted); err != nil {
 		return err
 	}
 	if c.After.Phase != auth.Idle {
@@ -174,7 +167,8 @@ func endInteraction(tx *sql.Tx, c auth.Change, clock auth.Clock) error {
 		VALUES(?,?,?,?,?,?,NULLIF(?,''),?,?)
 		ON CONFLICT(device_id) DO UPDATE SET interaction_id=excluded.interaction_id,
 		version=excluded.version,outcome=excluded.outcome,ended_at=excluded.ended_at,
-		backend=excluded.backend,actor=excluded.actor,decision_at=excluded.decision_at,spent=excluded.spent`,
+		backend=excluded.backend,actor=excluded.actor,decision_at=excluded.decision_at,spent=excluded.spent
+		WHERE excluded.ended_at>=interaction_summaries.ended_at`,
 		id, r.ID, r.Version+1, outcome, end.Format(instant), r.Policy.Backend, r.Actor,
 		optionalInstant(r.DecisionAt), r.Spent)
 	return err

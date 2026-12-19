@@ -74,28 +74,42 @@ func (l *authorizationLab) advance(d time.Duration) {
 
 func (l *authorizationLab) event(op auth.Operation) auth.Event {
 	e := auth.Event{Op: op, Session: l.env.Session, Actor: "alice", Target: auth.Target{Source: netip.MustParseAddr("192.0.2.1"), Key: l.d.Exchange}}
-	if slot := l.a.slots[l.d.ID].primary(); slot != nil {
-		e.Ref = slot.saved.Ref
-	}
+	e.Ref = l.a.devices[l.d.ID].primary().Current.Ref
 	return e
+}
+
+func (l *authorizationLab) version() uint64 {
+	if d := l.a.devices[l.d.ID]; d != nil {
+		return d.header.Version
+	}
+	return 0
+}
+
+func resultFor(out auth.DeviceResult, t auth.Target) auth.Result {
+	for _, r := range out.Targets {
+		if r.Current.Target == t {
+			return r
+		}
+	}
+	return auth.Result{}
 }
 
 func (l *authorizationLab) do(op auth.Operation) auth.Result {
 	l.t.Helper()
 	e := l.event(op)
-	var out auth.Result
+	var out auth.DeviceResult
 	var err error
 	if op == auth.Debit {
 		l.s.mu.Lock()
-		out, err = l.a.apply(l.d.ID, e)
+		out, err = l.a.apply(l.d.ID, e, l.version())
 		l.s.mu.Unlock()
 	} else {
-		out, err = l.a.Apply(l.d.ID, e)
+		out, err = l.a.Apply(l.d.ID, e, l.version())
 	}
 	if err != nil || out.Send != (op == auth.Dispatch) || out.Forward != (op == auth.Debit) {
 		l.t.Fatalf("%s: %v send=%v forward=%v", op, err, out.Send, out.Forward)
 	}
-	return out
+	return resultFor(out, e.Target)
 }
 
 func (l *authorizationLab) pending() auth.Record {
@@ -109,8 +123,7 @@ func (l *authorizationLab) pending() auth.Record {
 
 func (l *authorizationLab) disk() auth.Record {
 	l.t.Helper()
-	var scope string
-	r, err := scanInteraction(l.s.conn.QueryRowContext(l.t.Context(), singleTargetQuery+" WHERE device_id=?", l.d.ID), &scope)
+	r, err := scanInteraction(l.s.conn.QueryRowContext(l.t.Context(), "SELECT "+targetColumns+",0,NULL,0 FROM interactions WHERE device_id=?", l.d.ID))
 	if err != nil {
 		l.t.Fatal(err)
 	}
@@ -138,15 +151,16 @@ func TestSQLAuthorizationRestart(t *testing.T) {
 	l.do(auth.Observe)
 	l.restart()
 	r := l.do(auth.Check)
-	if !r.Suspended || r.Current.Ref != start.Ref || r.Current.Last != l.env.Clock.UTC || !r.Current.Acknowledged || r.Current.Attempts != 1 {
+	header := l.a.devices[l.d.ID].header
+	if !r.Suspended || r.Current.Ref != start.Ref || r.Current.Last != l.env.Clock.UTC || !header.Acknowledged || header.Attempts != 1 {
 		t.Fatal("restart lost activity, identity or delivery progress")
 	}
 	l.env.Session = "second"
 	l.do(auth.Present)
-	if _, err := l.a.Apply(l.d.ID, stale); err != auth.ErrRejected {
+	if _, err := l.a.Apply(l.d.ID, stale, l.version()); err != auth.ErrRejected {
 		t.Fatal(err)
 	}
-	if _, err := l.a.Apply(l.d.ID, l.event(auth.Dispatch)); err != auth.ErrRejected {
+	if _, err := l.a.Apply(l.d.ID, l.event(auth.Dispatch), l.version()); err != auth.ErrRejected {
 		t.Fatal(err)
 	}
 	end := l.do(auth.Approve).Current.Until
@@ -185,7 +199,7 @@ func TestSQLDenialAndSummary(t *testing.T) {
 	if r := l.do(auth.Present); r.Current.Phase != auth.Denied || r.Recent {
 		t.Fatal("denial lost")
 	}
-	if _, err := l.a.Apply(l.d.ID, l.event(auth.Approve)); err != auth.ErrRejected {
+	if _, err := l.a.Apply(l.d.ID, l.event(auth.Approve), l.version()); err != auth.ErrRejected {
 		t.Fatal(err)
 	}
 	l.do(auth.Clear)
@@ -231,8 +245,9 @@ func TestSQLDecisionRace(t *testing.T) {
 	l.pending()
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
+	version := l.version()
 	for _, e := range []auth.Event{l.event(auth.Approve), l.event(auth.Deny)} {
-		wg.Go(func() { _, err := l.a.Apply(l.d.ID, e); errs <- err })
+		wg.Go(func() { _, err := l.a.Apply(l.d.ID, e, version); errs <- err })
 	}
 	wg.Wait()
 	x, y := <-errs, <-errs
@@ -251,7 +266,7 @@ func TestSQLFailedTerminalWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.s.mu.Lock()
-	out, err := l.a.apply(l.d.ID, l.event(auth.Debit))
+	out, err := l.a.apply(l.d.ID, l.event(auth.Debit), l.version())
 	l.s.mu.Unlock()
 	if err != ErrUncertain || out.Forward || l.s.conn != nil {
 		t.Fatal("ambiguous debit authorized", err)
@@ -305,7 +320,7 @@ func TestSQLBatchRollback(t *testing.T) {
 	}
 	l.restart()
 	for _, l.d = range devices {
-		if got := l.disk(); got.Last != start || !got.Acknowledged {
+		if got := l.disk(); got.Last != start || !l.a.devices[l.d.ID].header.Acknowledged {
 			t.Fatal("partial checkpoint")
 		}
 	}
@@ -349,7 +364,7 @@ func TestSQLFailedCommit(t *testing.T) {
 		BEGIN INSERT INTO child VALUES(1); END`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.a.Apply(l.d.ID, l.event(auth.Deny)); err != ErrUncertain || l.s.conn != nil {
+	if _, err := l.a.Apply(l.d.ID, l.event(auth.Deny), l.version()); err != ErrUncertain || l.s.conn != nil {
 		t.Fatal("published failed decision", err)
 	}
 	l.restart()

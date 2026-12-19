@@ -55,7 +55,7 @@ require one grant and atomic retirement of competitors. Exercise stale
 shortcuts, denial across keys, fresh presentation after restart, shared
 delivery retries, failed selection and dispatch, late debit, independent
 deadlines and rejection of a ninth candidate without eviction. SQLite
-batch integration and resource qualification remain separate gates.
+batch integration is exercised below; resource qualification remains separate.
 
 TG-006C.3d.1 reconstructs schema 6 in disposable installations. Verify
 that a failed daemon readiness check keeps the old database authoritative.
@@ -64,6 +64,15 @@ partially spent grant separately, each alongside a denial and a terminal
 summary. Compare full records after reopening. Verify schema 5 device-wide
 scope and schema 7 rejection of conflicting targets, orphan notices and
 malformed retry times. These fixtures do not qualify production resumption.
+
+TG-006C.3d.2 uses real SQLite and an injected clock and session resolver
+in `internal/storage/device_batch_test.go`. Reopen after independent expiry,
+race approval against another selection or denial, and abort competitor
+removal after writing a grant. Require rollback of both the review and
+targets. Change delivery progress without changing the displayed version
+and reject the stale write. Flush delayed activity after selection, then
+reopen to check that cancelled candidates stay retired. Check selective
+clear, assignment invalidation and disablement alongside outstanding work.
 
 Repeat across disconnect, process death, planned container replacement and
 host reboot. Require zero protected forwards until the same backend is

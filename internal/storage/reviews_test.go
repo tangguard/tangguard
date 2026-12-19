@@ -64,9 +64,10 @@ func TestReviewMigration(t *testing.T) {
 					l.do(auth.Approve)
 					l.do(auth.Debit)
 				}
-				positive = l.a.slots[l.d.ID][""].saved
+				positive = l.a.devices[l.d.ID].primary().Current
 			}
 			want := l.s.Info()
+			progress := l.a.devices[l.d.ID].header
 			l.schemaSix()
 			if phase == auth.Denied {
 				if err := l.s.Prepare(l.f); err != nil {
@@ -98,21 +99,21 @@ func TestReviewMigration(t *testing.T) {
 			if got := l.s.Info(); got != want || !l.s.healthy(l.d) {
 				t.Fatal("changed identity, audit or keys", got)
 			}
-			if got := l.a.slots[l.d.ID]["192.0.2.2"]; got == nil || got.saved != denial {
+			d := l.a.devices[l.d.ID]
+			if got := resultFor(auth.DeviceResult{Targets: d.targets}, denial.Target); got.Current != denial {
 				t.Fatal("changed source prohibition")
 			}
 			if got, ok, err := l.a.Latest(l.d.ID, "home"); err != nil || !ok || got != summary {
 				t.Fatal("changed terminal history", err)
 			}
 			if phase != auth.Denied {
-				got := l.a.slots[l.d.ID][""]
-				if got == nil || got.saved != positive {
+				if d.primary().Current != positive {
 					t.Fatal("changed deadline, target, delivery or permit count")
 				}
 			}
 			if phase == auth.Pending {
 				var notice string
-				if err := l.s.conn.QueryRowContext(t.Context(), "SELECT notice FROM device_reviews WHERE device_id=?", l.d.ID).Scan(&notice); err != nil || notice != positive.ID || !positive.Acknowledged {
+				if err := l.s.conn.QueryRowContext(t.Context(), "SELECT notice FROM device_reviews WHERE device_id=?", l.d.ID).Scan(&notice); err != nil || notice != positive.ID || !d.header.Acknowledged || d.header.RetryAt != progress.RetryAt || d.header.Attempts != progress.Attempts {
 					t.Fatal("lost acknowledged notice", err)
 				}
 			}
@@ -148,8 +149,8 @@ func TestReviewValidation(t *testing.T) {
 		t.Fatal("different keys behind one address", err)
 	}
 	l.reopenStore()
-	if _, err := l.s.StartAuthorization(l.a.clock, l.a.resolve); err != ErrInvalid {
-		t.Fatal("single-target adapter accepted multiple candidates")
+	if a, err := l.s.StartAuthorization(l.a.clock, l.a.resolve); err != nil || len(a.devices[l.d.ID].targets) != 2 {
+		t.Fatal("did not restore both candidates", err)
 	}
 	for _, change := range []string{
 		"UPDATE device_reviews SET notice=NULL,attempts=0,retry_at=NULL,acknowledged=0",

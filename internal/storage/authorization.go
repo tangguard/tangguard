@@ -14,52 +14,32 @@ type Authorization struct {
 	store   *Store
 	clock   func() auth.Clock
 	resolve func(string) auth.Environment
-	slots   map[string]deviceSlots
-	dirty   map[*authorizationSlot]bool
+	devices map[string]*deviceReview
+	dirty   map[string]bool
 	// Non-nil only under Store.mu during a checkpoint batch or device edit.
 	outer *sql.Tx
 }
 
-type authorizationSlot struct {
-	scope  string
-	engine *auth.Engine
-	saved  auth.Record
-	sample auth.Clock
+type deviceReview struct {
+	engine  *auth.Device
+	header  auth.Review
+	targets []auth.Result
+	legacy  bool
+	sample  auth.Clock
 }
 
 const maxDenials = auth.MaxDenials
 
-// Each device has at most one positive slot ("") and separate prohibitions.
-type deviceSlots map[string]*authorizationSlot
-
-func (slots deviceSlots) denied(source string) *authorizationSlot {
-	if slots["*"] != nil {
-		return slots["*"]
+func (d *deviceReview) denied(source string) bool {
+	if d == nil {
+		return false
 	}
-	return slots[source]
-}
-
-func (slots deviceSlots) countDenied() int {
-	n := len(slots)
-	if slots[""] != nil {
-		n--
-	}
-	return n
-}
-
-func (slots deviceSlots) forEvent(e auth.Event) *authorizationSlot {
-	if e.Op == auth.Observe {
-		if d := slots.denied(e.Target.Source.String()); d != nil {
-			return d
-		}
-	} else if e.ID != "" {
-		for _, slot := range slots {
-			if slot.saved.ID == e.ID {
-				return slot
-			}
+	for _, t := range d.targets {
+		if t.Current.Phase == auth.Denied && (d.legacy || t.Current.Target.Source.String() == source) {
+			return true
 		}
 	}
-	return slots[""]
+	return false
 }
 
 // StartAuthorization restores the protected engine before admitting work.
@@ -72,40 +52,14 @@ func (s *Store) StartAuthorization(clock func() auth.Clock, resolve func(string)
 	if s.conn == nil || s.info.Schema != Schema || s.authorization != nil || clock == nil || resolve == nil {
 		return nil, ErrInvalid
 	}
-	a := &Authorization{store: s, clock: clock, resolve: resolve, slots: make(map[string]deviceSlots), dirty: make(map[*authorizationSlot]bool)}
-	// A shared notice can outlive its original target. The legacy adapter
-	// cannot safely reissue that notice using a surviving target's ID.
-	if s.conn.QueryRowContext(context.Background(), `SELECT 1 FROM interactions JOIN device_reviews USING(device_id)
-		WHERE phase='pending' AND notice IS NOT interaction_id LIMIT 1`).Scan() != sql.ErrNoRows {
-		return nil, ErrInvalid
-	}
-	rows, err := s.conn.QueryContext(context.Background(), singleTargetQuery)
-	if err != nil {
-		return nil, ErrInvalid
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var scope string
-		r, err := scanInteraction(rows, &scope)
-		if err != nil {
-			return nil, err
-		}
-		if a.slots[r.Policy.Device][scope] != nil {
-			return nil, ErrInvalid
-		}
-		if _, err := a.attach(r.Policy.Device, r, scope); err != nil {
-			return nil, err
-		}
-	}
-	if rows.Err() != nil {
+	a := &Authorization{store: s, clock: clock, resolve: resolve, devices: make(map[string]*deviceReview), dirty: make(map[string]bool)}
+	if !readReviews(s.conn, a.attach) {
 		return nil, ErrInvalid
 	}
 	// Exhaust the read cursor before reconciliation writes on this connection.
-	for id, slots := range a.slots {
-		for _, slot := range slots {
-			if _, err := a.apply(id, auth.Event{Op: auth.Check, Ref: slot.saved.Ref}); err != nil {
-				return nil, err
-			}
+	for id := range a.devices {
+		if _, err := a.apply(id, auth.Event{Op: auth.Check}, 0); err != nil {
+			return nil, err
 		}
 	}
 	if err := a.prune(); err != nil {
@@ -115,115 +69,103 @@ func (s *Store) StartAuthorization(clock func() auth.Clock, resolve func(string)
 	return a, nil
 }
 
-func (a *Authorization) attach(id string, saved auth.Record, scope string) (*authorizationSlot, error) {
-	slot := &authorizationSlot{saved: saved, scope: scope}
-	engine, err := auth.New(id, saved, func() auth.Environment {
+func (a *Authorization) attach(id string, header auth.Review, records []auth.Record, legacy bool) bool {
+	d := &deviceReview{header: header, legacy: legacy}
+	engine, err := auth.NewDevice(id, header, records, func() auth.Environment {
 		env := a.resolve(id)
-		slot.sample = a.clock()
-		env.Clock = slot.sample
+		d.sample = a.clock()
+		env.Clock = d.sample
 		return env
-	}, func(c auth.Change) error {
-		if err := a.persist(c, slot.sample); err != nil {
-			return err
-		}
-		slot.saved = c.After
-		delete(a.dirty, slot)
-		return nil
+	}, func(b auth.Batch) error {
+		return a.persist(id, b, d.sample, d.legacy)
 	})
 	if err != nil {
-		return nil, ErrInvalid
+		return false
 	}
-	slot.engine = engine
-	if a.slots[id] == nil {
-		a.slots[id] = make(deviceSlots)
-	}
-	a.slots[id][scope] = slot
-	return slot, nil
+	d.engine = engine
+	a.devices[id] = d
+	return true
 }
 
 // Apply accepts trusted internal events only. Worker admission and local
 // administrative transitions must use their own serialized Store boundaries.
-func (a *Authorization) Apply(id string, e auth.Event) (auth.Result, error) {
+func (a *Authorization) Apply(id string, e auth.Event, expected uint64) (auth.DeviceResult, error) {
 	s := a.store
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch e.Op {
 	case auth.Check, auth.Observe, auth.Dispatch, auth.Present, auth.Acknowledge, auth.Approve, auth.Deny, auth.Clear:
-		return a.apply(id, e)
+		out, err := a.apply(id, e, expected)
+		// The cached view drives admission and local administration.
+		// Do not let a caller mutate its backing array.
+		out.Targets = append([]auth.Result(nil), out.Targets...)
+		return out, err
 	default:
-		return auth.Result{}, auth.ErrRejected
+		return auth.DeviceResult{}, auth.ErrRejected
 	}
 }
 
-func (a *Authorization) apply(id string, e auth.Event) (auth.Result, error) {
+func (a *Authorization) apply(id string, e auth.Event, expected uint64) (auth.DeviceResult, error) {
 	s := a.store
 	if s.conn == nil {
-		return auth.Result{}, ErrUncertain
+		return auth.DeviceResult{}, ErrUncertain
 	}
 	if !encoded(id, 16) || len(e.Actor) > 256 || !validLabel(e.Actor) {
-		return auth.Result{}, ErrInvalid
+		return auth.DeviceResult{}, ErrInvalid
 	}
 	if (e.Op == auth.Observe || e.Op == auth.Debit) && !encoded(e.Target.Key, 32) {
-		return auth.Result{}, ErrInvalid
+		return auth.DeviceResult{}, ErrInvalid
 	}
-	slots := a.slots[id]
-	slot := slots.forEvent(e)
-	if slots["*"] != nil {
+	d := a.devices[id]
+	if d != nil && d.legacy {
 		// Pre-migration denials can only be lifted by local reconciliation.
 		switch e.Op {
-		case auth.Check, auth.Disable, auth.Invalidate, auth.LocalClear:
+		case auth.Check, auth.Disable, auth.Invalidate, auth.LocalClearAll:
 		default:
-			return auth.Result{}, auth.ErrRejected
+			return auth.DeviceResult{}, auth.ErrRejected
 		}
 	}
-	if e.Op == auth.Deny && slots.countDenied() >= maxDenials {
-		return auth.Result{}, ErrDenialLimit
-	}
-	if e.Op == auth.Approve && slot != nil && slot.scope != "" && slots[""] != nil {
-		return auth.Result{}, auth.ErrConflict
-	}
-	if slot == nil {
+	if d == nil {
 		if e.Op == auth.Check {
-			return auth.Result{}, nil
+			return auth.DeviceResult{}, nil
 		}
 		if e.Op != auth.Observe {
-			return auth.Result{}, auth.ErrConflict
+			return auth.DeviceResult{}, auth.ErrConflict
 		}
 		// A queued POST may have lost the race to disablement or purge.
-		var enabled bool
-		err := s.conn.QueryRowContext(context.Background(), "SELECT EXISTS(SELECT 1 FROM devices WHERE id=? AND enabled=1)", id).Scan(&enabled)
-		if err != nil {
-			return auth.Result{}, ErrInvalid
+		var header auth.Review
+		err := s.conn.QueryRowContext(context.Background(), `SELECT coalesce(review_version,0) FROM devices
+			LEFT JOIN device_reviews ON device_id=id WHERE id=? AND enabled=1 AND notice IS NULL`, id).Scan(&header.Version)
+		if err == sql.ErrNoRows {
+			return auth.DeviceResult{}, auth.ErrRejected
 		}
-		if !enabled {
-			return auth.Result{}, auth.ErrRejected
+		if err != nil || !a.attach(id, header, nil, false) {
+			return auth.DeviceResult{}, ErrInvalid
 		}
-		slot, err = a.attach(id, auth.Record{}, "")
-		if err != nil {
-			return auth.Result{}, err
-		}
+		d = a.devices[id]
 	}
-	out, err := slot.engine.Apply(e)
+	out, err := d.engine.Apply(e, expected)
 	if err == auth.ErrUncertain {
 		if a.outer == nil && s.conn != nil {
-			return auth.Result{}, s.poison()
+			return auth.DeviceResult{}, s.poison()
 		}
-		return auth.Result{}, ErrUncertain
+		return auth.DeviceResult{}, ErrUncertain
 	}
-	slots = a.slots[id]
-	next := denialScope(slot.saved, slot.scope)
-	if slot.saved.Phase == auth.Idle || next != slot.scope {
-		delete(slots, slot.scope)
-		if slot.saved.Phase != auth.Idle {
-			slot.scope = next
-			slots[next] = slot
-		}
-		if len(slots) == 0 {
-			delete(a.slots, id)
+	// Early rejections carry no snapshot. Never drop a live restriction.
+	if out.Version != 0 || err == nil {
+		d.header = out.Review
+		d.targets = out.Targets
+		if out.Dirty {
+			a.dirty[id] = true
+		} else {
+			delete(a.dirty, id)
 		}
 	}
-	if err == nil && e.Op == auth.Observe && out.Current != slot.saved {
-		a.dirty[slot] = true
+	if len(d.targets) == 0 {
+		delete(a.devices, id)
+	}
+	if err == auth.ErrDenialsFull {
+		err = ErrDenialLimit
 	}
 	return out, err
 }
@@ -276,35 +218,35 @@ func (a *Authorization) latest(id, backend string) (Summary, bool, error) {
 	return result, true, nil
 }
 
-func (a *Authorization) persist(c auth.Change, clock auth.Clock) error {
+func (a *Authorization) persist(id string, b auth.Batch, clock auth.Clock, legacy bool) error {
 	s := a.store
+	write := func(tx *sql.Tx) error { return writeBatch(tx, id, b, clock, legacy) }
 	if a.outer != nil {
-		// Checkpoint may also reconcile expiry or scope loss.
-		switch c.Op {
-		case auth.Checkpoint, auth.Expire, auth.Invalidate, auth.Check, auth.Disable, auth.LocalClear:
-			return writeInteraction(a.outer, c, clock)
-		default:
-			return ErrInvalid
+		for _, c := range b.Changes {
+			switch c.Op {
+			case auth.Checkpoint, auth.Expire, auth.Invalidate, auth.Check, auth.Disable, auth.LocalClear:
+			default:
+				return ErrInvalid
+			}
 		}
+		return write(a.outer)
 	}
 	if err := s.checkPath(); err != nil {
 		return err
 	}
-	if c.Op == auth.Deny || c.Op == auth.Clear || c.Op == auth.LocalClear ||
-		(c.Op == auth.Approve && c.Before.Phase == auth.Denied) {
-		ev := deviceEvent("approval."+string(c.Op), c.Before.Policy.Device, nil)
-		ev.Reason = "backend"
-		if c.Op == auth.LocalClear {
-			ev.Reason = "admin"
+	for _, c := range b.Changes {
+		if c.Op == auth.Deny || c.Op == auth.Clear || (c.Op == auth.Approve && c.Before.Phase == auth.Denied) {
+			ev := deviceEvent("approval."+string(c.Op), id, nil)
+			ev.Reason = "backend"
+			return s.update(s.info.Revision, ev, write)
 		}
-		return s.update(s.info.Revision, ev, func(tx *sql.Tx) error { return writeInteraction(tx, c, clock) })
 	}
 	tx, err := s.conn.BeginTx(context.Background(), nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if err := writeInteraction(tx, c, clock); err != nil {
+	if err := write(tx); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -336,8 +278,8 @@ func (a *Authorization) flush() error {
 	}
 	a.outer = tx
 	defer func() { a.outer = nil }()
-	for slot := range a.dirty {
-		if _, err := a.apply(slot.saved.Policy.Device, auth.Event{Op: auth.Checkpoint, Ref: slot.saved.Ref}); err != nil {
+	for id := range a.dirty {
+		if _, err := a.apply(id, auth.Event{Op: auth.Checkpoint}, 0); err != nil {
 			tx.Rollback()
 			return s.poison()
 		}
@@ -353,12 +295,10 @@ func (a *Authorization) flush() error {
 func (a *Authorization) tick() error {
 	a.store.mu.Lock()
 	defer a.store.mu.Unlock()
-	for id, slots := range a.slots {
-		for _, slot := range slots {
-			if !a.dirty[slot] {
-				if _, err := a.apply(id, auth.Event{Op: auth.Check, Ref: slot.saved.Ref}); err != nil {
-					return err
-				}
+	for id := range a.devices {
+		if !a.dirty[id] {
+			if _, err := a.apply(id, auth.Event{Op: auth.Check}, 0); err != nil {
+				return err
 			}
 		}
 	}

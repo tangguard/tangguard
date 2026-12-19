@@ -16,7 +16,7 @@ func TestDenialLimitPreservesGrant(t *testing.T) {
 	grant := l.decideAt("2001:db8::1", auth.Approve).Current
 	e := l.event(auth.Deny)
 	e.Target = grant.Target
-	if _, err := l.a.Apply(l.d.ID, e); err != ErrDenialLimit {
+	if _, err := l.a.Apply(l.d.ID, e, l.version()); err != ErrDenialLimit {
 		t.Fatal(err)
 	}
 	l.restart()
@@ -34,8 +34,8 @@ func (l *authorizationLab) decideAt(ip string, op auth.Operation) auth.Result {
 	var result auth.Result
 	for _, step := range []auth.Operation{auth.Observe, auth.Dispatch, auth.Present, op} {
 		e.Op = step
-		var err error
-		result, err = l.a.Apply(l.d.ID, e)
+		out, err := l.a.Apply(l.d.ID, e, l.version())
+		result = resultFor(out, e.Target)
 		if err != nil {
 			l.t.Fatal(step, err)
 		}
@@ -128,7 +128,7 @@ func TestSchemaFiveDenialReconciliation(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.edit(Request{Action: "source.add", Sources: []string{"192.0.2.2/32"}}, true)
-	if l.s.authorization.slots[l.d.ID].denied("192.0.2.2") == nil {
+	if !l.s.authorization.devices[l.d.ID].denied("192.0.2.2") {
 		t.Fatal("narrowed legacy restriction")
 	}
 	l.edit(Request{Action: "denials.clear", All: true}, true)

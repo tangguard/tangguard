@@ -59,6 +59,12 @@ func upgradeReviews(tx *sql.Tx, from int) error {
 // Validate one bounded registration at a time, including conflicts between
 // otherwise well-formed targets. Foreign-key checks catch missing parents.
 func validReviews(conn *sql.Conn) bool {
+	return readReviews(conn, nil)
+}
+
+// visit runs while the cursor is open. It must not issue SQL or retain
+// the scratch records slice. Idle headers are read lazily on new demand.
+func readReviews(conn *sql.Conn, visit func(string, auth.Review, []auth.Record, bool) bool) bool {
 	ctx := context.Background()
 	var bad bool
 	if err := conn.QueryRowContext(ctx, `SELECT EXISTS(
@@ -77,7 +83,15 @@ func validReviews(conn *sql.Conn) bool {
 	var review auth.Review
 	var legacy bool
 	var records []auth.Record
-	valid := func() bool { return id == "" || (!legacy || len(records) == 1) && review.Valid(id, records) }
+	valid := func() bool {
+		if id == "" {
+			return true
+		}
+		if legacy && len(records) != 1 || !review.Valid(id, records) {
+			return false
+		}
+		return visit == nil || visit(id, review, records, legacy)
+	}
 	for rows.Next() {
 		var scope string
 		var notice, retry sql.NullString

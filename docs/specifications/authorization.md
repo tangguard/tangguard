@@ -54,9 +54,13 @@ Neither action clears unrelated prohibitions.
 Compare the durable review and target preimages and commit all changes as
 one batch. A failed batch blocks the whole device until reconciliation.
 [Schema 7](storage.md#server-approval-records) validates complete reviews.
-The transitional single-target adapter refuses multiple pending records or
-a notice whose original target has retired. The device batch writer follows
-separately.
+The [SQLite writer](../../internal/storage/authorization_write.go) compares
+the entire review header, including delivery progress, and each changed
+target's last committed record. A stale precondition aborts the transaction.
+After a write failure discard the pinned owner and reload before serving.
+On restart restore the surviving set, not just the first candidate. Neither
+presentation nor session authority is restored. A fresh ready session can
+silently present a still-valid review without another acknowledged alert.
 
 ## Target engine boundary (TG-006B)
 
