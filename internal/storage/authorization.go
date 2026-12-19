@@ -16,7 +16,8 @@ type Authorization struct {
 	resolve func(string) auth.Environment
 	slots   map[string]*authorizationSlot
 	dirty   map[string]bool
-	batch   *sql.Tx
+	// Non-nil only under Store.mu during a checkpoint batch or device edit.
+	outer *sql.Tx
 }
 
 type authorizationSlot struct {
@@ -116,6 +117,17 @@ func (a *Authorization) apply(id string, e auth.Event) (auth.Result, error) {
 	}
 	slot := a.slots[id]
 	if slot == nil {
+		if e.Op == auth.Observe {
+			// A queued POST may have lost the race to disablement or purge.
+			var enabled bool
+			err := s.conn.QueryRowContext(context.Background(), "SELECT EXISTS(SELECT 1 FROM devices WHERE id=? AND enabled=1)", id).Scan(&enabled)
+			if err != nil {
+				return auth.Result{}, ErrInvalid
+			}
+			if !enabled {
+				return auth.Result{}, auth.ErrRejected
+			}
+		}
 		var err error
 		slot, err = a.attach(id, auth.Record{})
 		if err != nil {
@@ -124,7 +136,7 @@ func (a *Authorization) apply(id string, e auth.Event) (auth.Result, error) {
 	}
 	out, err := slot.engine.Apply(e)
 	if err == auth.ErrUncertain {
-		if a.batch == nil && s.conn != nil {
+		if a.outer == nil && s.conn != nil {
 			return auth.Result{}, s.poison()
 		}
 		return auth.Result{}, ErrUncertain
@@ -177,11 +189,11 @@ func (a *Authorization) Latest(id, backend string) (Summary, bool, error) {
 
 func (a *Authorization) persist(c auth.Change, clock auth.Clock) error {
 	s := a.store
-	if a.batch != nil {
+	if a.outer != nil {
 		// Checkpoint may also reconcile expiry or scope loss.
 		switch c.Op {
-		case auth.Checkpoint, auth.Expire, auth.Invalidate, auth.Check:
-			return writeInteraction(a.batch, c, clock)
+		case auth.Checkpoint, auth.Expire, auth.Invalidate, auth.Check, auth.Disable:
+			return writeInteraction(a.outer, c, clock)
 		default:
 			return ErrInvalid
 		}
@@ -233,8 +245,8 @@ func (a *Authorization) flush() error {
 	if err != nil {
 		return s.poison()
 	}
-	a.batch = tx
-	defer func() { a.batch = nil }()
+	a.outer = tx
+	defer func() { a.outer = nil }()
 	for id := range a.dirty {
 		if _, err := a.apply(id, auth.Event{Op: auth.Checkpoint}); err != nil {
 			tx.Rollback()

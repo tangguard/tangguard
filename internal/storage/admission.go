@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 
+	auth "github.com/tangguard/tangguard/internal/authorization"
 	"github.com/tangguard/tangguard/internal/config"
 	"github.com/tangguard/tangguard/internal/worker"
 )
@@ -158,6 +159,13 @@ func (s *Store) admit(ctx context.Context, f config.File, id string, source neti
 	d := ds[i]
 	if !d.Enabled || d.Pending {
 		return nil, ErrDisabled
+	}
+	// A changed assignment, including unattended recovery, cannot lift
+	// an explicit denial. Advertisements remain independently eligible.
+	if !p.Advertisement() && s.authorization != nil {
+		if slot := s.authorization.slots[id]; slot != nil && slot.saved.Phase == auth.Denied {
+			return nil, ErrDenied
+		}
 	}
 	all, err := assignments(f, ds)
 	if err != nil {

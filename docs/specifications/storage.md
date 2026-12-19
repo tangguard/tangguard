@@ -129,6 +129,15 @@ Rollback leaves the previous denial intact. On uncertain commit block
 recovery until reconciled. Preserve audit history and unrelated restrictions.
 An enable operation on an already enabled device cannot clear a denial.
 
+The device writer also serializes source edits and policy reassignment.
+Cancel positive authority; retain denial with an advanced version and
+require new matching activity. Renames, unchanged assignments and edits
+to a disabled device's reason do not retire an interaction. When a device
+edit affects an interaction, record the previous phase, outcome and spent
+and revoked counts in the administrative event's reason code. Keep the
+operator comment separate. Even after reassignment to unattended recovery,
+admission checks explicit denial before reserving a recovery worker.
+
 Apply [ADR-0040](../decisions/0040-reversible-decisions.md) under the same serialization. Audit each reversal with its expected version and result. Clear deletes only the denial; reapproval replaces it atomically with a checked grant. Never commit an intermediate unrestricted state. Separate displayed versions from internal write revisions so routine retries do not invalidate operator actions. Require new matching demand after restart; never derive eligibility from a restored last-seen timestamp.
 
 A local store cannot detect every plausible clock error or a coherent rollback of itself. On restore compare with an independently retained trusted revision and administrative history. If freshness is unknown, isolate the replacement and reconcile missing restrictions before promotion. See [backup and restore](../deployment/backup-and-restore.md).
