@@ -21,12 +21,18 @@ For each admission add a record here or link a version-controlled record in the 
 - Approved upstream owner, channel, supported range, exact pin/lock location, authenticity checks, license and redistribution obligations.
 - Direct and transitive inventory reference including linked or bundled code, required regression tests, replacement strategy and approval link. Track exact resolved versions in the build inventory rather than copying every lock entry here.
 
-### TG-004D Trivy — research only
+### TG-004D Trivy — experimental alpha evidence
 
 The [scanner trust review](research/TG-004-scanner-trust.md) separates
-offline SPDX generation from database-backed scanning. Neither is admitted
-to CI or release qualification. Recheck at the next upstream stable release
-or before integration, whichever comes first.
+offline SPDX generation from database-backed scanning. The manually
+dispatched [alpha rehearsal](../.github/workflows/alpha.yml) uses the
+reviewed archive hashes in an offline, unprivileged scanner container
+without publication credentials. On 2026-12-19 the latest upstream stable
+release remained 0.77.0. Use only as experimental evidence: no automatic
+clearance, no PR integration and no stable release qualification. Require
+maintainer review of the residual scanner risks and actual candidate
+findings before public distribution. Recheck the next upstream release
+or advisory and complete qualification under [TG-013](https://github.com/tangguard/tangguard/issues/74).
 
 On 2026-12-18 the maintainer provisionally accepted [official registry
 trust](https://github.com/tangguard/tangguard/issues/12#issuecomment-7829371327)
@@ -92,6 +98,17 @@ The [development toolchain](../Containerfile) and [workflow](../.github/workflow
 | Official golang trixie multiarch image, tier 1 | Compiler, Git, Make, GCC, binutils and libc headers for CGO and race tests. Debian cross GCC and libc headers build the other Linux architecture. Verify the manifest digest and both target platforms. Debian package terms remain separate. |
 | Staticcheck 0.8.2, govulncheck 1.11.0, Gitleaks 8.30.1, tier 2 | MIT, BSD-3-Clause and MIT respectively. Supplement vet with static diagnostics, reachable vulnerability and secret checks. Install tagged Go modules with checksum database verification. Inspect each tool's module graph with `go version -m` in the dev image. |
 | actions/checkout v7.0.1, tier 2 | MIT. GitHub-maintained checkout pinned to a full commit, read-only contents and no persisted credentials. |
+| actions/upload-artifact v7.0.2 and actions/download-artifact v8.0.2, tier 2 | MIT. GitHub Actions artifact transport between native builders, review and the privileged promotion job. Verify the approved checksums again after download. |
+| actions/attest v4.2.2, tier 2 | MIT. GitHub's provenance action uses OIDC and attestation write authority only in the public candidate review path. No registry push. Verify signer workflow, source revision and digests before promotion. |
+
+For [TG-016](https://github.com/tangguard/tangguard/issues/107), prefer
+upstream GitHub-hosted transport and signing to maintaining a custom
+artifact service or long-lived signing secret. Review the bundled Node
+actions and lockfiles at the exact SHAs in the [workflow](../.github/workflows/alpha.yml);
+tools are not redistributed. The maintainer reviews weekly Dependabot
+updates and upstream advisories. Repeat the two-platform rehearsal after
+changes. Suspend publication if signer identity, runner support or digest
+verification changes; do not fall back to unsigned artifacts.
 
 These checks use replaceable command-line tools, not application imports. On updates inspect tool graphs and licenses, run the [shared checks](development.md) and compare cross-built metadata with the module inventory. No publishing of toolchain layers without a separate redistribution review.
 

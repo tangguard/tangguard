@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import tarfile
 
@@ -53,7 +54,8 @@ def assemble(root, output, version, revision, run):
     for arch in ("amd64", "arm64"):
         src = root / ("linux-" + arch)
         items.append(platform(src, arch, version, revision))
-        scans[arch] = sha(src / "vulnerabilities.json")
+        scans[arch] = (src / "scan.sha256").read_text().strip()
+        check(re.fullmatch("[0-9a-f]{64}", scans[arch]), "invalid scan digest")
         for path in (src / "image/blobs/sha256").iterdir():
             dest = blobs / path.name
             if not dest.exists():
@@ -114,4 +116,4 @@ if __name__ == "__main__":
     with open(env["GITHUB_STEP_SUMMARY"], "a") as summary:
         print(f"Candidate `{run}` · `{env['TG_VERSION']}` · `{env['GITHUB_SHA']}`\n", file=summary)
         print(f"Index `{digest}`\n\nSHA256SUMS digest `{approval}`\n", file=summary)
-        print("Review both private scan reports, notices and source bundles before promotion.", file=summary)
+        print("Rescan both downloads privately. Review notices and source before promotion.", file=summary)

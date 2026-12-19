@@ -1,5 +1,5 @@
 [Unit]
-Description=TangGuard private alpha (disposable loopback test)
+Description=TangGuard alpha (disposable loopback test)
 RequiresMountsFor=/srv/tangguard
 
 [Container]

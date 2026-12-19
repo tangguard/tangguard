@@ -239,7 +239,7 @@ Never substitute a newer revision or bypass signature failures.
 
 ### Qualification
 
-For private alpha candidates export `TG_VERSION=0.1.0-alpha.1` before
+For alpha candidates export `TG_VERSION=0.1.0-alpha.1` before
 `./scripts/dev runtime-check` and retain it through `source-archive` and
 `source-verify`. Use a clean committed tree. The image labels and version
 command identify the same Git commit; the application archive records
@@ -252,25 +252,32 @@ platform before publication. For an on-demand download check, select
 archive stays on the runner. Ordinary PRs, pushes and weekly runs exercise
 offline fixtures only for this collector. The daily native watch is separate.
 
-## Private alpha operator runbook
+## Server alpha operator runbook
 
-[Private alpha](../.github/workflows/alpha.yml) is a manual two-pass workflow
-for this private repository. Use only a reviewed, CI-green `main` commit
+[Server alpha](../.github/workflows/alpha.yml) is a manual two-pass workflow.
+Private repositories can rehearse but cannot promote. Build again after
+the visibility change. Use only a reviewed, CI-green `main` commit
 including the installation guide. Keep write access limited to trusted
 maintainers. No PR, push, tag or schedule publishes. Do not use this workflow
-for stable releases. The [public gates](https://github.com/tangguard/tangguard/issues/74)
+for stable releases. The [stable release gates](https://github.com/tangguard/tangguard/issues/74)
 remain separate.
 
-1. In Actions choose **Private alpha → Run workflow → main**. Set version
+1. In Actions choose **Server alpha → Run workflow → main**. Set version
    `0.1.0-alpha.1`, leaving candidate and approval empty. Supply a reviewed
    Debian snapshot timestamp if live indices lack historical revisions
    (see above). This run cannot publish. Do not rerun individual jobs:
-   start a fresh run after failures.
+   start a fresh run after failures. Treat all public Actions downloads
+   and logs as public disclosure: clear inputs and redistribution terms
+   before dispatch. Each platform artifact contains its matching source.
 2. Both native runners build and test independently. Download the two
    `linux-*` artifacts before expiry (one day). Budget roughly 800 MiB
    of temporary Actions storage for both, plus headroom; check private
-   Actions quotas and billing before starting. Never share raw vulnerability
-   reports. Review findings, freshness, license notices, corresponding
+   Actions quotas and billing before starting. Raw vulnerability reports
+   stay on ephemeral runners. Only the digest enters the candidate.
+   Privately rescan each download on the matching native host: place a
+   copy under `dist/linux-<arch>` and use the [offline scanner](#experimental-vulnerability-scan)
+   without regenerating the inventory. Do not overwrite reviewed inputs.
+   Review findings, freshness, license notices, corresponding
    sources and exact commit. The experimental scan is evidence, not automatic
    security clearance. Stop for unresolved material issues. Verify both
    inventories and the approval hash locally from a clean checkout:
@@ -284,30 +291,35 @@ remain separate.
 
    Use fresh `candidate/` and `release/` paths in a disposable checkout.
    Require `enabled` and `enforced_by_owner`; only an administrator can
-   query this setting. Check organization package creation allows private
-   packages, with repository access inheritance. On first promotion the
-   workflow can create an empty bootstrap package with no project files.
-   It requires a private package linked to this repository before sending
-   candidate bytes. Never change package visibility to fix an access error.
+   query this setting. Before first promotion, an owner must create or
+   verify the linked `tangguard/tangguard` container package. If absent,
+   push a **data-only placeholder** under `:bootstrap` with the OCI
+   source label `https://github.com/tangguard/tangguard`, using a trusted
+   maintainer login. Check existing versions, package access inheritance
+   and workflow write access. Only with explicit owner approval, set
+   package visibility to public (irreversible). Confirm anonymous access
+   to the placeholder. Do not use any candidate tag for bootstrapping.
 3. **Owner approval:** dispatch again on the same main SHA with the same
    version, snapshot blank, the successful candidate run ID and the exact
    reviewed SHA256SUMS digest. The administrator-only promotion revalidates
-   both exports, checks the evidence digest, stages and downloads private
-   draft assets, copies by digest, verifies the registry index and publishes
-   an immutable GitHub prerelease. It checks GitHub's signed release
-   attestation before advancing `alpha`. No `latest` tag. The release
-   attestation covers the attached index and provenance record; it is not
-   an independent build attestation or a registry signature.
-4. As a tester with repository and package read access, verify
+   both exports, the evidence digest and the build attestations for
+   `SHA256SUMS` and `oci-index.json` against this workflow and source SHA.
+   It stages and downloads draft assets, publishes the immutable prerelease
+   and verifies the signed release. It checks anonymous asset retrieval,
+   then publishes and retrieves the same files at `<version>-source` on
+   GHCR before copying any runtime image. It checks anonymous index and
+   platform retrieval by digest before advancing `alpha`. No `latest` tag.
+4. As an independent tester, verify
    `gh release verify v0.1.0-alpha.1`, download the assets, check
    `gh release verify-asset v0.1.0-alpha.1 SHA256SUMS` and
-   `sha256sum --strict -c SHA256SUMS`. Pull
+   `sha256sum --strict -c SHA256SUMS`. Use an unauthenticated client to
+   download the [matching GHCR source bundle](alpha.md#get-the-image) and pull
    `ghcr.io/tangguard/tangguard@sha256:<sha256 of oci-index.json>` on both
    platforms. Record access and results under [TG-015](https://github.com/tangguard/tangguard/issues/102).
    Preserve release assets and matching source for as long as images are supplied.
 
 GitHub and GHCR have no shared transaction. A failure may leave a draft,
-private SHA/version tags or a published prerelease without a channel
+public SHA/version tags or a published prerelease without a channel
 update. Inspect all three before proceeding. Never delete or overwrite
 an issued release or repoint its version. If attestation verification
 fails, hold distribution and investigate. A corrected build needs a new

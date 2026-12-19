@@ -1,4 +1,4 @@
-name: Private alpha
+name: Server alpha
 run-name: Alpha ${{ inputs.version }} · ${{ inputs.candidate && 'promote' || 'build' }}
 on:
   workflow_dispatch:
@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require a verified main commit in the private repository
+      - name: Require verified main; restrict promotion to public releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -43,7 +43,7 @@ jobs:
           test "$GITHUB_RUN_ATTEMPT" = 1
           [[ $TG_VERSION =~ ^0\.1\.0-alpha\.[1-9][0-9]{0,5}$ ]]
           repo="repos/$GITHUB_REPOSITORY"
-          gh api "$repo" | jq -e '.visibility == "private"'
+          gh api "$repo" | jq -e '.visibility == "private" or .visibility == "public"'
           gh api "$repo/branches/main" | jq -e --arg sha "$GITHUB_SHA" '.commit.sha == $sha'
           gh api "$repo/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA" |
             jq -e '.workflow_runs[0].conclusion == "success"'
@@ -51,6 +51,7 @@ jobs:
             test -z "$APPROVAL"
             [[ -z $TANGGUARD_DEBIAN_SNAPSHOT || $TANGGUARD_DEBIAN_SNAPSHOT =~ ^[0-9]{8}T[0-9]{6}Z$ ]]
           else
+            gh api "$repo" | jq -e '.visibility == "public"'
             test -z "$TANGGUARD_DEBIAN_SNAPSHOT"
             [[ $CANDIDATE =~ ^[1-9][0-9]+$ && $APPROVAL =~ ^[a-f0-9]{64}$ ]]
             gh api "$repo/collaborators/$GITHUB_ACTOR/permission" | jq -e '.permission == "admin"'
@@ -93,20 +94,40 @@ jobs:
           export TANGGUARD_TRIVY_ARCHIVE="$RUNNER_TEMP/trivy.tar.gz"
           curl -fsSL --retry 3 -o "$TANGGUARD_TRIVY_ARCHIVE" \
             'https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-${{ matrix.scanner }}.tar.gz'
-          ./scripts/dev runtime-scan
+          # Never publish raw findings in logs, job summaries or artifacts.
+          if ! ./scripts/dev runtime-scan >"$RUNNER_TEMP/scan.log" 2>&1; then
+            echo "::error::Offline image/SBOM scan failed. Reproduce in a private workspace."
+            exit 1
+          fi
+          report=dist/linux-${{ matrix.arch }}/vulnerabilities.json
+          sha256sum "$report" | cut -d' ' -f1 > dist/linux-${{ matrix.arch }}/scan.sha256
+          mv "$report" "$RUNNER_TEMP/"
           ./scripts/dev runtime-sources
           mv dist/tangguard-source.tar.gz dist/linux-${{ matrix.arch }}/
           printf '%s\n' "$TANGGUARD_DEBIAN_SNAPSHOT" > dist/linux-${{ matrix.arch }}/snapshot.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-${{ matrix.arch }}
-          path: dist/linux-${{ matrix.arch }}/
+          path: |
+            dist/linux-${{ matrix.arch }}/image/
+            dist/linux-${{ matrix.arch }}/redistribution.json
+            dist/linux-${{ matrix.arch }}/sbom.spdx.json
+            dist/linux-${{ matrix.arch }}/notices.tar.gz
+            dist/linux-${{ matrix.arch }}/tangguard-source.tar.gz
+            dist/linux-${{ matrix.arch }}/debian-sources.tar
+            dist/linux-${{ matrix.arch }}/snapshot.txt
+            dist/linux-${{ matrix.arch }}/scan.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
 
   review:
     needs: build
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -118,11 +139,19 @@ jobs:
           pattern: linux-*
           path: candidate
       - run: python3 -IB scripts/release/alpha.py
+      - name: Sign release checksums and OCI index on public builds
+        if: github.event.repository.private == false
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            release/assets/SHA256SUMS
+            release/assets/oci-index.json
+          create-storage-record: false
 
   promote:
     needs: gate
-    if: inputs.candidate != '' && github.ref == 'refs/heads/main'
-    concurrency: private-alpha-promotion
+    if: inputs.candidate != '' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    concurrency: server-alpha-promotion
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

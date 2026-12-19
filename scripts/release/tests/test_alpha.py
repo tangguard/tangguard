@@ -39,7 +39,8 @@ def fixture(root, arch):
     name = f"TangGuard linux/{arch}@{item['digest']}"
     (dest / "sbom.spdx.json").write_bytes(alpha.encode(dict(name=name)))
     (dest / "debian-sources.tar").write_bytes(layer({"IMAGE": (item["digest"] + "\n").encode()}))
-    for path in ("notices.tar.gz", "tangguard-source.tar.gz", "snapshot.txt", "vulnerabilities.json"):
+    (dest / "scan.sha256").write_text("a" * 64)
+    for path in ("notices.tar.gz", "tangguard-source.tar.gz", "snapshot.txt"):
         (dest / path).write_bytes(b"fixture")
 
 
