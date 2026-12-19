@@ -12,7 +12,7 @@ import (
 
 const (
 	applicationID = 0x54474c31 // TGL1
-	Schema        = 6
+	Schema        = 7
 	instanceSQL   = `CREATE TABLE instance (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
  id TEXT NOT NULL,
@@ -64,7 +64,7 @@ func create(conn *sql.Conn) (string, error) {
 	for _, stmt := range []string{
 		fmt.Sprintf("PRAGMA application_id=%d", applicationID),
 		fmt.Sprintf("PRAGMA user_version=%d", Schema), instanceSQL, eventsSQL, devicesSQL, purgesSQL,
-		interactionsSQL, summariesSQL,
+		reviewsSQL, interactionsSQL, summariesSQL,
 	} {
 		if _, err := tx.Exec(stmt); err != nil {
 			return "", err
@@ -96,15 +96,24 @@ func verify(conn *sql.Conn, pin string) (Info, error) {
 	if info.Schema >= 5 {
 		objects += 2
 		definition := interactionsV5
-		if info.Schema >= 6 {
-			definition = interactionsSQL
+		if info.Schema == 6 {
+			definition = interactionsV6
 			if row(`SELECT device_id FROM interactions GROUP BY device_id
 				HAVING count(DISTINCT interaction_id)<>count(*) OR count(DISTINCT source)<>count(*)
 				OR (max(scope='*') AND count(*)>1) OR sum(phase='denied')>? LIMIT 1`, maxDenials).Scan() != sql.ErrNoRows {
 				return Info{}, ErrInvalid
 			}
 		}
-		if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql IN (?,?)", definition, summariesSQL).Scan(&count) != nil || count != 2 || !validInteractions(conn) {
+		if info.Schema == 7 {
+			objects++
+			definition = interactionsSQL
+			if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql=?", reviewsSQL).Scan(&count) != nil || count != 1 || !validReviews(conn) {
+				return Info{}, ErrInvalid
+			}
+		} else if !validLegacyTargets(conn) {
+			return Info{}, ErrInvalid
+		}
+		if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql IN (?,?)", definition, summariesSQL).Scan(&count) != nil || count != 2 || !validSummaries(conn) {
 			return Info{}, ErrInvalid
 		}
 	}

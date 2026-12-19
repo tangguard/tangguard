@@ -40,11 +40,11 @@ install_dir=$(mktemp -d)
 
 For native daemon startup, set `TANGGUARD_CONFIG` and `TANGGUARD_DATA_DIR` (the latter points **inside** the installation at `data/`) when overriding the default paths above. Set `TANGGUARD_INSTANCE_ID` to the independently recorded pin and run `tangguard` without arguments. The daemon never initializes. It binds the configured HTTP listener and administrative socket before migration and only starts serving after preflight. Failure of either listener stops both. `config validate` remains file-only.
 
-## Schema 6 and provisional upgrades
+## Schema 7 and provisional upgrades
 
-`data/`, `devices/` and `pki/` are private directories (0700); `state.lock` and `state.db` are single-link regular files (0600). Keep the persistent lock inode, including on restore. The lock is kernel-held, not a PID marker. The database has application ID `0x54474c31`, SQLite `user_version` 6, one UUIDv4 instance and a contiguous administrative event sequence from initialization at revision zero. Every successful administrative mutation advances the revision and appends its event together. A failed or uncertain commit closes the connection; reconcile under exclusive ownership. Never record recovery bodies.
+`data/`, `devices/` and `pki/` are private directories (0700); `state.lock` and `state.db` are single-link regular files (0600). Keep the persistent lock inode, including on restore. The lock is kernel-held, not a PID marker. The database has application ID `0x54474c31`, SQLite `user_version` 7, one UUIDv4 instance and a contiguous administrative event sequence from initialization at revision zero. Every successful administrative mutation advances the revision and appends its event together. A failed or uncertain commit closes the connection; reconcile under exclusive ownership. Never record recovery bodies.
 
-The [provisional upgrade protocol](../decisions/0035-unattended-updates.md) uses filenames as the durable phase marker. While holding the instance lock, close the verified database cleanly and require no outstanding journal. `state.db` stays authoritative. Copy it to `provisional.db`, sync and compare a read-back SHA-256, validate and migrate the copy transactionally, and run target validation and local readiness before atomic rename and parent sync. Never promote a leftover candidate on restart. The next migration discards only abandoned candidate state, not the authoritative journal. No writes or forwards before finalization and reopening. Only daemon startup upgrades schemas 1–5 to 6, after binding the socket and checking JOSE support. Unknown schema versions are refused, never downgraded.
+The [provisional upgrade protocol](../decisions/0035-unattended-updates.md) uses filenames as the durable phase marker. While holding the instance lock, close the verified database cleanly and require no outstanding journal. `state.db` stays authoritative. Copy it to `provisional.db`, sync and compare a read-back SHA-256, validate and migrate the copy transactionally, and run target validation and local readiness before atomic rename and parent sync. Never promote a leftover candidate on restart. The next migration discards only abandoned candidate state, not the authoritative journal. No writes or forwards before finalization and reopening. Only daemon startup upgrades schemas 1–6 to 7, after binding the socket and checking JOSE support. Unknown schema versions are refused, never downgraded.
 
 Schema 4 adds `purge_intents`. Migration tolerates missing keys on disabled devices for explicit cleanup, never unexplained trees. The daemon commits the intent together with `purge.start`, its revision and the optional audit comment. A SHA-256 digest binds the registration and generation inventory including the observed signing/exchange presence mask. Only then may it make the generation writable, unlink verified files and remove empty directories through directory-relative operations. Sync each parent and verify absence before a second transaction deletes the intent and registration and records `purge.done`. Creation history must resolve to a registration or an ordered start/completion pair.
 
@@ -72,19 +72,30 @@ Evaluate all applicable prohibitions before approval or unattended recovery:
 
 ## Server approval records
 
-Schema 6 keys `interactions` by device ID and scope. Empty scope holds the
-single pending request or grant; a canonical address holds a source denial
-across keys. Reserve `*` for migrated schema 5 device-wide denials. Retain
-their original breadth until explicit local reconciliation. Up to 64
-denials per registration are supported provisionally; never silently evict
-one. Bulk clear commits one revision or rolls back every removal. Multiple
-pending candidates are future work. Store UTC instants with nine fractional digits,
+Schema 7 stores one `device_reviews` header per participating registration.
+It holds the displayed version and, while candidates are pending, a stable
+notice ID, attempt count, retry deadline and acknowledgement. Quiet devices
+may retain the version alone. Purge removes the header. Migrating schemas
+5 and 6 preserves the pending interaction ID as the notice ID, moves its
+delivery fields to the header and seeds the review version from the highest
+current target version. Copy target identities, original deadlines, spent
+permits and decision attribution unchanged. Leave terminal summaries intact.
+
+`interactions` is keyed by device and interaction ID. Validate the complete
+set per registration: up to eight distinct pending source/key pairs or one
+grant, plus at most 64 exact-IP denials across keys. A denied address cannot
+also have pending or approved work. Reserve `*` for a migrated device-wide
+denial, which must stand alone until explicit local reconciliation. Bulk
+clear commits one revision or rolls back every removal.
+
+Store UTC instants with nine fractional digits,
 durations in nanoseconds, canonical IPs and the immutable exchange thumbprint.
 The binding identifies the installation, generation and resolved policy scope.
 Validate the persisted record with the engine's own invariants. The
 [SQLite adapter](../../internal/storage/authorization.go) accepts a trusted
 scope resolver and clock. Until the daemon has a qualified clock and
-authenticated backend sessions, startup refuses pending requests and grants.
+authenticated backend sessions, startup refuses pending requests and grants,
+including during provisional readiness before replacing the old database.
 It can already enforce stored denials, display them and accept audited
 local clear without trusting a clock or exposing remote decisions. In this
 mode summaries are unavailable and denied demand is inactive.

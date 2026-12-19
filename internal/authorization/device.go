@@ -61,30 +61,41 @@ type Device struct {
 // NewDevice accepts source-scoped records only. A legacy device-wide
 // prohibition must be enforced outside this engine, never narrowed here.
 func NewDevice(id string, review Review, records []Record, read func() Environment, commit func(Batch) error) (*Device, error) {
-	if id == "" || read == nil || commit == nil || len(records) > MaxCandidates+MaxDenials ||
-		(len(records) > 0 && review.Version == 0) {
+	if read == nil || commit == nil || !review.Valid(id, records) {
 		return nil, ErrUncertain
 	}
 	d := &Device{id: id, read: read, commit: commit, review: review}
 	for _, r := range records {
+		d.add(r)
+	}
+	return d, nil
+}
+
+// Valid validates a complete review without attaching sessions or engines.
+func (review Review) Valid(id string, records []Record) bool {
+	if id == "" || len(records) > MaxCandidates+MaxDenials || (len(records) > 0 && review.Version == 0) {
+		return false
+	}
+	var pending, denied int
+	for i, r := range records {
 		if !r.Valid(id) || r.Phase == Idle || r.Attempts != 0 {
-			return nil, ErrUncertain
+			return false
 		}
-		for _, m := range d.targets {
-			p := m.live
+		for _, p := range records[:i] {
 			if p.ID == r.ID || p.Target == r.Target ||
 				(p.Target.Source == r.Target.Source && (p.Phase == Denied || r.Phase == Denied)) ||
 				(p.Phase != Denied && r.Phase != Denied && (p.Phase == Granted || r.Phase == Granted || p.Policy != r.Policy)) {
-				return nil, ErrUncertain
+				return false
 			}
 		}
-		d.add(r)
+		switch r.Phase {
+		case Pending:
+			pending++
+		case Denied:
+			denied++
+		}
 	}
-	n := d.count(Pending)
-	if n > MaxCandidates || d.count(Denied) > MaxDenials || !review.valid(n) {
-		return nil, ErrUncertain
-	}
-	return d, nil
+	return pending <= MaxCandidates && denied <= MaxDenials && review.valid(pending)
 }
 
 func (r Review) valid(pending int) bool {

@@ -29,13 +29,13 @@ func insertInteraction(tx *sql.Tx, r auth.Record, previous string) error {
 	if !encoded(r.Target.Key, 32) || !validLabel(p.Backend) || !validLabel(p.Binding) || !validLabel(r.Actor) {
 		return ErrInvalid
 	}
-	result, err := tx.Exec(`INSERT INTO interactions (scope,`+interactionColumns+`)
-		SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?,''),?,?,?
+	result, err := tx.Exec(`INSERT INTO interactions (scope,`+targetColumns+`)
+		SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?,'')
 		FROM devices WHERE id=? AND enabled=1`,
 		denialScope(r, previous), p.Device, r.ID, r.Version, r.Phase, p.Backend, p.Binding, r.Target.Source.String(), r.Target.Key,
 		t.Inactivity, t.Absolute, t.Grant, t.MaxRecoveries, r.Spent, r.Bounded,
 		r.Created.Format(instant), r.Last.Format(instant), optionalInstant(r.Until),
-		optionalInstant(r.DecisionAt), r.Actor, r.Attempts, optionalInstant(r.RetryAt), r.Acknowledged, p.Device)
+		optionalInstant(r.DecisionAt), r.Actor, p.Device)
 	if err != nil {
 		return err
 	}
@@ -49,34 +49,76 @@ func changedOne(result sql.Result) error {
 	return nil
 }
 
+// Compatibility projection for the single-pending adapter. Never project
+// notification progress onto a grant or an unrelated prohibition.
+const singleTargetQuery = `SELECT ` + targetColumns + `,
+ CASE WHEN phase='pending' THEN attempts ELSE 0 END,
+ CASE WHEN phase='pending' THEN retry_at END,
+ CASE WHEN phase='pending' THEN acknowledged ELSE 0 END,scope
+ FROM interactions JOIN device_reviews USING(device_id)`
+
+func writeSingleReview(tx *sql.Tx, c auth.Change) error {
+	r := c.After
+	if c.Before.Phase == auth.Idle {
+		result, err := tx.Exec(`INSERT INTO device_reviews VALUES(?,1,?,0,NULL,0)
+			ON CONFLICT(device_id) DO UPDATE SET review_version=review_version+1,notice=excluded.notice
+			WHERE notice IS NULL`, r.Policy.Device, r.ID)
+		if err != nil {
+			return err
+		}
+		return changedOne(result)
+	}
+	var result sql.Result
+	var err error
+	if c.Before.Phase == auth.Pending {
+		var notice any
+		if r.Phase == auth.Pending {
+			notice = r.ID
+		}
+		result, err = tx.Exec(`UPDATE device_reviews SET review_version=review_version+?,notice=?,attempts=?,retry_at=?,acknowledged=?
+			WHERE device_id=? AND notice=?`, c.Before.Ref != r.Ref, notice, r.Attempts, optionalInstant(r.RetryAt), r.Acknowledged, c.Before.Policy.Device, c.Before.ID)
+	} else {
+		result, err = tx.Exec(`UPDATE device_reviews SET review_version=review_version+? WHERE device_id=?`, c.Before.Ref != r.Ref, c.Before.Policy.Device)
+	}
+	if err != nil {
+		return err
+	}
+	return changedOne(result)
+}
+
 // The immediate transaction holds the sole writer. Compare the entire
 // durable preimage: attempts, acknowledgement and activity can all change
 // without changing the displayed version.
 func writeInteraction(tx *sql.Tx, c auth.Change, clock auth.Clock) error {
 	r := c.Before
 	if r.Phase == auth.Idle {
+		if err := writeSingleReview(tx, c); err != nil {
+			return err
+		}
 		return insertInteraction(tx, c.After, "")
 	}
 	id := r.Policy.Device
+	var scope string
+	got, err := scanInteraction(tx.QueryRow(singleTargetQuery+" WHERE device_id=? AND interaction_id=?", id, r.ID), &scope)
+	if err != nil || got != r {
+		return ErrStale
+	}
 	if c.Op == auth.Checkpoint {
 		// Only activity changes. Do not recreate deleted or replaced work.
 		result, err := tx.Exec(`UPDATE interactions SET last_at=?,until_at=?
 			WHERE device_id=? AND interaction_id=? AND version=? AND phase=?
-			AND last_at=? AND until_at IS ? AND attempts=? AND acknowledged=?`,
+			AND last_at=? AND until_at IS ?`,
 			c.After.Last.Format(instant), optionalInstant(c.After.Until),
-			id, r.ID, r.Version, r.Phase, r.Last.Format(instant), optionalInstant(r.Until),
-			r.Attempts, r.Acknowledged)
+			id, r.ID, r.Version, r.Phase, r.Last.Format(instant), optionalInstant(r.Until))
 		if err != nil {
 			return err
 		}
 		return changedOne(result)
 	}
-	var scope string
-	got, err := scanInteraction(tx.QueryRow("SELECT "+interactionColumns+",scope FROM interactions WHERE device_id=? AND interaction_id=?", id, r.ID), &scope)
-	if err != nil || got != r {
-		return ErrStale
+	if err := writeSingleReview(tx, c); err != nil {
+		return err
 	}
-	if _, err := tx.Exec("DELETE FROM interactions WHERE device_id=? AND scope=?", id, scope); err != nil {
+	if _, err := tx.Exec("DELETE FROM interactions WHERE device_id=? AND interaction_id=?", id, r.ID); err != nil {
 		return err
 	}
 	if c.After.Phase != auth.Idle {
