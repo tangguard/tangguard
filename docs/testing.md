@@ -73,6 +73,12 @@ exclusive reopening, scope drift, exact summary expiry, replacement and
 unchanged administrative revision for routine activity. These are storage
 tests; no external backend, network worker or production clock is involved.
 
+TG-006C.3 exercises failed disable rollback, reason edits, partial grants,
+stale actions, unattended reassignment under a denial and local clear
+after restart without a backend. Race clear against reapproval: either
+clear retires the ID, or approval wins and clear is a no-op. Check CLI
+text and JSON, summary expiry and omission of action identifiers.
+
 Verify indefinite denial across 120 seconds of inactivity, days of retries,
 restarts, clock jumps, renames, source and policy changes and key rotation. Expect
 no prompts, including on renewed activity. Check advertisements separately.

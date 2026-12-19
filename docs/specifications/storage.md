@@ -79,9 +79,11 @@ durations in nanoseconds, canonical IPs and the immutable exchange thumbprint.
 The binding identifies the installation, generation and resolved policy scope.
 Validate the persisted record with the engine's own invariants. The
 [SQLite adapter](../../internal/storage/authorization.go) accepts a trusted
-scope resolver and clock. Until the daemon can supply them and enforce
-admission, its startup refuses nonempty current state rather than silently
-ignoring a denial.
+scope resolver and clock. Until the daemon has a qualified clock and
+authenticated backend sessions, startup refuses pending requests and grants.
+It can already enforce stored denials, display them and accept audited
+local clear without trusting a clock or exposing remote decisions. In this
+mode summaries are unavailable and denied demand is inactive.
 
 `interaction_summaries` holds only the latest terminal outcome per device.
 Keep interaction ID, final version, outcome, backend, decision attribution,
