@@ -16,7 +16,7 @@ cleanup() {
 trap cleanup EXIT
 common=(--pull=never --network=none --cap-drop=ALL --security-opt=no-new-privileges --read-only)
 if [[ $runtime == podman ]]; then
-    common+=(--read-only-tmpfs=false "--userns=keep-id:uid=10001,gid=10001")
+    common+=(--log-driver=k8s-file --read-only-tmpfs=false "--userns=keep-id:uid=10001,gid=10001")
     mkdir "$lab/install"
     install=(-v "$lab/install:/install:Z" -w /install)
     state=(-v "$lab/install/data:/var/lib/tangguard:Z" --tmpfs "/run:rw,noexec,nosuid,nodev,size=1m,tmpcopyup")
@@ -74,6 +74,7 @@ PY
 pin=$(run "${install[@]}" "$image" init --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["instance_id"])')
 run "${install[@]}" --entrypoint cat "$image" config.yaml |
     sed 's|http://tang.example.com:9090|http://127.0.0.1:9090|' >"$lab/config.yaml"
+echo '  manual: {approval: {mode: required}}' >>"$lab/config.yaml"
 chmod 0444 "$lab/config.yaml"
 state+=(-v "$lab/config.yaml:/etc/tangguard/config.yaml:ro,Z")
 reject "${state[@]}" "$image"
@@ -126,6 +127,10 @@ else
     if [[ ${GITHUB_ACTIONS:-} == true && $runtime == docker ]]; then exit 1; fi
 fi
 interop create
+interop manual
+"$engine" logs "$name" >"$lab/daemon.log" 2>&1
+grep -q '"origin":"local".*"decision":"denied"' "$lab/daemon.log"
+grep -q '"origin":"local".*"decision":"approved"' "$lab/daemon.log"
 # Real HTTP over the server's isolated loopback. Never expose admin routes.
 id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["device_id"])' "$lab/alpha")
 [[ $id =~ ^[A-Za-z0-9_-]{22}$ ]]
@@ -156,6 +161,7 @@ inside tangguardctl device source set alpha --allow-source 127.0.0.1/32 >/dev/nu
 stop
 start
 interop restart
+interop manual-resume
 stop
 # Damage only the disposable first registration's exchange key, while stopped.
 for fault in missing corrupt; do

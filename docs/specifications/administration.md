@@ -29,6 +29,45 @@ tangguardctl config check
 
 Use `config validate --file PATH` for an offline file, `config check` to reread the daemon's configured path against the current registration snapshot. It does not apply the candidate. A single-file container bind mount may still refer to the old inode after a host-side replacement; recreate the mount before relying on new contents.
 
+## Local recovery decisions
+
+Set `approval: {mode: required}` on a named policy for manual approval.
+No backend listener, certificate or continuously running CLI is needed.
+After a protected client attempts recovery, check the device and exact
+source IP, then choose **one** action with the ID from the listing:
+
+```sh
+tangguardctl device requests list
+tangguardctl device requests list laptop
+tangguardctl device requests approve laptop A7K2M9W4RQ
+# Alternatively, deny the source:
+tangguardctl device requests deny laptop A7K2M9W4RQ --reason "Unexpected boot"
+```
+
+Decisions take effect immediately without a confirmation prompt. A pending
+POST gets 403. Approval permits a **later** matching retry (default one
+forward within 120 seconds). Clients doing a one-shot decrypt must retry.
+Denial persists for this device and exact IP across keys. Clients sharing
+an IP can share a grant or denial. Review the source before deciding.
+
+The list includes active candidates, unused grants and recent matching
+denied demand. Deny an unused grant to revoke remaining permits, or approve
+recent denied demand to reverse the restriction. Use `device denials list`
+for inactive denials and `device denials clear` to lift one without granting.
+
+IDs are ten case-insensitive characters. Routine retries and restart preserve
+them; changed membership, a decision or permit use invalidates them. List
+again after a conflict. Decision output shows the **new** ID. `--json`
+returns `schema_version: 1` and `requests` with device, ID, source, status,
+remaining permits and applicable UTC expiry and actor. Filter by device
+if the fleet exceeds 16,384 rows. Both decisions accept `--reason`; all
+three commands support `--socket`.
+
+The socket actions are `requests.list`, `requests.approve` and `requests.deny`.
+Only the latter two accept `request_id` and require both it and `name`.
+Committed decisions log `origin=local`, the device, source, selected ID and
+outcome at info level. The optional comment stays in the durable audit.
+
 ## Transport and authorization
 
 HTTP over a filesystem Unix stream socket only, default `/run/tangguard/admin.sock`. Run the CLI under the daemon's effective UID. Both ends check Linux `SO_PEERCRED`; socket mode 0600. Refuse symlinks, non-sockets, unsafe ownership or permissions and active listeners. A stale owned socket can be replaced only on connection refusal. Keep the socket out of backups. The CLI ignores HTTP proxy settings, refuses redirects and does not fall back to database access.

@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"net/netip"
@@ -11,33 +10,6 @@ import (
 
 	auth "github.com/tangguard/tangguard/internal/authorization"
 )
-
-// Until the daemon has a qualified clock and session resolver, attach only
-// prohibitions. Neither a session nor a trusted timestamp is needed to enforce
-// or locally clear a denial. Never silently discard positive work on startup.
-func (s *Store) prepareDenials() error {
-	total, err := denialsOnly(s.conn)
-	if err != nil {
-		return err
-	}
-	if total == 0 || s.authorization != nil {
-		return nil
-	}
-	_, err = s.StartAuthorization(func() auth.Clock { return auth.Clock{} }, func(id string) auth.Environment {
-		return auth.Environment{Policy: auth.Policy{Device: id}}
-	})
-	return err
-}
-
-func denialsOnly(conn *sql.Conn) (int, error) {
-	var total, denied int
-	if err := conn.QueryRowContext(context.Background(), `SELECT count(*),
-		count(*) FILTER(WHERE phase='denied' AND devices.enabled=1)
-		FROM interactions JOIN devices ON devices.id=device_id`).Scan(&total, &denied); err != nil || total != denied {
-		return 0, ErrInvalid
-	}
-	return total, nil
-}
 
 // Local status deliberately omits interaction IDs, versions, session data,
 // policy bindings and key material. A terminal outcome is not current state.
@@ -128,6 +100,9 @@ func (a *AuthorizationDetails) populate(device Device, d *deviceReview) {
 		}
 		return strings.Compare(x.Exchange, y.Exchange)
 	})
+	if d.readyBackend == localAuthority {
+		return // There is no notification transport for local-only reviews.
+	}
 	h := d.header
 	a.Notification = &DeliveryStatus{Attempts: h.Attempts, Maximum: auth.MaxAttempts, Acknowledged: h.Acknowledged}
 	if !h.Acknowledged && h.Attempts < auth.MaxAttempts {

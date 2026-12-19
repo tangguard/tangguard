@@ -1,0 +1,272 @@
+package storage
+
+import (
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	auth "github.com/tangguard/tangguard/internal/authorization"
+	"github.com/tangguard/tangguard/internal/config"
+	"github.com/tangguard/tangguard/internal/worker"
+)
+
+func localFixture(t *testing.T) (*Store, config.File, Device, worker.Prepared) {
+	t.Helper()
+	s, f := setupDevices(t)
+	f.Policies["manual"] = config.Policy{Approval: config.Approval{Mode: "required"}}
+	if err := s.Prepare(f); err != nil {
+		t.Fatal(err)
+	}
+	ds, _, err := s.Devices(t.Context(), f, Request{Action: "create", Name: "nas", Policy: "manual", Sources: []string{"192.0.2.0/24"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := ds[0]
+	dir := filepath.Join(s.dir, "devices", d.ID, "generations", d.Generation)
+	body, err := runJOSE(t.Context(), dir, "jwk", "pub", "-i", "ECMR.jwk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	post, err := (worker.Request{Method: "POST", Path: "/rec/" + d.Exchange, ContentType: worker.JWK, Body: body}).Prepare()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, f, d, post
+}
+
+func TestLocalRequestSelection(t *testing.T) {
+	s, f, d, p := localFixture(t)
+	ctx := t.Context()
+	post := func(ip string, want error) {
+		t.Helper()
+		l, err := s.admit(ctx, f, d.ID, netip.MustParseAddr(ip), p)
+		if l != nil {
+			s.workers.release(l)
+		}
+		if err != want || (l == nil) != (want != nil) {
+			t.Fatalf("admission: got %v want %v", err, want)
+		}
+	}
+	list := func() []RecoveryRequest {
+		t.Helper()
+		ds, changed, err := s.Devices(ctx, f, Request{Action: "requests.list"})
+		if err != nil || changed {
+			t.Fatal(err)
+		}
+		if len(ds) == 0 {
+			return nil
+		}
+		return ds[0].Requests
+	}
+	decide := func(action, id string, want error) {
+		t.Helper()
+		reason := "verified by phone"
+		_, changed, err := s.Devices(ctx, f, Request{Action: "requests." + action, Name: d.Name, RequestID: id, Reason: &reason})
+		if err != want || changed != (want == nil) {
+			t.Fatalf("decision: got %v want %v", err, want)
+		}
+	}
+	const first, second = "192.0.2.1", "192.0.2.2"
+	decide("approve", "2222222222", ErrRequestStale)
+	post("203.0.113.1", ErrDenied)
+	if len(list()) != 0 {
+		t.Fatal("out-of-scope demand")
+	}
+	post(first, ErrDenied)
+	initial := list()[0].ID
+	post(first, ErrDenied)
+	if list()[0].ID != initial || len(s.workers.active) != 0 {
+		t.Fatal("retry changed pending request")
+	}
+	post(second, ErrDenied)
+	decide("approve", initial, ErrRequestStale)
+	rows := list()
+	if len(rows) != 2 || rows[1].Source != second {
+		t.Fatal(rows)
+	}
+	decide("approve", strings.ToLower(rows[1].ID), nil)
+	decide("deny", rows[1].ID, ErrRequestStale)
+	post(first, ErrDenied)
+	if got := list(); len(got) != 1 || got[0].Source != second || got[0].Remaining != 1 || got[0].Actor != "local" {
+		t.Fatal(got)
+	}
+	decide("deny", list()[0].ID, nil)
+	post(second, ErrDenied)
+	decide("approve", list()[0].ID, nil)
+	post(second, nil)
+	if len(list()) != 0 {
+		t.Fatal("grant replenished")
+	}
+	var n int
+	if err := s.conn.QueryRowContext(ctx, `SELECT count(*) FROM administrative_events WHERE resource_id=? AND reason='local' AND comment='verified by phone' AND operation IN ('approval.local-approve','approval.local-deny')`, d.ID).Scan(&n); err != nil || n != 3 {
+		t.Fatal(n, err)
+	}
+}
+
+func TestLocalRestartAndExpiry(t *testing.T) {
+	s, f, d, p := localFixture(t)
+	ctx := t.Context()
+	ip := netip.MustParseAddr("192.0.2.1")
+	if _, err := s.admit(ctx, f, d.ID, ip, p); err != ErrDenied {
+		t.Fatal(err)
+	}
+	r := Request{Action: "requests.list", Name: d.Name}
+	ds, _, err := s.Devices(ctx, f, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := ds[0].Requests[0].ID
+	dir, pin := s.dir, s.Info().InstanceID
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	next, err := Open(dir, pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	if err := next.Prepare(f); err != nil {
+		t.Fatal(err)
+	}
+	ds, _, err = next.Devices(ctx, f, r)
+	if err != nil || ds[0].Requests[0].ID != id {
+		t.Fatal("changed on restart", err)
+	}
+	end := next.authorization.devices[d.ID].primary().Current.Until
+	clock := auth.HostClock()
+	clock.UTC = end
+	next.authorization.clock = func() auth.Clock { return clock }
+	if _, _, err := next.Devices(ctx, f, Request{Action: "requests.approve", Name: d.Name, RequestID: id}); err != ErrRequestStale {
+		t.Fatal(err)
+	}
+	if _, err := next.admit(ctx, f, d.ID, ip, p); err != ErrDenied {
+		t.Fatal(err)
+	}
+	clock.UTC = clock.UTC.Add(time.Second)
+	ds, _, err = next.Devices(ctx, f, r)
+	if err != nil || ds[0].Requests[0].ID == id {
+		t.Fatal("reused expired ID", err)
+	}
+	gen := filepath.Join(dir, "devices", d.ID, "generations", d.Generation)
+	if err := os.Chmod(gen, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := next.Devices(ctx, f, Request{Action: "requests.approve", Name: d.Name, RequestID: ds[0].Requests[0].ID}); err != ErrKeys {
+		t.Fatal(err)
+	}
+}
+
+func TestLocalDenialRestart(t *testing.T) {
+	s, f, d, p := localFixture(t)
+	ctx := t.Context()
+	ip := netip.MustParseAddr("192.0.2.1")
+	if _, err := s.admit(ctx, f, d.ID, ip, p); err != ErrDenied {
+		t.Fatal(err)
+	}
+	rows, _, err := s.Devices(ctx, f, Request{Action: "inspect", Name: d.Name})
+	if err != nil || rows[0].Authorization.Notification != nil {
+		t.Fatal("local review advertised notification delivery", err)
+	}
+	list := Request{Action: "requests.list"}
+	rows, _, err = s.Devices(ctx, f, list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deny := Request{Action: "requests.deny", Name: d.Name, RequestID: rows[0].Requests[0].ID}
+	rows, _, err = s.Devices(ctx, f, deny)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := Request{Action: "requests.approve", Name: d.Name, RequestID: rows[0].Requests[0].ID}
+	dir, pin := s.dir, s.Info().InstanceID
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	next, err := Open(dir, pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	if err := next.Prepare(f); err != nil {
+		t.Fatal(err)
+	}
+	if rows, _, err := next.Devices(ctx, f, list); err != nil || len(rows) != 0 {
+		t.Fatal("restart replayed denied demand", err)
+	}
+	if _, err := next.admit(ctx, f, d.ID, ip, p); err != ErrDenied {
+		t.Fatal(err)
+	}
+	if _, _, err := next.Devices(ctx, f, stale); err != ErrRequestStale {
+		t.Fatal("old selector accepted", err)
+	}
+	rows, _, err = next.Devices(ctx, f, list)
+	if err != nil || rows[0].Requests[0].Status != auth.Denied {
+		t.Fatal("denial lost", err)
+	}
+}
+
+func TestLocalDecisionRace(t *testing.T) {
+	s, f, d, p := localFixture(t)
+	ctx := t.Context()
+	if _, err := s.admit(ctx, f, d.ID, netip.MustParseAddr("192.0.2.1"), p); err != ErrDenied {
+		t.Fatal(err)
+	}
+	rows, _, err := s.Devices(ctx, f, Request{Action: "requests.list"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := s.Info().Revision
+	done := make(chan error, 2)
+	for _, action := range []string{"requests.approve", "requests.deny"} {
+		go func() {
+			_, _, err := s.Devices(ctx, f, Request{Action: action, Name: d.Name, RequestID: rows[0].Requests[0].ID})
+			done <- err
+		}()
+	}
+	first, second := <-done, <-done
+	if first == nil {
+		first, second = second, first
+	}
+	if first != ErrRequestStale || second != nil || s.Info().Revision != before+1 {
+		t.Fatal("expected one committed decision", first, second)
+	}
+}
+
+func TestLocalAuditFailure(t *testing.T) {
+	s, f, d, p := localFixture(t)
+	ctx := t.Context()
+	if _, err := s.admit(ctx, f, d.ID, netip.MustParseAddr("192.0.2.1"), p); err != ErrDenied {
+		t.Fatal(err)
+	}
+	rows, _, err := s.Devices(ctx, f, Request{Action: "requests.list"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := rows[0].Requests[0].ID
+	dir, info := s.dir, s.Info()
+	if _, err := s.conn.ExecContext(ctx, `CREATE TEMP TRIGGER fail_local BEFORE INSERT ON administrative_events
+		BEGIN SELECT RAISE(ABORT,'audit unavailable'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, changed, err := s.Devices(ctx, f, Request{Action: "requests.approve", Name: d.Name, RequestID: id}); err != ErrUncertain || changed || s.conn != nil {
+		t.Fatal("unaudited approval published", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	next, err := Open(dir, info.InstanceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	if err := next.Prepare(f); err != nil {
+		t.Fatal(err)
+	}
+	rows, _, err = next.Devices(ctx, f, Request{Action: "requests.list"})
+	if err != nil || next.Info() != info || rows[0].Requests[0].ID != id || rows[0].Requests[0].Status != auth.Pending {
+		t.Fatal("grant escaped rollback", err)
+	}
+}

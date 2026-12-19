@@ -35,7 +35,13 @@ func (m *Engine) action(e Event, env Environment, dispatched bool) error {
 		r.Acknowledged = true
 		return m.write(Acknowledge, r, "")
 	}
-	if m.presented != r.Ref || e.Actor == "" || (r.Phase != Pending && !env.Override) {
+	// The restricted administrative socket supplies a version-bound
+	// selector directly. No external presentation or dispatch is implied.
+	local := e.Op == LocalApprove || e.Op == LocalDeny
+	if local && e.Actor != "local" || !local && m.presented != r.Ref {
+		return ErrRejected
+	}
+	if e.Actor == "" || (r.Phase != Pending && !env.Override) {
 		return ErrRejected
 	}
 	now := m.clock.early
@@ -48,13 +54,13 @@ func (m *Engine) action(e Event, env Environment, dispatched bool) error {
 			return ErrRejected
 		}
 		return m.write(Clear, Record{}, e.Actor)
-	case Deny:
+	case Deny, LocalDeny:
 		if r.Phase == Denied {
 			return ErrRejected
 		}
 		r.Phase = Denied
 		r.Until = time.Time{}
-	case Approve:
+	case Approve, LocalApprove:
 		if r.Phase == Granted || (r.Phase == Denied && !m.recent) {
 			return ErrRejected
 		}

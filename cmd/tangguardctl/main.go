@@ -25,6 +25,8 @@ const usage = `Usage: tangguardctl --help | --version | version [--json]
        tangguardctl storage inspect|check [--socket PATH | --offline [DIRECTORY]] [--json]
        tangguardctl device create NAME (--disabled | --policy POLICY --allow-source CIDR ...) [--if-not-exists]
        tangguardctl device disable NAME
+       tangguardctl device requests list [NAME]
+       tangguardctl device requests approve|deny NAME ID [--reason TEXT]
        tangguardctl device denials list NAME
        tangguardctl device denials clear NAME (--source IP | --all)
        tangguardctl device purge NAME [--dry-run | --confirm-device-id ID --acknowledge-key-loss]

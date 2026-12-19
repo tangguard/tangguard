@@ -74,7 +74,7 @@ The final `runtime` target uses Debian 13 slim and copies the three executables
 and notices from `production-build`, independently of `dev`. The source context
 omits Git metadata, so local runtime versions report an unknown revision.
 No image is pushed. The [HTTP listener](specifications/devices.md#recovery-http-ingress)
-serves advertisements and unattended recovery. Use disposable plaintext only.
+serves advertisements, unattended recovery and CLI-approved recovery. Use disposable plaintext only.
 
 The build embeds `localhost/tangguard:dev` in the first-run `init` example.
 For another registry or release channel, pass `--build-arg IMAGE_REF=ghcr.io/tangguard/tangguard:1`

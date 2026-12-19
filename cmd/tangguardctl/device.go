@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"text/tabwriter"
 
 	"github.com/tangguard/tangguard/internal/admin"
 	"github.com/tangguard/tangguard/internal/config"
@@ -32,15 +33,18 @@ func parseDevice(args []string) (storage.Request, options, bool) {
 	if strings.Contains(r.Action, ".") {
 		return r, o, false
 	}
-	if r.Action == "source" || r.Action == "policy" || r.Action == "keys" || r.Action == "denials" {
-		if len(args) < 2 {
+	if r.Action == "source" || r.Action == "policy" || r.Action == "keys" || r.Action == "denials" || r.Action == "requests" {
+		if len(args) == 0 {
 			return r, o, false
 		}
 		r.Action += "." + args[0]
 		args = args[1:]
 	}
-	if r.Action != "list" && len(args) > 0 {
+	if r.Action != "list" && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		r.Name, args = args[0], args[1:]
+	}
+	if (r.Action == "requests.approve" || r.Action == "requests.deny") && len(args) > 0 {
+		r.RequestID, args = args[0], args[1:]
 	}
 	if r.Action == "rename" && len(args) > 0 {
 		r.NewName, args = args[0], args[1:]
@@ -188,6 +192,9 @@ func deviceError(out, diag io.Writer, machine bool, err error) int {
 }
 
 func writeDevices(out io.Writer, action string, res admin.Response, o options) error {
+	if strings.HasPrefix(action, "requests.") {
+		return writeRequests(out, res.Devices, o.json, action)
+	}
 	var text strings.Builder
 	if action == "list" {
 		if res.Devices == nil {
@@ -285,6 +292,44 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 	}
 	_, err := io.WriteString(out, text.String())
 	return err
+}
+
+func writeRequests(out io.Writer, devices []storage.Device, machine bool, action string) error {
+	type entry struct {
+		Device string `json:"device"`
+		storage.RecoveryRequest
+	}
+	rows := []entry{}
+	for _, d := range devices {
+		for _, x := range d.Requests {
+			rows = append(rows, entry{d.Name, x})
+		}
+	}
+	if machine {
+		return json.NewEncoder(out).Encode(struct {
+			Schema   int     `json:"schema_version"`
+			Requests []entry `json:"requests"`
+		}{1, rows})
+	}
+	if len(rows) == 0 {
+		_, err := fmt.Fprintln(out, "No outstanding recovery requests.")
+		return err
+	}
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	if action == "requests.deny" {
+		fmt.Fprintln(w, "Denied locally. This source remains blocked until cleared, reversed or the device is disabled.")
+	} else if action == "requests.approve" {
+		fmt.Fprintln(w, "Approved locally for a matching retry.")
+	}
+	fmt.Fprintln(w, "DEVICE\tID\tSOURCE\tSTATUS\tEXPIRES (UTC)\tFORWARDS LEFT")
+	for _, r := range rows {
+		end := r.Expires
+		if end == "" {
+			end = "-"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%d\n", r.Device, r.ID, r.Source, r.Status, end, r.Remaining)
+	}
+	return w.Flush()
 }
 
 func writeDenials(out io.Writer, d storage.Device, machine bool) error {

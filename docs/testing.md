@@ -108,6 +108,13 @@ missing row, roll back the batch and retire the owner. Expire one candidate
 while checkpointing another in the same review; reopen and verify both
 the terminal timestamp and surviving deadline at nanosecond precision.
 
+TG-007: `./scripts/dev runtime-check` exercises the Unix socket CLI and
+confined worker with disposable Clevis plaintext. Require 100 pending POSTs
+to return 403 with a stable selector, verify local denial and approval in
+the log, restart, decrypt once and confirm a further retry needs a new
+decision. Storage tests cover competing sources, stale IDs, expiry,
+concurrent decisions, damaged inventory and audit rollback.
+
 TG-006C.4 uses disposable registrations and an injected protected assignment
 at the storage admission boundary. Race 100 callers for one permit. Check
 the committed summary before execution, preserve partial budgets across
