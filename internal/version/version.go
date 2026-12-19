@@ -11,6 +11,12 @@ import (
 	"github.com/tangguard/tangguard/internal/sqlite"
 )
 
+// Release builds set both values with -X. The container context omits .git.
+var (
+	release  = "dev"
+	revision string
+)
+
 // Info is the version command's schema v1. A nil revision means no VCS stamp.
 type Info struct {
 	SchemaVersion int     `json:"schema_version"`
@@ -25,13 +31,15 @@ type Info struct {
 func Current() Info {
 	info := Info{
 		SchemaVersion: 1,
-		Version:       "dev",
+		Version:       release,
 		GoVersion:     runtime.Version(),
 		SQLiteVersion: sqlite.Version(),
 		OS:            runtime.GOOS,
 		Arch:          runtime.GOARCH,
 	}
-	if build, ok := debug.ReadBuildInfo(); ok {
+	if revision != "" {
+		info.Revision = new(revision)
+	} else if build, ok := debug.ReadBuildInfo(); ok {
 		for _, setting := range build.Settings {
 			if setting.Key == "vcs.revision" && setting.Value != "" {
 				info.Revision = &setting.Value

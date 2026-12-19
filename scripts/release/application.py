@@ -24,6 +24,7 @@ PACK = (
 tar -xf -
 cd tangguard
 printf '%s\\n' "$1" > REVISION
+if [[ -n $2 ]]; then printf '%s\\n' "$2" > VERSION; fi
 export GOPROXY=file:///opt/modules
 """
     + DOWNLOAD
@@ -40,6 +41,9 @@ REBUILD = (
 tar -xzf -
 cd tangguard
 test "$(cat REVISION)" = "$1" || { echo "Source archive does not match HEAD" >&2; exit 1; }
+if [[ -f VERSION ]]; then
+    export TG_VERSION="$(cat VERSION)" TG_REVISION="$1"
+fi
 test -z "$(ls -A /opt/modules)"
 export TANGGUARD_MODULE_PROXY="file://$PWD/modules"
 export GOPROXY="$TANGGUARD_MODULE_PROXY"
@@ -108,7 +112,7 @@ def main(target, engine, runtime, image):
             path = Path(tmp) / ARCHIVE.name
             with path.open("wb") as out:
                 subprocess.run(
-                    cmd + shell + ["exec 3>&1 1>&2\n" + PACK, "pack", revision],
+                    cmd + shell + ["exec 3>&1 1>&2\n" + PACK, "pack", revision, os.getenv("TG_VERSION", "")],
                     input=source,
                     stdout=out,
                     check=True,

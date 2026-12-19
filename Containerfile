@@ -43,6 +43,8 @@ COPY internal/ internal/
 COPY scripts/check-linkage scripts/
 COPY launcher/worker.c launcher/
 COPY third_party/go-yaml/LICENSE-MIT third_party/go-yaml/
+ARG TG_VERSION
+ARG TG_REVISION
 RUN make build && mkdir /notices && mv bin/LICENSE* bin/PATENTS-Go bin/go-yaml /notices/
 
 FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
@@ -73,6 +75,11 @@ COPY --from=production-build /notices/ /usr/share/doc/tangguard/
 COPY --chmod=0755 containers/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY --chmod=0644 containers/getting-started.txt /usr/share/tangguard/getting-started.txt
 ARG IMAGE_REF=localhost/tangguard:dev
+ARG TG_VERSION=dev
+ARG TG_REVISION=unknown
+LABEL org.opencontainers.image.source="https://github.com/tangguard/tangguard" \
+      org.opencontainers.image.version="${TG_VERSION}" \
+      org.opencontainers.image.revision="${TG_REVISION}"
 # Keep the printed reference a single shell-safe argument, never an option.
 RUN case "$IMAGE_REF" in \
       ''|[!a-z0-9]*|*[!a-zA-Z0-9._:/@-]*) echo "Invalid IMAGE_REF" >&2; exit 1 ;; \

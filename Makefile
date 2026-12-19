@@ -36,7 +36,15 @@ worker-fixture: toolchain bin/tangguard-worker
 	go test -c -o bin/admission.test ./internal/storage
 
 build: bin/tangguard-worker
-	go build -trimpath -o bin/ ./cmd/...
+	@set -eu; set --; \
+	if [ -n "$${TG_VERSION:-}$${TG_REVISION:-}" ]; then \
+		test "$${#TG_REVISION}" = 40 && test "$${#TG_VERSION}" -le 64 || exit 1; \
+		case "$$TG_REVISION" in *[!0-9a-f]*) exit 1;; esac; \
+		case "$$TG_VERSION" in ''|*[!0-9a-z.-]*) exit 1;; esac; \
+		pkg=github.com/tangguard/tangguard/internal/version; \
+		set -- -ldflags "-X $$pkg.release=$$TG_VERSION -X $$pkg.revision=$$TG_REVISION"; \
+	fi; \
+	go build -trimpath "$$@" -o bin/ ./cmd/...
 	./scripts/check-linkage bin
 	./bin/tangguardctl version --json
 	./bin/tangguard --version
