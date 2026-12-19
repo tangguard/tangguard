@@ -109,7 +109,7 @@ func (r Review) valid(pending int) bool {
 	if r.Attempts == 0 {
 		return !r.Acknowledged && r.RetryAt.IsZero()
 	}
-	return r.Attempts > 0 && r.Attempts <= attemptLimit && timestamp(r.RetryAt)
+	return r.Attempts > 0 && r.Attempts <= MaxAttempts && timestamp(r.RetryAt)
 }
 
 func (d *Device) add(r Record) *Engine {
@@ -332,7 +332,7 @@ func (d *Device) act(m *Engine, e Event, env Environment) error {
 			r.Acknowledged = true
 			return nil
 		}
-		if r.Acknowledged || r.Attempts >= attemptLimit || m.clock.early.Before(r.RetryAt) {
+		if r.Acknowledged || r.Attempts >= MaxAttempts || m.clock.early.Before(r.RetryAt) {
 			return ErrRejected
 		}
 		r.Attempts++

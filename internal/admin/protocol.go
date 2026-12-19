@@ -21,12 +21,13 @@ import (
 )
 
 const (
-	Status          = "/v1/status"
-	Inspect         = "/v1/storage/inspect"
-	Check           = "/v1/storage/check"
-	ConfigCheck     = "/v1/config/check"
-	devices         = "/v1/devices"
-	protocolVersion = 1
+	Status              = "/v1/status"
+	Inspect             = "/v1/storage/inspect"
+	Check               = "/v1/storage/check"
+	ConfigCheck         = "/v1/config/check"
+	devices             = "/v1/devices"
+	protocolVersion     = 1
+	deviceResponseLimit = 8 << 20
 )
 
 type Response struct {
@@ -237,7 +238,7 @@ func query(socket, endpoint string, body []byte) (Response, error) {
 	var resp *http.Response
 	var limit int64 = 4096
 	if body != nil {
-		limit = 8 << 20
+		limit = deviceResponseLimit
 		resp, err = client.Post("http://admin"+endpoint, "application/json", bytes.NewReader(body))
 	} else {
 		resp, err = client.Get("http://admin" + endpoint)

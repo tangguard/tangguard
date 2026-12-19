@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -20,6 +21,30 @@ import (
 )
 
 type readyWriter chan struct{}
+
+func TestFleetResponseBudget(t *testing.T) {
+	// Conservative envelope: combine long IPv6 prefixes, HTML-escaped
+	// disable reasons and active review counts even though disabled devices
+	// cannot have active reviews.
+	reason := strings.Repeat("&", 256)
+	stamp := "2030-01-01T00:00:00.123456789Z"
+	d := storage.Device{Name: strings.Repeat("x", 63), ID: strings.Repeat("a", 22), Policy: strings.Repeat("p", 63),
+		URL: strings.Repeat("u", 300), Generation: "1", Created: stamp, Signing: strings.Repeat("s", 43), Exchange: strings.Repeat("e", 43),
+		DisabledAt: &stamp, Reason: &reason, Maintenance: config.Rotation{}.Status(stamp, time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC)),
+		Authorization: &storage.AuthorizationStatus{State: "pending", PendingCount: 8, DeniedSources: 64}}
+	for range 32 {
+		d.Sources = append(d.Sources, "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff/128")
+	}
+	res := Response{Version: protocolVersion, Storage: storage.Info{InstanceID: strings.Repeat("i", 36), CreatedAt: stamp, Schema: storage.Schema}, SQLite: "3.46.1"}
+	for range 1024 {
+		res.Devices = append(res.Devices, d)
+	}
+	raw, err := json.Marshal(res)
+	if err != nil || len(raw)+1 > deviceResponseLimit {
+		t.Fatal(len(raw)+1, err)
+	}
+	t.Logf("fleet response: %d bytes including newline", len(raw)+1)
+}
 
 func (w readyWriter) Write(b []byte) (int, error) {
 	w <- struct{}{}
@@ -111,6 +136,14 @@ func TestDaemonLifecycle(t *testing.T) {
 	}
 	if store.Info().Revision != 1 {
 		t.Fatal("concurrent creation was not idempotent")
+	}
+	reply, err := DeviceQuery(sock, storage.Request{Action: "inspect", Name: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := reply.Devices[0].Authorization
+	if view == nil || view.State != "idle" || view.AuthorizationDetails == nil || view.Candidates == nil || view.Denials == nil || view.Grant != nil || view.Notification != nil {
+		t.Fatal("idle inspection lost explicit empty collections on the socket")
 	}
 	if _, err := DeviceQuery(sock, storage.Request{Action: "rename", Name: "test", NewName: "changed", Pin: "wrong"}); err != storage.ErrPin {
 		t.Fatal(err)

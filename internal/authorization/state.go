@@ -111,7 +111,7 @@ func (r Record) Valid(device string) bool {
 	if !validID(r.ID) || r.Version == 0 ||
 		!r.Policy.valid() || r.Policy.Device != device || !r.Target.valid() ||
 		!timestamp(r.Created) || !timestamp(r.Last) || r.Last.Before(r.Created) ||
-		r.Attempts < 0 || r.Attempts > attemptLimit || r.Spent < 0 || r.Spent >= r.Policy.Timing.MaxRecoveries {
+		r.Attempts < 0 || r.Attempts > MaxAttempts || r.Spent < 0 || r.Spent >= r.Policy.Timing.MaxRecoveries {
 		return false
 	}
 	if r.Phase == Pending {

@@ -3,15 +3,15 @@ package authorization
 import "time"
 
 const (
-	attemptLimit = 3
-	retryDelay   = 10 * time.Second
+	MaxAttempts = 3
+	retryDelay  = 10 * time.Second
 )
 
 func (m *Engine) action(e Event, env Environment, dispatched bool) error {
 	r := m.live
 	switch e.Op {
 	case Dispatch:
-		if r.Phase != Pending || r.Acknowledged || r.Attempts >= attemptLimit || m.clock.early.Before(r.RetryAt) {
+		if r.Phase != Pending || r.Acknowledged || r.Attempts >= MaxAttempts || m.clock.early.Before(r.RetryAt) {
 			return ErrRejected
 		}
 		r.Attempts++
