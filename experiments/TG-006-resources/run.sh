@@ -28,10 +28,22 @@ if [[ ${1:-} == vm ]]; then
     exit
 fi
 if (($#==0)); then set -- home small burst pressure idle fleet active candidates grants denials combined long migration live; fi
+meters=()
+if [[ ${PROFILE:-0} == 1 ]]; then
+    mkdir "$tmp/profiles"
+    meters=(-v "$tmp/profiles:/profiles:Z" -e TG_METERS=/profiles)
+fi
 for profile in "$@"; do
     echo "profile=$profile"
     "${run[@]}" --userns keep-id --cap-drop=ALL --security-opt=no-new-privileges \
         --cpus=1 --memory=256m -v "$tmp:/build:ro,Z" -e TG_PROFILE="$profile" \
-        -e GOMAXPROCS=1 "$image" taskset -c "${CPU:-0}" /build/lab \
+        "${meters[@]}" -e FULL_VIEW="${FULL_VIEW:-0}" -e GOMAXPROCS=1 "$image" taskset -c "${CPU:-0}" /build/lab \
         -test.run '^TestResourceLab$' -test.v -test.timeout 20m
+    if ((${#meters[@]})); then
+        "${run[@]}" --userns keep-id -v "$tmp:/build:ro,Z" -e HOME=/tmp "$image" sh -ec '
+            cd /build
+            go tool pprof -top -nodecount=12 lab profiles/cpu
+            go tool pprof -top -nodecount=12 -alloc_space -base profiles/before lab profiles/after
+            go tool pprof -top -nodecount=12 -inuse_space lab profiles/after'
+    fi
 done

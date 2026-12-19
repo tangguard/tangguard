@@ -109,11 +109,49 @@ Shared pages can be charged outside the child cgroup. Neither number
 represents total guest usage. Emulation and RAM-backed SQLite make guest
 timings unsuitable for durable storage comparisons.
 
-## C.3e.2 and release gates
+## C.3e.2a: retry allocations
 
-1. Profile full-review snapshots and copies on each retry. Measure compact
-   inactive denials separately from temporary allocations. Preserve the
-   conditional transaction, immutable caller results and denial semantics.
+The original implementation (`05d856b` plus the measurement probes)
+attributed 63.7% of sampled allocation bytes to building review snapshots
+and 28.1% to copying them for the caller. The store now reuses its
+private target array under its lock. It still reconciles every target
+and refreshes the cached view. `Observe` records demand without handing
+that view to the caller. `Apply` keeps returning isolated snapshots.
+Neither observation path grants authority. Protected HTTP integration
+remains future work.
+
+Same AMD64 environment, `combined`, three waves of 8,192 observations
+plus shared checkpoints. Allocations are Go `TotalAlloc` deltas from
+`before_retries` to `steady` in decimal MB. Peak is process VmHWM through
+reopen in MiB. All three used `PROFILE=1` on CPU 0. Other lab processes
+shared the host during the follow-up. Treat timing as indicative.
+
+| Implementation | Allocated MB | Retry median ms | Flush max ms | Peak MiB |
+|---|---:|---:|---:|---:|
+| Original, full view | 2,131 | 386 | 699 | 332.8 |
+| Reused buffer, full view | 788 | 269 | 683 | 300.2 |
+| Reused buffer, observation only | 184 | 168 | 727 | 248.8 |
+
+The reduced result path cut allocations **91.3%** against the original,
+exceeding the 80% target. Full-view calls still allocate a caller copy.
+The observation-only run peaked at 203.8 MiB through retries, then
+248.8 MiB on reopen. Its steady live heap remained about 102 MiB.
+The final sampled heap attributed about 67% to adding target engines
+and 20% to snapshots. Long metadata still peaked at 328.8 MiB with
+196.6 MB allocated during retry rounds. The next priority is retained
+denial state, including the case where every denied source becomes active.
+
+The 100-device burst recorded 9.3 ms checkpoint p99 and 91.4 ms decision
+p99. Candidate-only flush peaked at 541 ms; long metadata at 996 ms.
+A separate full-view combined run without profiling on CPU 3 reached
+1,192 ms for a flush. These trials do not establish a checkpoint bound
+or an enforced container memory result. The 100-device diskless VM
+repeat passed with zero OOM kills.
+
+## Remaining C.3e.2 and release gates
+
+1. Measure compact inactive denials separately from temporary allocations.
+   Preserve conditional transactions, caller isolation and denial semantics.
 2. Repeat this matrix, including the long-label disk footprint, with an
    enforced OCI limit and representative persistent fixture storage. Check
    checkpoint scheduling under concurrent writes and administrative reads.

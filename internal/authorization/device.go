@@ -65,7 +65,7 @@ func NewDevice(id string, review Review, records []Record, read func() Environme
 	if read == nil || commit == nil || !review.Valid(id, records) {
 		return nil, ErrUncertain
 	}
-	d := &Device{id: id, read: read, commit: commit, review: review}
+	d := &Device{id: id, read: read, commit: commit, review: review, targets: make([]*Engine, 0, len(records))}
 	for _, r := range records {
 		d.add(r)
 	}
@@ -171,6 +171,13 @@ func (d *Device) publish(before Review) error {
 // Apply requires both the displayed device version and the selected Ref for
 // session actions. Never infer a target from display order or an event IP.
 func (d *Device) Apply(e Event, expected uint64) (DeviceResult, error) {
+	return d.ApplyInto(e, expected, nil)
+}
+
+// ApplyInto reuses the owner's previous snapshot for the new view. The
+// caller must exclusively own dst and invalidate old views before reuse.
+// Device never retains dst. Early failures without a snapshot leave it intact.
+func (d *Device) ApplyInto(e Event, expected uint64, dst []Result) (DeviceResult, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.blocked {
@@ -202,7 +209,7 @@ func (d *Device) Apply(e Event, expected uint64) (DeviceResult, error) {
 		if err := d.publish(before); err != nil {
 			return DeviceResult{}, err
 		}
-		return d.snapshot(env, env.Clock.Trusted, Result{}), nil
+		return d.snapshot(dst, env, env.Clock.Trusted, Result{}), nil
 	}
 	trusted := d.clock.sample(env.Clock)
 	op := Check
@@ -261,15 +268,26 @@ func (d *Device) Apply(e Event, expected uint64) (DeviceResult, error) {
 		}
 		env = after
 	}
-	return d.snapshot(env, trusted, effect), err
+	return d.snapshot(dst, env, trusted, effect), err
 }
 
-func (d *Device) snapshot(env Environment, trusted bool, effect Result) DeviceResult {
+func (d *Device) snapshot(dst []Result, env Environment, trusted bool, effect Result) DeviceResult {
 	out := DeviceResult{Review: d.review, Send: effect.Send, Forward: effect.Forward}
-	for _, slot := range d.targets {
+	n := len(d.targets)
+	if n == 0 {
+		return out
+	}
+	// Release large backing arrays after selection or bulk clearance.
+	if cap(dst) < n || cap(dst) > 2*n {
+		dst = make([]Result, n)
+	} else if len(dst) > n {
+		clear(dst[n:])
+	}
+	out.Targets = dst[:n]
+	for i, slot := range d.targets {
 		out.Dirty = out.Dirty || slot.live != slot.saved
-		out.Targets = append(out.Targets, Result{Current: slot.live, Recent: slot.recent,
-			Suspended: env.Session == "" || !env.Eligible || slot.live.Policy != env.Policy || !trusted})
+		out.Targets[i] = Result{Current: slot.live, Recent: slot.recent,
+			Suspended: env.Session == "" || !env.Eligible || slot.live.Policy != env.Policy || !trusted}
 	}
 	return out
 }

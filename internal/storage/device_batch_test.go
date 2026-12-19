@@ -29,6 +29,43 @@ func (l *authorizationLab) observeAt(ip string) auth.Event {
 	return e
 }
 
+func TestObserveReviewIsolation(t *testing.T) {
+	l := newAuthorizationLab(t)
+	denied := l.decideAt("192.0.2.2", auth.Deny).Current.Target
+	target := l.event(auth.Observe).Target
+	if err := l.a.Observe(l.d.ID, target); err != nil {
+		t.Fatal(err)
+	}
+	view := l.send(auth.Event{Op: auth.Check}, 0, nil)
+	first := resultFor(view, target).Current
+	if first.Phase != auth.Pending || len(view.Targets) != 2 {
+		t.Fatal("missing initial demand or denial")
+	}
+	// A caller may retain a presentation across retries and checkpoints.
+	l.advance(time.Minute)
+	if err := l.a.Observe(l.d.ID, target); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.a.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if resultFor(view, target).Current != first {
+		t.Fatal("retry changed an outstanding presentation")
+	}
+	clear(view.Targets)
+	if !l.a.devices[l.d.ID].denied(denied.Source.String()) {
+		t.Fatal("caller erased cached restriction")
+	}
+	l.restart()
+	got := l.send(auth.Event{Op: auth.Check}, 0, nil)
+	pending := resultFor(got, target)
+	if got.Version != view.Version || pending.Current.Ref != first.Ref ||
+		pending.Current.Last != l.env.Clock.UTC || !pending.Suspended ||
+		resultFor(got, denied).Current.Phase != auth.Denied {
+		t.Fatal("retry changed identity or lost committed state")
+	}
+}
+
 func TestReviewIndependentExpiry(t *testing.T) {
 	l := newAuthorizationLab(t)
 	l.pending()
