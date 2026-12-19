@@ -87,6 +87,12 @@ changes to review representation or checkpointing. Record effective limits,
 memory peaks and failures alongside [the baseline](research/TG-006-resources.md).
 Minimum-host qualification remains open until the combined service fits.
 
+TG-006C.3e.2a compares observation-only retries against full caller
+snapshots. Retain an old presentation across retries and checkpoints,
+then mutate its targets: the presentation must not change under the
+caller, and caller changes must not affect cached restrictions. Reopen
+and check identity, activity, suspension and denial enforcement.
+
 Repeat across disconnect, process death, planned container replacement and
 host reboot. Require zero protected forwards until the same backend is
 freshly ready. Reconcile one acknowledged interaction without a second

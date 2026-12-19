@@ -51,6 +51,12 @@ additional candidates without displacement. A denial removes all pending
 keys for that address. An approval retires every competing pending target.
 Neither action clears unrelated prohibitions.
 
+The [storage adapter](../../internal/storage/authorization.go) can record
+eligible demand without returning a review. Successful observation alone
+never authorizes forwarding or notification dispatch. The store may reuse
+its private view under the store lock. A review returned to a caller must
+remain independent of both subsequent transitions and the admission cache.
+
 Compare the durable review and target preimages and commit all changes as
 one batch. A failed batch blocks the whole device until reconciliation.
 [Schema 7](storage.md#server-approval-records) validates complete reviews.

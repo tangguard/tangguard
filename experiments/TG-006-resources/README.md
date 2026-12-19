@@ -20,7 +20,29 @@ an enforced limit may kill the test. Record failures alongside timings.
 Check both printed cgroup files: `max` means no limit at that level.
 CPU affinity and `GOMAXPROCS=1` alone do not qualify a container.
 
-For the diskless VM, build missing [RFC-006](../RFC-006/README.md)
+### Profiling native retries
+
+```sh
+PROFILE=1 bash experiments/TG-006-resources/run.sh combined
+FULL_VIEW=1 PROFILE=1 bash experiments/TG-006-resources/run.sh combined
+```
+
+By default retry waves call `Authorization.Observe`, which records
+demand without returning a target list. `FULL_VIEW=1` requests an
+independent review for each retry, as in the original baseline. The
+decision wave still requests full views. Compare the `total_alloc`
+difference from `before_retries` to `steady`, including checkpoints.
+
+`PROFILE=1` prints sampled CPU, incremental `alloc_space` and final
+`inuse_space` reports with `go tool pprof`. Choose profiles with retry
+rounds; the measured interval excludes provisioning, restore, initial
+administration and the final decision wave. Profiling adds overhead and
+short runs may produce too few CPU samples. Raw profiles are removed
+with the temporary build directory. No profiling listener is started.
+
+### Diskless VM
+
+Build missing [RFC-006](../RFC-006/README.md)
 images first (network and several GiB for image builds):
 
 ```sh

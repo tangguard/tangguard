@@ -92,6 +92,15 @@ func (a *Authorization) attach(id string, header auth.Review, records []auth.Rec
 	return true
 }
 
+// Observe records eligible demand without exporting a review. Success never
+// grants permission to forward or dispatch; both require separate transitions.
+func (a *Authorization) Observe(id string, target auth.Target) error {
+	a.store.mu.Lock()
+	defer a.store.mu.Unlock()
+	_, err := a.apply(id, auth.Event{Op: auth.Observe, Target: target}, 0)
+	return err
+}
+
 // Apply accepts trusted internal events only. Worker admission and local
 // administrative transitions must use their own serialized Store boundaries.
 func (a *Authorization) Apply(id string, e auth.Event, expected uint64) (auth.DeviceResult, error) {
@@ -110,6 +119,8 @@ func (a *Authorization) Apply(id string, e auth.Event, expected uint64) (auth.De
 	}
 }
 
+// The returned targets belong to the store and are valid only under Store.mu
+// until the next transition for this device.
 func (a *Authorization) apply(id string, e auth.Event, expected uint64) (auth.DeviceResult, error) {
 	s := a.store
 	if s.conn == nil {
@@ -149,7 +160,7 @@ func (a *Authorization) apply(id string, e auth.Event, expected uint64) (auth.De
 		}
 		d = a.devices[id]
 	}
-	out, err := d.engine.Apply(e, expected)
+	out, err := d.engine.ApplyInto(e, expected, d.targets)
 	if err == auth.ErrUncertain {
 		if a.outer == nil && s.conn != nil {
 			return auth.DeviceResult{}, s.poison()
