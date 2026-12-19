@@ -10,6 +10,7 @@ bash experiments/TG-006-resources/run.sh home burst pressure
 bash experiments/TG-006-resources/run.sh live
 bash experiments/TG-006-resources/run.sh idle fleet active candidates grants migration
 bash experiments/TG-006-resources/run.sh denials combined long
+bash experiments/TG-006-resources/run.sh varied recent
 ```
 
 With no arguments the wrapper runs the native matrix. Allow several
@@ -19,6 +20,21 @@ when investigating failures. They can exceed the requested 256 MiB;
 an enforced limit may kill the test. Record failures alongside timings.
 Check both printed cgroup files: `max` means no limit at that level.
 CPU affinity and `GOMAXPROCS=1` alone do not qualify a container.
+
+The two additional stress profiles require explicit selection:
+
+- `varied` repeats `long` with distinct 256-byte backend, binding and
+  actor labels on every denial. The synthetic current assignment differs
+  from those historical settings. A denied retry must stay restricted
+  without refreshing activity.
+- `recent` adds two sequential passes over all 65,536 denied addresses
+  to the combined workload. First activation makes an immediate durable
+  change per address; a second matching observation dirties timestamps.
+  The lab checks notice continuity and activity for all addresses,
+  flushes alongside the candidate retries, then verifies committed times
+  and inactive demand after reopening. `denied_wave_ms` includes verification.
+  Clock time advances one second per pass regardless of wall time; these
+  are state and storage stress tests, not sustainable request rates.
 
 ### Profiling native retries
 

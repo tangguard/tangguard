@@ -54,6 +54,8 @@ type Device struct {
 	commit  func(Batch) error
 	review  Review
 	targets []*Engine
+	denials []denial
+	session string
 	staged  []Change
 	blocked bool
 	clock   window
@@ -65,9 +67,20 @@ func NewDevice(id string, review Review, records []Record, read func() Environme
 	if read == nil || commit == nil || !review.Valid(id, records) {
 		return nil, ErrUncertain
 	}
-	d := &Device{id: id, read: read, commit: commit, review: review, targets: make([]*Engine, 0, len(records))}
+	n := 0
 	for _, r := range records {
-		d.add(r)
+		if r.Phase == Denied {
+			n++
+		}
+	}
+	d := &Device{id: id, read: read, commit: commit, review: review,
+		targets: make([]*Engine, 0, len(records)-n), denials: make([]denial, 0, n)}
+	for _, r := range records {
+		if r.Phase == Denied {
+			d.remember(r)
+		} else {
+			d.add(r)
+		}
 	}
 	return d, nil
 }
@@ -123,6 +136,9 @@ func (d *Device) add(r Record) *Engine {
 
 func (d *Device) count(phase Phase) int {
 	n := 0
+	if phase == Denied {
+		n = len(d.denials)
+	}
 	for _, m := range d.targets {
 		if m.live.Phase == phase {
 			n++
@@ -143,6 +159,9 @@ func (d *Device) finish(start int) {
 			}
 			for _, m := range d.targets {
 				m.presented = Ref{}
+			}
+			for i := range d.denials {
+				d.denials[i].presented = false
 			}
 			break
 		}
@@ -171,15 +190,26 @@ func (d *Device) publish(before Review) error {
 // Apply requires both the displayed device version and the selected Ref for
 // session actions. Never infer a target from display order or an event IP.
 func (d *Device) Apply(e Event, expected uint64) (DeviceResult, error) {
-	return d.ApplyInto(e, expected, nil)
-}
-
-// ApplyInto reuses the owner's previous snapshot for the new view. The
-// caller must exclusively own dst and invalidate old views before reuse.
-// Device never retains dst. Early failures without a snapshot leave it intact.
-func (d *Device) ApplyInto(e Event, expected uint64, dst []Result) (DeviceResult, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	out, err := d.apply(e, expected, nil)
+	if out.Version != 0 || err == nil {
+		out.Targets = d.appendDenials(out.Targets)
+	}
+	return out, err
+}
+
+// ApplyActiveInto returns only positive work. Denials stay in the device
+// index; use AppendDenials under the same owner lock for a full review. The
+// caller must exclusively own dst and invalidate old views before reuse.
+// Device never retains dst. Early failures without a snapshot leave it intact.
+func (d *Device) ApplyActiveInto(e Event, expected uint64, dst []Result) (DeviceResult, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.apply(e, expected, dst)
+}
+
+func (d *Device) apply(e Event, expected uint64, dst []Result) (DeviceResult, error) {
 	if d.blocked {
 		return DeviceResult{}, ErrUncertain
 	}
@@ -194,6 +224,7 @@ func (d *Device) ApplyInto(e Event, expected uint64, dst []Result) (DeviceResult
 		if expected != before.Version || e.Op == LocalClearAll && e.Ref != (Ref{}) {
 			return DeviceResult{}, ErrConflict
 		}
+		d.expandDenials(e, env, env.Clock.Trusted)
 		for _, m := range d.targets {
 			if m.live.Phase == Denied && (e.Op == LocalClearAll || e.Ref == m.live.Ref) {
 				if err := m.write(LocalClear, Record{}, e.Actor); err != nil {
@@ -212,6 +243,7 @@ func (d *Device) ApplyInto(e Event, expected uint64, dst []Result) (DeviceResult
 		return d.snapshot(dst, env, env.Clock.Trusted, Result{}), nil
 	}
 	trusted := d.clock.sample(env.Clock)
+	d.expandDenials(e, env, trusted)
 	op := Check
 	switch e.Op {
 	case Disable, Invalidate, Checkpoint:
@@ -273,6 +305,12 @@ func (d *Device) ApplyInto(e Event, expected uint64, dst []Result) (DeviceResult
 
 func (d *Device) snapshot(dst []Result, env Environment, trusted bool, effect Result) DeviceResult {
 	out := DeviceResult{Review: d.review, Send: effect.Send, Forward: effect.Forward}
+	d.compactDenials()
+	for i := range d.denials {
+		x := &d.denials[i]
+		out.Dirty = out.Dirty || x.savedLast != nil
+		x.suspended = env.Session == "" || !env.Eligible || x.metadata.policy != env.Policy || !trusted
+	}
 	n := len(d.targets)
 	if n == 0 {
 		return out

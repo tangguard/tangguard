@@ -162,7 +162,7 @@ func (s *Store) admit(ctx context.Context, f config.File, id string, source neti
 	// A changed assignment, including unattended recovery, cannot lift
 	// an explicit denial. Advertisements remain independently eligible.
 	if !p.Advertisement() && s.authorization != nil {
-		if s.authorization.devices[id].denied(source.String()) {
+		if s.authorization.devices[id].denied(source) {
 			return nil, ErrDenied
 		}
 	}
