@@ -39,6 +39,14 @@ Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the productio
 
 ## Activity-driven approval checks
 
+For [ADR-0041](decisions/0041-source-scoped-decisions.md), test two IPs
+in the same AS. Deny one across keys; approve the other for just one key.
+Verify that competing candidates expire independently, stale single-source
+actions fail, and new addresses cannot bypass notification limits. Test
+offline review without ASN data and with misleading labels. Verify legacy
+denials cannot silently lose scope during migration. These are future
+acceptance gates; schema 5 tests exercise the earlier device-wide model.
+
 Repeat across disconnect, process death, planned container replacement and
 host reboot. Require zero protected forwards until the same backend is
 freshly ready. Reconcile one acknowledged interaction without a second

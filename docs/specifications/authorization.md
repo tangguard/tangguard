@@ -2,25 +2,25 @@
 
 **POL-001.** Require a registered enabled device, an explicit source match and a valid policy. Combine conditions with AND. An unattended policy explicitly says `none`; it MUST work without an approval connection. For protected v1 select exactly one authorized backend. No fallback from protected to unattended.
 
-**AUTH-001.** Serialize transitions per device. Keep at most one pending request or grant per device, scoped to device ID, observed canonical source and exchange key. Use monotonic time and check expiry synchronously. A mismatched source or key cannot replace, refresh or consume live state. Clients behind one NAT remain distinct by device. Document first-request contention and possible starvation.
+**AUTH-001.** Serialize transitions per device. Follow [ADR-0041](../decisions/0041-source-scoped-decisions.md) for independently expiring source/key candidates, one grant per device and coexisting exact-IP denials. The table describes the affected target unless stated otherwise. Use monotonic time and check expiry synchronously. A mismatched source or key cannot replace, refresh or consume live state. Clients behind one NAT remain distinct by device.
 
 | State | Input | Effect |
 |---|---|---|
 | Idle | Eligible POST, backend ready, within limits | Commit ≥128-bit random ID and scope, schedule asynchronous delivery on current session, return 403 |
 | Pending | Eligible matching retry before expiry | Update last activity only, 403 |
-| Pending | Valid approval after dispatch | Advance version; start bounded grant now |
-| Pending | Valid denial after dispatch | Advance version; persist indefinite device denial |
+| Pending | Valid approval after dispatch | Advance version; grant only the selected target and cancel competing candidates |
+| Pending | Valid denial after dispatch | Advance version; deny this device/IP indefinitely across keys; retain unrelated candidates |
 | Pending | Inactive or absolute cap reached | Retire ID; report expired |
 | Denied | Recovery POST | Return 403 silently; only matching eligible demand can renew the option to approve |
-| Denied | Authorized clear | Idle; no grant, prompt or replay |
+| Denied | Authorized clear | Remove this IP's denial only; no grant, prompt or replay |
 | Denied | Authorized approval with recent matching demand | Atomically replace denial with a bounded grant for remaining budget |
-| Granted | Authorized denial before exhaustion | Revoke remaining permits and persist indefinite denial |
+| Granted | Authorized denial before exhaustion | Revoke remaining permits and persist indefinite denial for this IP |
 | Granted | Matching eligible POST | Durably debit before forwarding; idle on exhaustion |
 | Granted | Expired | Discard remaining permits |
 | Pending or granted | Disconnect or restart | Suspend without extending deadlines; reject protected POSTs |
 | Suspended | Same backend freshly ready | Recheck eligibility and expiry; resume valid state without repeating acknowledged alerts |
 | Idle | Backend unavailable | Reject; retain at most bounded recent demand and rate limits |
-| Any, including denied or suspended | Local device disable | End interaction, revoke unused permits and clear active denial atomically; block advertisements and recovery |
+| Any, including denied or suspended | Local device disable | End interaction, revoke unused permits and clear all source denials atomically; block advertisements and recovery |
 | Disabled | Valid local enable | Idle under current policy; no grant or replay |
 
 **AUTH-002.** A grant MUST have a positive TTL and count (default 120 seconds, one forward; maximum 120 seconds and ten forwards). No refund on downstream failure. A grant uses its own fixed TTL after approval; retries cannot extend it. Recheck backend readiness and current policy atomically with consumption.
@@ -34,6 +34,9 @@ Per [ADR-0025](../decisions/0025-recovery-request-lifecycle.md) and [ADR-0031](.
 The same defaults apply to [redundant recovery](../deployment/independent-bindings.md). A negotiated [bounded approval](../protocol/README.md#optional-bounded-approval) can only shorten that grant. No backend decision can revive an expired request, bypass local restrictions or issue a permit for another registration.
 
 ## Engine boundary (TG-006B)
+
+This describes the schema 5 implementation. ADR-0041 changes the contents
+of the device slot; the multi-candidate engine is pending.
 
 [`internal/authorization`](../../internal/authorization/engine.go) owns one serialized
 slot per device. The owner must supply current eligibility, a never-reused
