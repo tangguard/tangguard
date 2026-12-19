@@ -57,6 +57,16 @@ never authorizes forwarding or notification dispatch. The store may reuse
 its private view under the store lock. A review returned to a caller must
 remain independent of both subsequent transitions and the admission cache.
 
+The [denial index](../../internal/authorization/denial.go) belongs to the
+same serialized device review. Keep exact IP enforcement independent of
+the current exchange key, policy and session. A compact denial must
+reconstruct the complete committed preimage, including historical policy,
+decision actor, consumed permits and the previous activity timestamp if
+a checkpoint is outstanding. Only identical immutable metadata within a
+device may be shared. Reuse the normal conditional transitions for
+activity, expiry of recent demand, reversals and local administration.
+Session changes discard presentation and recent demand, never restrictions.
+
 Compare the durable review and target preimages and commit all changes as
 one batch. A failed batch blocks the whole device until reconciliation.
 [Schema 7](storage.md#server-approval-records) validates complete reviews.

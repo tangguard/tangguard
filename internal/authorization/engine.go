@@ -216,7 +216,7 @@ func (m *Engine) reconcile(env Environment, trusted bool) error {
 			return m.write(Expire, Record{}, "")
 		}
 	}
-	if m.recent && (!trusted || !current || !m.clock.late.Before(r.Last.Add(r.Policy.Timing.Inactivity))) {
+	if m.recent && demandExpired(env, trusted, m.clock.late, r.Policy, r.Last) {
 		m.recent = false
 		if r.Phase == Denied {
 			r.Version++
@@ -224,6 +224,10 @@ func (m *Engine) reconcile(env Environment, trusted bool) error {
 		}
 	}
 	return nil
+}
+
+func demandExpired(env Environment, trusted bool, late time.Time, policy Policy, last time.Time) bool {
+	return !trusted || !env.Eligible || env.Policy != policy || !late.Before(last.Add(policy.Timing.Inactivity))
 }
 
 func (m *Engine) observe(t Target, p Policy) error {

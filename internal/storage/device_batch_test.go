@@ -53,7 +53,7 @@ func TestObserveReviewIsolation(t *testing.T) {
 		t.Fatal("retry changed an outstanding presentation")
 	}
 	clear(view.Targets)
-	if !l.a.devices[l.d.ID].denied(denied.Source.String()) {
+	if !l.a.devices[l.d.ID].denied(denied.Source) {
 		t.Fatal("caller erased cached restriction")
 	}
 	l.restart()
@@ -241,7 +241,7 @@ func TestReviewAdministrativeIsolation(t *testing.T) {
 	l.edit(Request{Action: "source.add", Sources: []string{"192.0.2.8/32"}}, true)
 	l.restart()
 	d := l.a.devices[l.d.ID]
-	if len(d.targets) != 1 || !d.denied("192.0.2.4") || d.header.Notice != "" {
+	if len(d.targets) != 0 || d.countDenied() != 1 || !d.denied(netip.MustParseAddr("192.0.2.4")) || d.header.Notice != "" {
 		t.Fatal("assignment change lost denial or retained demand")
 	}
 }

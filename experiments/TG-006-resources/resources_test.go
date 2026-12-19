@@ -33,6 +33,8 @@ var profiles = map[string]loadProfile{
 	"long": {1024, 8192, 65536, 0, 3}, "vm": {100, 100, 100, 0, 3},
 	"migration": {1024, 1024, 1024, 0, 0},
 	"pressure":  {2, 16, 128, 0, 3},
+	"varied":    {1024, 8192, 65536, 0, 3},
+	"recent":    {1024, 8192, 65536, 0, 2},
 	"live":      {100, 0, 100, 0, 0},
 }
 
@@ -86,7 +88,7 @@ func labTarget(d Device, i int) auth.Target {
 
 // Populate valid records directly in one setup transaction, outside timing.
 // No per-decision history is synthesized. All measured mutations use the owner.
-func seedReviews(t *testing.T, s *Store, ds []Device, p loadProfile, env auth.Environment, actor string) {
+func seedReviews(t *testing.T, s *Store, ds []Device, p loadProfile, env auth.Environment, actor string, varied bool) {
 	tx, err := s.conn.BeginTx(t.Context(), nil)
 	labCheck(err)
 	defer tx.Rollback()
@@ -117,6 +119,11 @@ func seedReviews(t *testing.T, s *Store, ds []Device, p loadProfile, env auth.En
 			}
 			if phase != auth.Pending {
 				v.Actor, v.DecisionAt, v.Version = actor, v.Created, 2
+			}
+			if varied && phase == auth.Denied {
+				v.Actor = actor[:234] + v.ID
+				v.Policy.Binding = v.Policy.Binding[:234] + v.ID
+				v.Policy.Backend = v.Policy.Backend[:234] + v.ID
 			}
 			labCheck(insertInteraction(tx, v, ""))
 		}
@@ -174,12 +181,12 @@ func TestResourceLab(t *testing.T) {
 		Clock:  auth.Clock{UTC: time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC), Trusted: true},
 		Policy: auth.Policy{Backend: "lab", Binding: "fixture", Timing: config.Timing{Inactivity: 120 * time.Second, Grant: 120 * time.Second, MaxRecoveries: 1}}}
 	actor := "reviewer"
-	if name == "long" {
+	if name == "long" || name == "varied" {
 		env.Policy.Binding = strings.Repeat("x", 256)
 		env.Policy.Backend = strings.Repeat("b", 256)
 		actor = strings.Repeat("a", 256)
 	}
-	seedReviews(t, s, ds, p, env, actor)
+	seedReviews(t, s, ds, p, env, actor, name == "varied")
 	if name == "migration" {
 		l := &authorizationLab{t: t, s: s}
 		l.schemaSix()
@@ -244,6 +251,24 @@ func TestResourceLab(t *testing.T) {
 	for round := 0; round < p.rounds; round++ {
 		env.Clock.UTC = env.Clock.UTC.Add(time.Second)
 		env.Clock.Elapsed += time.Second
+		if name == "recent" {
+			start := time.Now()
+			for _, d := range ds {
+				header := a.devices[d.ID].header
+				for k := 8; k < 72; k++ {
+					labCheck(a.Observe(d.ID, labTarget(d, k)))
+				}
+				got := a.devices[d.ID].header
+				labRequire(got.Notice == header.Notice && got.Attempts == 0)
+				denials := a.devices[d.ID].engine.AppendDenials(nil)
+				labRequire(len(denials) == 64)
+				for _, x := range denials {
+					labRequire(x.Recent && x.Current.Last == env.Clock.UTC)
+				}
+			}
+			fmt.Printf("denied_wave_ms=%.3f\n", labMS(time.Since(start)))
+			labMemory("all_recent")
+		}
 		start := time.Now()
 		for j := 0; j < p.pending; j++ {
 			d := ds[j%len(ds)]
@@ -283,8 +308,13 @@ func TestResourceLab(t *testing.T) {
 		}
 		if p.denials > 0 {
 			out, err := a.Apply(d.ID, auth.Event{Op: auth.Observe, Target: labTarget(d, 8)}, 0)
-			labCheck(err)
-			labRequire(!out.Send && out.Attempts == 0)
+			if name == "varied" {
+				// Historical policy differs: restriction survives, demand cannot refresh.
+				labRequire(err == auth.ErrRejected && !resultFor(out, labTarget(d, 8)).Recent)
+			} else {
+				labCheck(err)
+			}
+			labRequire(!out.Send && !out.Forward && out.Attempts == 0 && a.devices[d.ID].denied(labTarget(d, 8).Source))
 		}
 	}
 	if name == "burst" || name == "vm" || name == "live" {
@@ -307,13 +337,19 @@ func TestResourceLab(t *testing.T) {
 	} else {
 		n, denied, grants := 0, 0, 0
 		for _, review := range a.devices {
+			denied += review.countDenied()
+			if name == "recent" {
+				for _, x := range review.engine.AppendDenials(nil) {
+					labRequire(!x.Recent && x.Current.Last == env.Clock.UTC)
+				}
+			}
 			for _, x := range review.targets {
 				switch x.Current.Phase {
 				case auth.Pending:
 					n++
 					labRequire(x.Suspended && x.Current.Last == env.Clock.UTC)
 				case auth.Denied:
-					denied++
+					t.Fatal("denial retained in positive cache")
 				case auth.Granted:
 					grants++
 					labRequire(x.Suspended && x.Current.Remaining() == 1)
@@ -407,7 +443,7 @@ func labLive(t *testing.T, a *Authorization, ds []Device, f config.File, env *au
 		waves = append(waves, time.Since(before))
 		for _, d := range ds {
 			review := a.devices[d.ID]
-			labRequire(len(review.targets) == 2 && review.primary().Current.Last == env.Clock.UTC)
+			labRequire(len(review.targets) == 1 && review.countDenied() == 1 && review.primary().Current.Last == env.Clock.UTC)
 		}
 		before = time.Now()
 		labCheck(a.tick())
