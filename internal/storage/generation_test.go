@@ -19,11 +19,11 @@ func TestOpenGeneration(t *testing.T) {
 	d := ds[0]
 	get := worker.Request{Method: "GET", Path: "/adv"}
 	source := netip.MustParseAddr("192.0.2.1")
-	if _, err := s.Exchange(ctx, f, d.Name, source, get, nil); err != ErrNotFound {
+	if _, err := s.Exchange(ctx, f, d.Name, source, get); err != ErrNotFound {
 		t.Fatal("accepted alias", err)
 	}
 	dir := filepath.Join(s.dir, "devices", d.ID, "generations", "1")
-	if _, err := s.Exchange(ctx, f, d.ID, source.Next(), get, nil); err != ErrDenied {
+	if _, err := s.Exchange(ctx, f, d.ID, source.Next(), get); err != ErrDenied {
 		t.Fatal(err)
 	}
 	fd, err := s.openGeneration(d)
@@ -42,13 +42,13 @@ func TestOpenGeneration(t *testing.T) {
 	if os.Chmod(dir, 0700) != nil || os.Remove(filepath.Join(dir, "ECMR.jwk")) != nil || os.Chmod(dir, 0500) != nil {
 		t.Fatal("damage fixture")
 	}
-	if _, err := s.Exchange(ctx, f, d.ID, source, get, nil); err != ErrKeys {
+	if _, err := s.Exchange(ctx, f, d.ID, source, get); err != ErrKeys {
 		t.Fatal("incomplete generation", err)
 	}
 	if _, _, err := s.Devices(ctx, f, Request{Action: "disable", Name: d.Name}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Exchange(ctx, f, d.ID, source, get, nil); err != ErrDisabled {
+	if _, err := s.Exchange(ctx, f, d.ID, source, get); err != ErrDisabled {
 		t.Fatal("disabled", err)
 	}
 }

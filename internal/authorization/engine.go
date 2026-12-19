@@ -44,6 +44,7 @@ type Event struct {
 	Session, Actor string
 	Target         Target
 	Cap            time.Time
+	Canceled       <-chan struct{} // worker lease cancellation, checked before debit
 }
 
 // Change is a conditional write against the last committed record. An empty
@@ -175,7 +176,12 @@ func (m *Engine) transition(e Event, env Environment, dispatched bool) (Result, 
 	case e.Session != env.Session:
 		err = ErrRejected
 	case e.Op == Debit:
-		err = m.debit(e.Target)
+		select {
+		case <-e.Canceled:
+			err = ErrRejected
+		default:
+			err = m.debit(e.Target)
+		}
 	default:
 		err = m.action(e, env, dispatched)
 	}

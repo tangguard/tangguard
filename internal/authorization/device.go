@@ -40,6 +40,7 @@ type DeviceResult struct {
 	Review
 	Targets       []Result
 	Send, Forward bool
+	Debited       bool // committed even if the post-commit check suppresses Forward
 	Dirty         bool // at least one target has uncheckpointed activity
 }
 
@@ -284,6 +285,7 @@ func (d *Device) apply(e Event, expected uint64, dst []Result) (DeviceResult, er
 		return DeviceResult{}, ErrUncertain
 	}
 
+	debited := err == nil && e.Op == Debit
 	var effect Result
 	if err == nil && (e.Op == Debit || e.Op == Dispatch) {
 		// The transaction may have outlasted the grant or the session.
@@ -300,7 +302,9 @@ func (d *Device) apply(e Event, expected uint64, dst []Result) (DeviceResult, er
 		}
 		env = after
 	}
-	return d.snapshot(dst, env, trusted, effect), err
+	out := d.snapshot(dst, env, trusted, effect)
+	out.Debited = debited
+	return out, err
 }
 
 func (d *Device) snapshot(dst []Result, env Environment, trusted bool, effect Result) DeviceResult {

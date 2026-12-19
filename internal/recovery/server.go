@@ -72,7 +72,7 @@ func Listen(address string) (net.Listener, error) {
 func Server(active config.File, store *storage.Store) *http.Server {
 	return newServer(active.Recovery, handler{forward: func(ctx context.Context, x exchange) (worker.Response, error) {
 		// No grant authority yet: storage rejects protected recovery.
-		return store.Exchange(ctx, active, x.id, x.source, x.request, nil)
+		return store.Exchange(ctx, active, x.id, x.source, x.request)
 	}})
 }
 
