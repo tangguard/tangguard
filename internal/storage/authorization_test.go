@@ -109,7 +109,8 @@ func (l *authorizationLab) pending() auth.Record {
 
 func (l *authorizationLab) disk() auth.Record {
 	l.t.Helper()
-	r, err := scanInteraction(l.s.conn.QueryRowContext(l.t.Context(), "SELECT "+interactionColumns+" FROM interactions WHERE device_id=?", l.d.ID))
+	var scope string
+	r, err := scanInteraction(l.s.conn.QueryRowContext(l.t.Context(), singleTargetQuery+" WHERE device_id=?", l.d.ID), &scope)
 	if err != nil {
 		l.t.Fatal(err)
 	}

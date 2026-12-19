@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-const dropAuthorization = "DROP TABLE interactions; DROP TABLE interaction_summaries; "
+const dropAuthorization = "DROP TABLE interactions; DROP TABLE device_reviews; DROP TABLE interaction_summaries; "
 
 func TestUpgradeSchemaFour(t *testing.T) {
 	s, f, d, _ := purgeFixture(t)
@@ -72,9 +72,12 @@ func TestInteractionValidation(t *testing.T) {
 	d := ds[0]
 	now := time.Date(2030, 1, 1, 0, 0, 0, 123, time.UTC)
 	end := now.Add(120 * time.Second).Format(instant)
-	insert := `INSERT INTO interactions (` + interactionColumns + `) VALUES (
+	if _, err := s.conn.ExecContext(ctx, `INSERT INTO device_reviews VALUES(?,1,'AAAAAAAAAAAAAAAAAAAAAA',0,NULL,0)`, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	insert := `INSERT INTO interactions (` + targetColumns + `) VALUES (
 		?,'AAAAAAAAAAAAAAAAAAAAAA',1,'pending','home','binding','192.0.2.1',?,
-		120000000000,0,120000000000,1,0,0,?,?,?,NULL,NULL,0,NULL,0)`
+		120000000000,0,120000000000,1,0,0,?,?,?,NULL,NULL)`
 	args := []any{d.ID, d.Exchange, now.Format(instant), now.Format(instant), end}
 	if _, err := s.conn.ExecContext(ctx, insert, args...); err != nil {
 		t.Fatal(err)
@@ -83,22 +86,25 @@ func TestInteractionValidation(t *testing.T) {
 		t.Fatal("served pending interaction without session resolver", err)
 	}
 	if _, err := s.conn.ExecContext(ctx, insert, args...); err == nil {
-		t.Fatal("two current records for one device")
+		t.Fatal("duplicate target ID")
 	}
-	for _, change := range []string{"spent=1", "phase='denied'", "acknowledged=1", "device_id='unknown'", "permits=11", "grant_ns=120000000001"} {
+	for _, change := range []string{"spent=1", "phase='denied'", "device_id='unknown'", "permits=11", "grant_ns=120000000001"} {
 		if _, err := s.conn.ExecContext(ctx, "UPDATE interactions SET "+change); err == nil {
 			t.Fatal("accepted", change)
 		}
 	}
+	if _, err := s.conn.ExecContext(ctx, "UPDATE device_reviews SET acknowledged=1"); err == nil {
+		t.Fatal("acknowledged without dispatch")
+	}
 	for _, change := range []string{
-		"version=2, attempts=1, retry_at=until_at, acknowledged=1",
-		"version=3, phase='approved', decision_at=last_at, actor='operator', attempts=0, retry_at=NULL, acknowledged=0",
-		"version=4, phase='denied', scope=source, until_at=NULL",
+		"UPDATE device_reviews SET attempts=1, retry_at=(SELECT until_at FROM interactions), acknowledged=1",
+		"UPDATE device_reviews SET notice=NULL,attempts=0,retry_at=NULL,acknowledged=0; UPDATE interactions SET version=3, phase='approved', decision_at=last_at, actor='operator'",
+		"UPDATE interactions SET version=4, phase='denied', scope=source, until_at=NULL",
 	} {
 		if _, err := s.Snapshot(true); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.conn.ExecContext(ctx, "UPDATE interactions SET "+change); err != nil {
+		if _, err := s.conn.ExecContext(ctx, change); err != nil {
 			t.Fatal(err)
 		}
 	}

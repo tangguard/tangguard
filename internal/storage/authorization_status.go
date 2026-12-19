@@ -16,19 +16,27 @@ import (
 // prohibitions. Neither a session nor a trusted timestamp is needed to enforce
 // or locally clear a denial. Never silently discard positive work on startup.
 func (s *Store) prepareDenials() error {
-	var total, denied int
-	if err := s.conn.QueryRowContext(context.Background(), `SELECT count(*),
-		count(*) FILTER(WHERE phase='denied' AND devices.enabled=1)
-		FROM interactions JOIN devices ON devices.id=device_id`).Scan(&total, &denied); err != nil || total != denied {
-		return ErrInvalid
+	total, err := denialsOnly(s.conn)
+	if err != nil {
+		return err
 	}
 	if total == 0 || s.authorization != nil {
 		return nil
 	}
-	_, err := s.StartAuthorization(func() auth.Clock { return auth.Clock{} }, func(id string) auth.Environment {
+	_, err = s.StartAuthorization(func() auth.Clock { return auth.Clock{} }, func(id string) auth.Environment {
 		return auth.Environment{Policy: auth.Policy{Device: id}}
 	})
 	return err
+}
+
+func denialsOnly(conn *sql.Conn) (int, error) {
+	var total, denied int
+	if err := conn.QueryRowContext(context.Background(), `SELECT count(*),
+		count(*) FILTER(WHERE phase='denied' AND devices.enabled=1)
+		FROM interactions JOIN devices ON devices.id=device_id`).Scan(&total, &denied); err != nil || total != denied {
+		return 0, ErrInvalid
+	}
+	return total, nil
 }
 
 // Local status deliberately omits interaction IDs, versions, session data,

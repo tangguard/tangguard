@@ -278,18 +278,7 @@ func (s *Store) Prepare(f config.File) error {
 					return err
 				}
 			}
-			stmts := []string{interactionsSQL, summariesSQL}
-			if from == 5 {
-				stmts = []string{"ALTER TABLE interactions RENAME TO old_interactions", interactionsSQL,
-					`INSERT INTO interactions (scope,` + interactionColumns + `) SELECT CASE WHEN phase='denied' THEN '*' ELSE '' END,` + interactionColumns + ` FROM old_interactions`,
-					"DROP TABLE old_interactions"}
-			}
-			for _, stmt := range append(stmts, "PRAGMA user_version=6") {
-				if _, err := tx.Exec(stmt); err != nil {
-					return err
-				}
-			}
-			return nil
+			return upgradeReviews(tx, from)
 		}, Ready: func(conn *sql.Conn, source Info) error {
 			got, err := verify(conn, pin)
 			source.Schema = Schema
@@ -302,6 +291,10 @@ func (s *Store) Prepare(f config.File) error {
 			}
 			if !s.upgradeInventory(ds) {
 				return ErrKeys
+			}
+			// Do not promote a candidate the current daemon cannot resume.
+			if _, err := denialsOnly(conn); err != nil {
+				return err
 			}
 			return validate(f, ds)
 		}})

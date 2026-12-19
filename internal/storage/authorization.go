@@ -27,7 +27,7 @@ type authorizationSlot struct {
 	sample auth.Clock
 }
 
-const maxDenials = 64
+const maxDenials = auth.MaxDenials
 
 // Each device has at most one positive slot ("") and separate prohibitions.
 type deviceSlots map[string]*authorizationSlot
@@ -73,7 +73,13 @@ func (s *Store) StartAuthorization(clock func() auth.Clock, resolve func(string)
 		return nil, ErrInvalid
 	}
 	a := &Authorization{store: s, clock: clock, resolve: resolve, slots: make(map[string]deviceSlots), dirty: make(map[*authorizationSlot]bool)}
-	rows, err := s.conn.QueryContext(context.Background(), "SELECT "+interactionColumns+",scope FROM interactions")
+	// A shared notice can outlive its original target. The legacy adapter
+	// cannot safely reissue that notice using a surviving target's ID.
+	if s.conn.QueryRowContext(context.Background(), `SELECT 1 FROM interactions JOIN device_reviews USING(device_id)
+		WHERE phase='pending' AND notice IS NOT interaction_id LIMIT 1`).Scan() != sql.ErrNoRows {
+		return nil, ErrInvalid
+	}
+	rows, err := s.conn.QueryContext(context.Background(), singleTargetQuery)
 	if err != nil {
 		return nil, ErrInvalid
 	}
@@ -83,6 +89,9 @@ func (s *Store) StartAuthorization(clock func() auth.Clock, resolve func(string)
 		r, err := scanInteraction(rows, &scope)
 		if err != nil {
 			return nil, err
+		}
+		if a.slots[r.Policy.Device][scope] != nil {
+			return nil, ErrInvalid
 		}
 		if _, err := a.attach(r.Policy.Device, r, scope); err != nil {
 			return nil, err
