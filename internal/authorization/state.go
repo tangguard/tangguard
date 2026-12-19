@@ -95,16 +95,20 @@ func (r Record) pendingEnd() time.Time {
 	return end
 }
 
+func validID(s string) bool {
+	if len(s) != 22 {
+		return false
+	}
+	id, err := base64.RawURLEncoding.Strict().DecodeString(s)
+	return err == nil && len(id) == 16
+}
+
 // Valid rejects malformed snapshots rather than interpreting an unknown phase as idle.
 func (r Record) Valid(device string) bool {
 	if r == (Record{}) {
 		return true
 	}
-	if len(r.ID) != 22 {
-		return false
-	}
-	id, err := base64.RawURLEncoding.Strict().DecodeString(r.ID)
-	if err != nil || len(id) != 16 || r.Version == 0 ||
+	if !validID(r.ID) || r.Version == 0 ||
 		!r.Policy.valid() || r.Policy.Device != device || !r.Target.valid() ||
 		!timestamp(r.Created) || !timestamp(r.Last) || r.Last.Before(r.Created) ||
 		r.Attempts < 0 || r.Attempts > attemptLimit || r.Spent < 0 || r.Spent >= r.Policy.Timing.MaxRecoveries {
