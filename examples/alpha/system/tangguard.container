@@ -1,0 +1,24 @@
+[Unit]
+Description=TangGuard private alpha (disposable loopback test)
+RequiresMountsFor=/srv/tangguard
+
+[Container]
+ContainerName=tangguard
+Image=ghcr.io/tangguard/tangguard:0.1.0-alpha.1
+Network=bridge
+PublishPort=127.0.0.1:9090:9090
+EnvironmentFile=/srv/tangguard/instance.env
+Volume=/srv/tangguard/config.yaml:/etc/tangguard/config.yaml:ro,Z
+Volume=/srv/tangguard/data:/var/lib/tangguard:rw,Z
+ReadOnly=true
+ReadOnlyTmpfs=false
+Tmpfs=/run:rw,noexec,nosuid,nodev,size=1m,tmpcopyup
+DropCapability=all
+NoNewPrivileges=true
+
+[Service]
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
