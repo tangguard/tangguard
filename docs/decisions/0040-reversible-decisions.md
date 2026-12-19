@@ -5,6 +5,10 @@ Accepted design · 2026-12-18 · [TG-006](https://github.com/tangguard/tangguard
 the one-decision-per-ID rule in [ADR-0039](0039-authorization-continuity.md).
 Protected recovery is not available in schema 4.
 
+[ADR-0041](0041-source-scoped-decisions.md) supersedes device-wide denial
+and the single pending target below. Versioned decisions and explicit local
+disablement remain in force.
+
 ## Context
 
 A timed denial can prompt again while an operator still wants recovery

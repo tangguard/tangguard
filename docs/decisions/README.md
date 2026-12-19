@@ -42,3 +42,4 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0038 · Confine each Tang worker before exec](0038-worker-confinement.md) — Accepted
 - [0039 · Resume bounded server approvals after restart](0039-authorization-continuity.md) — Accepted design
 - [0040 · Versioned decisions and indefinite denial](0040-reversible-decisions.md) — Accepted design
+- [0041 · Select recovery sources and deny individual IP addresses](0041-source-scoped-decisions.md) — Accepted design
