@@ -251,3 +251,70 @@ platform before publication. For an on-demand download check, select
 `collect_sources` in the manual Go verification workflow. Its temporary
 archive stays on the runner. Ordinary PRs, pushes and weekly runs exercise
 offline fixtures only for this collector. The daily native watch is separate.
+
+## Private alpha operator runbook
+
+[Private alpha](../.github/workflows/alpha.yml) is a manual two-pass workflow
+for this private repository. Use only a reviewed, CI-green `main` commit
+including the installation guide. Keep write access limited to trusted
+maintainers. No PR, push, tag or schedule publishes. Do not use this workflow
+for stable releases. The [public gates](https://github.com/tangguard/tangguard/issues/74)
+remain separate.
+
+1. In Actions choose **Private alpha → Run workflow → main**. Set version
+   `0.1.0-alpha.1`, leaving candidate and approval empty. Supply a reviewed
+   Debian snapshot timestamp if live indices lack historical revisions
+   (see above). This run cannot publish. Do not rerun individual jobs:
+   start a fresh run after failures.
+2. Both native runners build and test independently. Download the two
+   `linux-*` artifacts before expiry (one day). Budget roughly 800 MiB
+   of temporary Actions storage for both, plus headroom; check private
+   Actions quotas and billing before starting. Never share raw vulnerability
+   reports. Review findings, freshness, license notices, corresponding
+   sources and exact commit. The experimental scan is evidence, not automatic
+   security clearance. Stop for unresolved material issues. Verify both
+   inventories and the approval hash locally from a clean checkout:
+
+   ```sh
+   gh run download "$RUN" --dir candidate --pattern 'linux-*'
+   TG_VERSION=0.1.0-alpha.1 GITHUB_RUN_ID="$RUN" GITHUB_SHA="$(git rev-parse HEAD)" \
+     CANDIDATE='' GITHUB_STEP_SUMMARY=/dev/stdout python3 -IB scripts/release/alpha.py
+   gh api repos/tangguard/tangguard/immutable-releases
+   ```
+
+   Use fresh `candidate/` and `release/` paths in a disposable checkout.
+   Require `enabled` and `enforced_by_owner`; only an administrator can
+   query this setting. Check organization package creation allows private
+   packages, with repository access inheritance. On first promotion the
+   workflow can create an empty bootstrap package with no project files.
+   It requires a private package linked to this repository before sending
+   candidate bytes. Never change package visibility to fix an access error.
+3. **Owner approval:** dispatch again on the same main SHA with the same
+   version, snapshot blank, the successful candidate run ID and the exact
+   reviewed SHA256SUMS digest. The administrator-only promotion revalidates
+   both exports, checks the evidence digest, stages and downloads private
+   draft assets, copies by digest, verifies the registry index and publishes
+   an immutable GitHub prerelease. It checks GitHub's signed release
+   attestation before advancing `alpha`. No `latest` tag. The release
+   attestation covers the attached index and provenance record; it is not
+   an independent build attestation or a registry signature.
+4. As a tester with repository and package read access, verify
+   `gh release verify v0.1.0-alpha.1`, download the assets, check
+   `gh release verify-asset v0.1.0-alpha.1 SHA256SUMS` and
+   `sha256sum --strict -c SHA256SUMS`. Pull
+   `ghcr.io/tangguard/tangguard@sha256:<sha256 of oci-index.json>` on both
+   platforms. Record access and results under [TG-015](https://github.com/tangguard/tangguard/issues/102).
+   Preserve release assets and matching source for as long as images are supplied.
+
+GitHub and GHCR have no shared transaction. A failure may leave a draft,
+private SHA/version tags or a published prerelease without a channel
+update. Inspect all three before proceeding. Never delete or overwrite
+an issued release or repoint its version. If attestation verification
+fails, hold distribution and investigate. A corrected build needs a new
+commit and version. Only `alpha` moves; GHCR tags are mutable by registry
+administrators, so deployments should prefer the verified digest.
+
+Maintenance: Dependabot monitors pinned GitHub actions. Rehearse artifact
+transport after runner, Skopeo, CLI, scanner or action changes. Disable
+the workflow if a prerequisite is retired. Never grant a standing PAT
+to the release runner.
