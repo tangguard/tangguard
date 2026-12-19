@@ -35,10 +35,19 @@ reject() {
 }
 reject "$image"
 grep -q 'Welcome to TangGuard' "$lab/error"
-grep -Fq -- "-w \"\$PWD\" $image init" "$lab/error"
+reference=$image
+if [[ -n ${TG_VERSION:-} ]]; then reference=ghcr.io/tangguard/tangguard:$TG_VERSION; fi
+grep -Fq -- "-w \"\$PWD\" $reference init" "$lab/error"
 if grep -Fq '@IMAGE_REF@' "$lab/error"; then exit 1; fi
 run "$image" --help | grep 'Usage: tangguardctl'
 arch=$("$engine" image inspect --format '{{.Architecture}}' "$image")
+if [[ -n ${TG_VERSION:-} ]]; then
+    run "$image" version --json | python3 -c '
+import json, os, sys
+d = json.load(sys.stdin)
+assert (d["version"], d["revision"]) == (os.environ["TG_VERSION"], os.environ["TG_REVISION"])'
+    test "$("$engine" image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "$TG_VERSION $TG_REVISION"
+fi
 run "$image" version --json | python3 -c '
 import json,sys
 d=json.load(sys.stdin)
