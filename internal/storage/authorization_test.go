@@ -294,6 +294,68 @@ func TestSQLRestoreInvalidatesPositiveAuthority(t *testing.T) {
 	}
 }
 
+func TestCheckpointRejectsStalePreimages(t *testing.T) {
+	// Each edit leaves both displayed versions unchanged. A retry must
+	// never refresh a different binding, restriction or delivery state.
+	for _, tc := range []struct {
+		name   string
+		denied bool
+		edit   string
+	}{
+		{"delivery", false, `UPDATE device_reviews SET acknowledged=0`},
+		{"binding", false, `UPDATE interactions SET binding='replacement'`},
+		{"deadline", false, `UPDATE interactions SET until_at='2030-01-01T00:01:59.000000123Z'`},
+		{"activity", false, `UPDATE interactions SET last_at='2030-01-01T00:00:00.000000124Z'`},
+		{"missing", false, `DELETE FROM interactions`},
+		{"scope", true, `UPDATE interactions SET scope='*'`},
+		{"actor", true, `UPDATE interactions SET actor='another'`},
+		{"budget", true, `UPDATE interactions SET spent=1`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := newAuthorizationLab(t)
+			l.env.Policy.Timing.MaxRecoveries = 3
+			l.pending()
+			if tc.denied {
+				l.do(auth.Deny)
+			}
+			l.advance(time.Second)
+			l.do(auth.Observe)
+			if !l.a.dirty[l.d.ID] {
+				t.Fatal("expected deferred activity")
+			}
+			if _, err := l.s.conn.ExecContext(t.Context(), tc.edit); err != nil {
+				t.Fatal(err)
+			}
+			if err := l.a.Flush(); err != ErrUncertain || l.s.conn != nil {
+				t.Fatal("accepted stale checkpoint or kept failed owner", err)
+			}
+		})
+	}
+}
+
+func TestCheckpointMixedExpiry(t *testing.T) {
+	l := newAuthorizationLab(t)
+	first := l.pending()
+	l.advance(time.Minute)
+	second := l.observeAt("192.0.2.2")
+	l.advance(time.Second)
+	l.observeAt("192.0.2.2")
+	last := l.env.Clock.UTC
+	l.advance(59 * time.Second)
+	if err := l.a.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	l.restart()
+	got := l.disk()
+	if got.Ref != second.Ref || got.Last != last || got.Until != last.Add(120*time.Second) {
+		t.Fatal("incorrect surviving checkpoint")
+	}
+	summary, ok, err := l.a.Latest(l.d.ID, "home")
+	if err != nil || !ok || summary.ID != first.ID || summary.EndedAt != first.Until {
+		t.Fatal("lost expiry in shared checkpoint", err)
+	}
+}
+
 func TestSQLBatchRollback(t *testing.T) {
 	l := newAuthorizationLab(t)
 	ds, _, err := l.s.Devices(t.Context(), l.f, Request{Action: "create", Name: "second", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})

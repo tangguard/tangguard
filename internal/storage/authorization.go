@@ -18,7 +18,7 @@ type Authorization struct {
 	devices map[string]*deviceReview
 	dirty   map[string]bool
 	// Non-nil only under Store.mu during a checkpoint batch or device edit.
-	outer *sql.Tx
+	outer *batchWriter
 }
 
 type deviceReview struct {
@@ -236,7 +236,7 @@ func (a *Authorization) latest(id, backend string) (Summary, bool, error) {
 
 func (a *Authorization) persist(id string, b auth.Batch, clock auth.Clock, legacy bool) error {
 	s := a.store
-	write := func(tx *sql.Tx) error { return writeBatch(tx, id, b, clock, legacy) }
+	write := func(tx *sql.Tx) error { return (&batchWriter{tx: tx}).writeBatch(id, b, clock, legacy) }
 	if a.outer != nil {
 		for _, c := range b.Changes {
 			switch c.Op {
@@ -245,7 +245,7 @@ func (a *Authorization) persist(id string, b auth.Batch, clock auth.Clock, legac
 				return ErrInvalid
 			}
 		}
-		return write(a.outer)
+		return a.outer.writeBatch(id, b, clock, legacy)
 	}
 	if err := s.checkPath(); err != nil {
 		return err
@@ -292,7 +292,7 @@ func (a *Authorization) flush() error {
 	if err != nil {
 		return s.poison()
 	}
-	a.outer = tx
+	a.outer = &batchWriter{tx: tx}
 	defer func() { a.outer = nil }()
 	for id := range a.dirty {
 		if _, err := a.apply(id, auth.Event{Op: auth.Checkpoint}, 0); err != nil {

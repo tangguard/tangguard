@@ -125,6 +125,11 @@ tick checks quiet slots and flushes dirty activity in one transaction.
 An empty dirty set needs no checkpoint transaction. Immediate changes
 include dirty activity and remove the slot from the batch. Compare against
 the durable preimage, including delivery state, before replacing a row.
+In an immediate transaction an unchanged header can be checked without
+rewriting it. For activity-only updates compare every persisted target
+field, including scope, nullable values and the prior activity timestamps,
+in the update predicate. Require exactly one match. Expiry and invalidation
+in the same flush still follow the normal transition and summary rules.
 On failed writes retire the owner and reconcile from SQLite. Flush under
 exclusive ownership at graceful close and before a coordinated backup.
 
