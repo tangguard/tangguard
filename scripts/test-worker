@@ -26,4 +26,4 @@ image=localhost/tg-rfc001
 "${run[@]}" -v "$PWD/bin/fixture.test:/fixture.test:ro,z" -e TG_CLEVIS_FIXTURE=1 \
     --entrypoint /fixture.test "$image" -test.run='^TestClevisFixture$' -test.v
 "${run[@]}" -v "$PWD/bin/admission.test:/admission.test:ro,z" -e TG_WORKER_FIXTURE=1 \
-    --entrypoint /admission.test "$image" -test.run='^TestProtectedWorkerFixture$' -test.v
+    --entrypoint /admission.test "$image" -test.run='^TestProtectedWorkerFixture$|^TestAuthorizationCrash$/^response$' -test.v

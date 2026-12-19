@@ -177,7 +177,7 @@ recovery requires a committed permit for the exact prepared POST key and
 source. Missing or mismatched authority returns 403, as does a committed
 debit whose final eligibility check fails. Uncertain writes return 503.
 Production protected recovery remains closed pending authenticated sessions
-and qualified time. Forward at most once to the selected generation.
+and integration of [host time](operations.md#host-time). Forward at most once to the selected generation.
 Return the validated `application/jwk+json` body unchanged on success, 404
 for an unknown exchange key or 400 for an invalid recovery object. A client
 disconnect cancels the exchange. Never log the body or retry on failure.

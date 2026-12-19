@@ -140,8 +140,32 @@ Use a fake clock and independent interactions. Confirm one ID and one acknowledg
 TG-006B exercises these transitions in `internal/authorization` using a
 fake clock and conditional in-memory writer. `./scripts/dev check` includes
 the 100-way debit race, competing decisions, lost commit responses on both
-sides of a write, and restart from the last committed record. Actual SQLite
-crash recovery, Linux clock qualification and delivery remain integration gates.
+sides of a write, and restart from the last committed record.
+
+TG-006D exercises the pinned SQLite writer in `TestAuthorizationCrash`.
+The 19 ordinary cases kill the child with SIGKILL inside SQLite's commit
+hook or after dispatch, acknowledgement, approval, denial, reversal,
+partial or final debit, disablement and checkpoint, plus one unflushed
+retry. Reopen after 45 simulated seconds. Confirm committed budgets and
+deadlines, rollback of uncommitted changes, silent acknowledgement and
+rejection of the previous session. `./scripts/test-worker` adds a kill
+after a confined Tang HTTP 200 but before releasing the lease. The final
+permit remained spent. `TestReviewMigration` covers the schema 6 upgrade.
+
+`TestFencedSnapshots` restores closed database copies with unchanged keys
+and the original owner stopped. The injected resolver withholds eligibility
+for unverified pending or known-spent state. Without this independent
+evidence a pre-debit copy admitted a retry at +119 seconds; at +120 it
+refused. A post-debit copy, unusable time and UTC before the recorded
+event also refused. Full backup tooling and promotion remain TG-010 work.
+
+The [lifecycle lab](../experiments/TG-006-resources/README.md#authorization-across-replacement-and-reboot)
+used Linux host time, injected backend readiness and a two-permit grant.
+On AMD64, replacement containers consumed the second permit 103 ms after
+approval; across two 1-vCPU / 256-MiB guest boots it took 3.573 s. Both
+preserved the deadline and rejected reuse. No guest OOM kills occurred.
+This tests storage admission; protected HTTP delivery, authenticated
+sessions and the supported platform matrix have separate gates.
 
 TG-006C.1 uses disposable SQLite installations in `internal/storage` to
 exercise upgrades from schemas 1–4, preservation of identity and keys,

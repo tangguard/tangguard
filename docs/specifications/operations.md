@@ -1,5 +1,27 @@
 # Configuration, storage and operations
 
+## Host time
+
+**Protected recovery requires accurate, continuously synchronized server
+time.** Configure Chrony, systemd-timesyncd or an equivalent trusted host
+service. Ensure synchronization before enabling protected work, including
+after a cold boot or restore. Monitor it on the host. A running service
+alone does not demonstrate synchronization. For example, check the selected
+source, offset and leap status with `chronyc tracking` on Chrony hosts.
+
+If time is suspect, keep protected recovery offline, correct the host clock
+and reconcile outstanding decisions before reconnecting. Check container
+access to `CLOCK_BOOTTIME` if elapsed time is unavailable. Never grant the
+container clock-setting privileges. A plausible wrong UTC reading after
+restart may make expired authority appear current; see
+[ADR-0039](../decisions/0039-authorization-continuity.md).
+
+Unattended HTTP recovery and enforcement of stored denials do not require
+synchronization. TLS certificate validation and [grouped approvals](../deployment/private-pki.md)
+have their own time requirements.
+
+## Configuration
+
 See the [v1 configuration contract](configuration.md) for field definitions, complete examples and effective validation rules. An unattended-only deployment needs no certificates, backend listener or reverse proxy:
 
 ```yaml

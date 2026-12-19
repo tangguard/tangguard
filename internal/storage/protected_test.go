@@ -26,17 +26,22 @@ type protectedLab struct {
 
 func protectedGrant(t *testing.T, permits int) *protectedLab {
 	t.Helper()
-	l := &protectedLab{authorizationLab: newAuthorizationLab(t), source: netip.MustParseAddr("192.0.2.1")}
+	l := protectedFixture(newAuthorizationLab(t), permits)
+	l.pending()
+	l.do(auth.Approve)
+	return l
+}
+
+func protectedFixture(base *authorizationLab, permits int) *protectedLab {
+	l := &protectedLab{authorizationLab: base, source: netip.MustParseAddr("192.0.2.1")}
 	l.env.Policy.Timing.MaxRecoveries = permits
 	l.assignment = config.Assignment{Mode: "required", BackendID: l.env.Policy.Backend, Timing: l.env.Policy.Timing,
 		Sources: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}}
 	var err error
 	l.env.Policy, err = l.s.protectedPolicy(l.d, l.assignment)
 	if err != nil {
-		t.Fatal(err)
+		l.t.Fatal(err)
 	}
-	l.pending()
-	l.do(auth.Approve)
 	l.post = l.prepare(l.d.Exchange, []byte("{}"))
 	return l
 }

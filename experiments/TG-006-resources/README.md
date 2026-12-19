@@ -79,6 +79,30 @@ cgroup, reports its counters and powers off the guest. Require `TG006 PASS`,
 zero OOM kills and the expected guest memory. Guest root controller
 limits can be unavailable; the VM boundary supplies the hard cap.
 
+### Authorization across replacement and reboot
+
+With the same images and host `xz`, run:
+
+```sh
+bash experiments/TG-006-resources/run.sh lifecycle
+```
+
+The wrapper runs the storage test binary in two successive unprivileged
+Podman containers sharing a temporary fixture. It then repeats the test
+across two offline QEMU boots of the Debian kernel. The only guest disk
+is a new 32 MiB ext4 image copied into the runner's temporary filesystem.
+Guest init loads matching virtio and ext4 modules, mounts the fixture,
+runs the test as UID 65534 and unmounts it before poweroff. No host block
+devices, KVM or network access are required.
+
+Require both container tests and both guest tests to pass. A fresh process
+uses the original installation pin and checks the deadline against an
+independent record. It must see one remaining permit, reject admission
+before fresh readiness, allow the final debit, then reject another attempt.
+The first and second phases must fit inside the original 120 seconds.
+The guest uses its RTC for the wall clock; this checks elapsed-time reset
+and persistent state, not clock synchronization or production packaging.
+
 ## Reading the output
 
 - Database, Go heap after forced GC, cumulative Go allocation, SQLite
