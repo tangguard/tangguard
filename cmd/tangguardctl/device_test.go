@@ -26,7 +26,8 @@ import (
 
 func TestAuditReasonOptions(t *testing.T) {
 	for _, args := range [][]string{
-		{"clear-denial", "nas"},
+		{"denials", "clear", "nas", "--source", "192.0.2.1"},
+		{"denials", "clear", "nas", "--all"},
 		{"create", "nas", "--disabled"}, {"create", "nas", "--policy", "unattended", "--allow-source", "192.0.2.1/32"},
 		{"enable", "nas"}, {"disable", "nas"}, {"rename", "nas", "new"}, {"policy", "set", "nas", "--policy", "unattended"},
 		{"source", "add", "nas", "192.0.2.1/32"}, {"source", "remove", "nas", "192.0.2.1/32"}, {"source", "set", "nas", "--allow-source", "192.0.2.1/32"},
@@ -61,7 +62,7 @@ func TestAuthorizationOutput(t *testing.T) {
 	res.Devices[0].Authorization = nil
 	res.Devices[0].AuthorizationChange = &storage.AuthorizationChange{Previous: "denied", Cleared: true}
 	res.Changed = true
-	if err := writeDevices(&out, "clear-denial", res, options{json: true}); err != nil {
+	if err := writeDevices(&out, "denials.clear", res, options{json: true}); err != nil {
 		t.Fatal(err)
 	}
 	var got struct {
@@ -70,6 +71,29 @@ func TestAuthorizationOutput(t *testing.T) {
 		Binding *binding                    `json:"binding"`
 	}
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil || !got.Changed || !got.Change.Cleared || got.Binding != nil {
+		t.Fatal(out.String(), err)
+	}
+}
+
+func TestDenialSelectors(t *testing.T) {
+	for _, args := range [][]string{
+		{"clear-denial", "nas"}, {"denials", "add", "nas", "--source", "192.0.2.1"},
+		{"denials", "list", "nas", "--reason", "no"}, {"denials", "list", "nas", "--all"},
+		{"denials", "clear", "nas"}, {"denials", "clear", "nas", "--all", "--source", "192.0.2.1"},
+		{"denials", "clear", "nas", "--all", "--all"}, {"denials", "clear", "nas", "--source", "192.0.2.1", "--source", "192.0.2.2"},
+		{"denials", "clear", "nas", "--source", "192.0.2.1/32"}, {"denials", "clear", "nas", "--source", "fe80::1%eth0"},
+		{"denials", "clear", "nas", "--source", "::ffff:192.0.2.1"}, {"disable", "nas", "--all"},
+	} {
+		if _, _, ok := parseDevice(args); ok {
+			t.Fatal("accepted", args)
+		}
+	}
+	r, o, ok := parseDevice([]string{"denials", "list", "nas", "--json"})
+	if !ok || !o.json || r.Action != "denials.list" {
+		t.Fatal(r)
+	}
+	var out bytes.Buffer
+	if err := writeDenials(&out, storage.Device{Name: "nas"}, true); err != nil || !strings.Contains(out.String(), `"denials":[]`) {
 		t.Fatal(out.String(), err)
 	}
 }

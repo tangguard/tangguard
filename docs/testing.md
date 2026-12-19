@@ -44,8 +44,10 @@ in the same AS. Deny one across keys; approve the other for just one key.
 Verify that competing candidates expire independently, stale single-source
 actions fail, and new addresses cannot bypass notification limits. Test
 offline review without ASN data and with misleading labels. Verify legacy
-denials cannot silently lose scope during migration. These are future
-acceptance gates; schema 5 tests exercise the earlier device-wide model.
+denials cannot silently lose scope during migration. Schema 6 tests cover
+legacy reconciliation, independent IPv4 and IPv6 denials, selective and
+bulk clear, rollback on the second removal and a full denial set alongside
+a live grant. Multiple pending candidates and network labels remain future gates.
 
 Repeat across disconnect, process death, planned container replacement and
 host reboot. Require zero protected forwards until the same backend is

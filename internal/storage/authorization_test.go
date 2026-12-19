@@ -74,7 +74,7 @@ func (l *authorizationLab) advance(d time.Duration) {
 
 func (l *authorizationLab) event(op auth.Operation) auth.Event {
 	e := auth.Event{Op: op, Session: l.env.Session, Actor: "alice", Target: auth.Target{Source: netip.MustParseAddr("192.0.2.1"), Key: l.d.Exchange}}
-	if slot := l.a.slots[l.d.ID]; slot != nil {
+	if slot := l.a.slots[l.d.ID].primary(); slot != nil {
 		e.Ref = slot.saved.Ref
 	}
 	return e

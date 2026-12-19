@@ -14,16 +14,52 @@ type Authorization struct {
 	store   *Store
 	clock   func() auth.Clock
 	resolve func(string) auth.Environment
-	slots   map[string]*authorizationSlot
-	dirty   map[string]bool
+	slots   map[string]deviceSlots
+	dirty   map[*authorizationSlot]bool
 	// Non-nil only under Store.mu during a checkpoint batch or device edit.
 	outer *sql.Tx
 }
 
 type authorizationSlot struct {
+	scope  string
 	engine *auth.Engine
 	saved  auth.Record
 	sample auth.Clock
+}
+
+const maxDenials = 64
+
+// Each device has at most one positive slot ("") and separate prohibitions.
+type deviceSlots map[string]*authorizationSlot
+
+func (slots deviceSlots) denied(source string) *authorizationSlot {
+	if slots["*"] != nil {
+		return slots["*"]
+	}
+	return slots[source]
+}
+
+func (slots deviceSlots) countDenied() int {
+	n := len(slots)
+	if slots[""] != nil {
+		n--
+	}
+	return n
+}
+
+func (slots deviceSlots) forEvent(e auth.Event) *authorizationSlot {
+	if e.Op == auth.Observe {
+		if d := slots.denied(e.Target.Source.String()); d != nil {
+			return d
+		}
+	} else if e.ID != "" {
+		for _, slot := range slots {
+			if slot.saved.ID == e.ID {
+				return slot
+			}
+		}
+	}
+	return slots[""]
 }
 
 // StartAuthorization restores the protected engine before admitting work.
@@ -36,18 +72,19 @@ func (s *Store) StartAuthorization(clock func() auth.Clock, resolve func(string)
 	if s.conn == nil || s.info.Schema != Schema || s.authorization != nil || clock == nil || resolve == nil {
 		return nil, ErrInvalid
 	}
-	a := &Authorization{store: s, clock: clock, resolve: resolve, slots: make(map[string]*authorizationSlot), dirty: make(map[string]bool)}
-	rows, err := s.conn.QueryContext(context.Background(), "SELECT "+interactionColumns+" FROM interactions")
+	a := &Authorization{store: s, clock: clock, resolve: resolve, slots: make(map[string]deviceSlots), dirty: make(map[*authorizationSlot]bool)}
+	rows, err := s.conn.QueryContext(context.Background(), "SELECT "+interactionColumns+",scope FROM interactions")
 	if err != nil {
 		return nil, ErrInvalid
 	}
 	defer rows.Close()
 	for rows.Next() {
-		r, err := scanInteraction(rows)
+		var scope string
+		r, err := scanInteraction(rows, &scope)
 		if err != nil {
 			return nil, err
 		}
-		if _, err := a.attach(r.Policy.Device, r); err != nil {
+		if _, err := a.attach(r.Policy.Device, r, scope); err != nil {
 			return nil, err
 		}
 	}
@@ -55,9 +92,11 @@ func (s *Store) StartAuthorization(clock func() auth.Clock, resolve func(string)
 		return nil, ErrInvalid
 	}
 	// Exhaust the read cursor before reconciliation writes on this connection.
-	for id := range a.slots {
-		if _, err := a.apply(id, auth.Event{Op: auth.Check}); err != nil {
-			return nil, err
+	for id, slots := range a.slots {
+		for _, slot := range slots {
+			if _, err := a.apply(id, auth.Event{Op: auth.Check, Ref: slot.saved.Ref}); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if err := a.prune(); err != nil {
@@ -67,8 +106,8 @@ func (s *Store) StartAuthorization(clock func() auth.Clock, resolve func(string)
 	return a, nil
 }
 
-func (a *Authorization) attach(id string, saved auth.Record) (*authorizationSlot, error) {
-	slot := &authorizationSlot{saved: saved}
+func (a *Authorization) attach(id string, saved auth.Record, scope string) (*authorizationSlot, error) {
+	slot := &authorizationSlot{saved: saved, scope: scope}
 	engine, err := auth.New(id, saved, func() auth.Environment {
 		env := a.resolve(id)
 		slot.sample = a.clock()
@@ -79,14 +118,17 @@ func (a *Authorization) attach(id string, saved auth.Record) (*authorizationSlot
 			return err
 		}
 		slot.saved = c.After
-		delete(a.dirty, id)
+		delete(a.dirty, slot)
 		return nil
 	})
 	if err != nil {
 		return nil, ErrInvalid
 	}
 	slot.engine = engine
-	a.slots[id] = slot
+	if a.slots[id] == nil {
+		a.slots[id] = make(deviceSlots)
+	}
+	a.slots[id][scope] = slot
 	return slot, nil
 }
 
@@ -115,21 +157,39 @@ func (a *Authorization) apply(id string, e auth.Event) (auth.Result, error) {
 	if (e.Op == auth.Observe || e.Op == auth.Debit) && !encoded(e.Target.Key, 32) {
 		return auth.Result{}, ErrInvalid
 	}
-	slot := a.slots[id]
-	if slot == nil {
-		if e.Op == auth.Observe {
-			// A queued POST may have lost the race to disablement or purge.
-			var enabled bool
-			err := s.conn.QueryRowContext(context.Background(), "SELECT EXISTS(SELECT 1 FROM devices WHERE id=? AND enabled=1)", id).Scan(&enabled)
-			if err != nil {
-				return auth.Result{}, ErrInvalid
-			}
-			if !enabled {
-				return auth.Result{}, auth.ErrRejected
-			}
+	slots := a.slots[id]
+	slot := slots.forEvent(e)
+	if slots["*"] != nil {
+		// Pre-migration denials can only be lifted by local reconciliation.
+		switch e.Op {
+		case auth.Check, auth.Disable, auth.Invalidate, auth.LocalClear:
+		default:
+			return auth.Result{}, auth.ErrRejected
 		}
-		var err error
-		slot, err = a.attach(id, auth.Record{})
+	}
+	if e.Op == auth.Deny && slots.countDenied() >= maxDenials {
+		return auth.Result{}, ErrDenialLimit
+	}
+	if e.Op == auth.Approve && slot != nil && slot.scope != "" && slots[""] != nil {
+		return auth.Result{}, auth.ErrConflict
+	}
+	if slot == nil {
+		if e.Op == auth.Check {
+			return auth.Result{}, nil
+		}
+		if e.Op != auth.Observe {
+			return auth.Result{}, auth.ErrConflict
+		}
+		// A queued POST may have lost the race to disablement or purge.
+		var enabled bool
+		err := s.conn.QueryRowContext(context.Background(), "SELECT EXISTS(SELECT 1 FROM devices WHERE id=? AND enabled=1)", id).Scan(&enabled)
+		if err != nil {
+			return auth.Result{}, ErrInvalid
+		}
+		if !enabled {
+			return auth.Result{}, auth.ErrRejected
+		}
+		slot, err = a.attach(id, auth.Record{}, "")
 		if err != nil {
 			return auth.Result{}, err
 		}
@@ -141,10 +201,20 @@ func (a *Authorization) apply(id string, e auth.Event) (auth.Result, error) {
 		}
 		return auth.Result{}, ErrUncertain
 	}
-	if slot.saved.Phase == auth.Idle {
-		delete(a.slots, id)
-	} else if err == nil && e.Op == auth.Observe && out.Current != slot.saved {
-		a.dirty[id] = true
+	slots = a.slots[id]
+	next := denialScope(slot.saved, slot.scope)
+	if slot.saved.Phase == auth.Idle || next != slot.scope {
+		delete(slots, slot.scope)
+		if slot.saved.Phase != auth.Idle {
+			slot.scope = next
+			slots[next] = slot
+		}
+		if len(slots) == 0 {
+			delete(a.slots, id)
+		}
+	}
+	if err == nil && e.Op == auth.Observe && out.Current != slot.saved {
+		a.dirty[slot] = true
 	}
 	return out, err
 }
@@ -257,8 +327,8 @@ func (a *Authorization) flush() error {
 	}
 	a.outer = tx
 	defer func() { a.outer = nil }()
-	for id := range a.dirty {
-		if _, err := a.apply(id, auth.Event{Op: auth.Checkpoint}); err != nil {
+	for slot := range a.dirty {
+		if _, err := a.apply(slot.saved.Policy.Device, auth.Event{Op: auth.Checkpoint, Ref: slot.saved.Ref}); err != nil {
 			tx.Rollback()
 			return s.poison()
 		}
@@ -274,10 +344,12 @@ func (a *Authorization) flush() error {
 func (a *Authorization) tick() error {
 	a.store.mu.Lock()
 	defer a.store.mu.Unlock()
-	for id := range a.slots {
-		if !a.dirty[id] {
-			if _, err := a.apply(id, auth.Event{Op: auth.Check}); err != nil {
-				return err
+	for id, slots := range a.slots {
+		for _, slot := range slots {
+			if !a.dirty[slot] {
+				if _, err := a.apply(id, auth.Event{Op: auth.Check, Ref: slot.saved.Ref}); err != nil {
+					return err
+				}
 			}
 		}
 	}

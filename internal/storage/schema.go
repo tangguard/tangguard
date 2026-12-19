@@ -12,7 +12,7 @@ import (
 
 const (
 	applicationID = 0x54474c31 // TGL1
-	Schema        = 5
+	Schema        = 6
 	instanceSQL   = `CREATE TABLE instance (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
  id TEXT NOT NULL,
@@ -95,7 +95,16 @@ func verify(conn *sql.Conn, pin string) (Info, error) {
 	objects := 2
 	if info.Schema >= 5 {
 		objects += 2
-		if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql IN (?,?)", interactionsSQL, summariesSQL).Scan(&count) != nil || count != 2 || !validInteractions(conn) {
+		definition := interactionsV5
+		if info.Schema >= 6 {
+			definition = interactionsSQL
+			if row(`SELECT device_id FROM interactions GROUP BY device_id
+				HAVING count(DISTINCT interaction_id)<>count(*) OR count(DISTINCT source)<>count(*)
+				OR (max(scope='*') AND count(*)>1) OR sum(phase='denied')>? LIMIT 1`, maxDenials).Scan() != sql.ErrNoRows {
+				return Info{}, ErrInvalid
+			}
+		}
+		if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql IN (?,?)", definition, summariesSQL).Scan(&count) != nil || count != 2 || !validInteractions(conn) {
 			return Info{}, ErrInvalid
 		}
 	}
