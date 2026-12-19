@@ -2,6 +2,29 @@
 
 GitHub Issues own status. Each milestone below states its exit criterion. Tasks can overlap when their linked dependencies permit. P0 blocks a core capability; P1 covers follow-up or release work. RFC issues require evidence and a documented decision.
 
+## Path to the first release
+
+Prioritize a working protected recovery from Clevis through Home Assistant.
+Keep security, correctness, recoverability and demonstrated availability
+problems on the implementation path. Carry remaining performance work from
+the [authorization baseline](docs/research/TG-006-resources.md) into
+[release qualification](https://github.com/tangguard/tangguard/issues/74).
+The capacity limits remain provisional.
+
+These are private readiness checkpoints until public v1, not a requirement
+to publish packages or synchronize version strings across repositories.
+Track exact component revisions for each candidate.
+
+| Target | Exit evidence |
+|---|---|
+| `v0.1.0-alpha.1` · M3 | A disposable test responder authorizes a later matching Clevis retry through the confined worker. No test authority in production. |
+| `v0.1.0-alpha.2` · M4–M5 | An enrolled backend and the standalone Python client interoperate over authenticated WSS, including reconnect and revocation. |
+| `v0.1.0-alpha.3` · M6 | A Home Assistant phone decision completes or denies recovery; stale actions fail and all frontends converge. |
+| `v1.0.0-beta.1` · M7 | Feature complete. Rehearse key rotation, updates, backup, restore, outages and manual recovery with disposable fixtures. |
+| `v1.0.0-rc.1` · M8 | Qualify the integrated release and freeze exact artifacts for independent security review. |
+| `v1.0.0-rc.2` or later | Fix material findings, retest and obtain review sign-off before any separately authorized operator pilot. Reopen review for material changes. |
+| `v1.0.0` | Assess pilot feedback, verify final artifacts and obtain owner approval for coordinated public release. |
+
 ## M0 — Feasibility
 
 Record worker, boot, storage, certificate and trust-boundary findings before freezing interfaces.
@@ -36,10 +59,41 @@ Two isolated devices recover with real Clevis under local network policies.
 
 ## M3 — Authorization
 
-Deterministic tests prove grant and outage invariants.
+Deterministic tests prove grant and outage invariants. A disposable
+protected recovery exercises the complete server path with a test responder.
 
 - [TG-006](https://github.com/tangguard/tangguard/issues/14) Implement expiring pending requests and atomic grants (P0)
 - [TG-007](https://github.com/tangguard/tangguard/issues/15) Gate protected forwarding and bound notification retries (P0)
+
+### Next implementation sequence
+
+1. **TG-006C.4 — Durable worker admission.** Replace the boolean debit
+   callback in [storage admission](internal/storage/admission.go) with a
+   store-owned operation. Carry the exact validated exchange key from the
+   prepared POST. Reserve capacity and verify the generation before debit.
+   Recheck device, source, key, policy, session, time and remaining budget
+   under serialization. Commit one permit before at most one worker attempt.
+   Never refund after commit. Release the reservation before any failure
+   path that drains workers; execute the worker outside the transaction.
+   Race 100 contenders for one permit. Test wrong targets, capacity,
+   damaged inventory, cancellation, delayed commits and uncertain writes.
+2. **TG-006D — Interruption and restore.** Interrupt before and after
+   commit and before worker launch. Reopen after process death, replacement
+   and reboot. Require fresh readiness and scope checks; preserve original
+   deadlines, spent permits, denials and delivery progress. Test uncertain
+   clocks and fenced stale restores, including the documented pre-debit
+   backup replay window.
+3. **TG-007 — Protected HTTP and delivery.** Return 403 while pending;
+   never queue a recovery body. Use a test-only responder and injected
+   time to exercise competing sources, explicit selection, silent retries,
+   versioned reversal and bounded notification attempts. Verify real
+   disposable Clevis recovery, unattended service during backend outages
+   and manual fallback. Production protected requests stay closed until
+   qualified time and authenticated session readiness are available.
+
+Use the [authorization contract](docs/specifications/authorization.md),
+[source-scoped decisions](docs/decisions/0041-source-scoped-decisions.md)
+and [verification gates](docs/testing.md) for all three steps.
 
 ## M4 — Protocol
 
@@ -73,13 +127,17 @@ Restore, migration and outage rehearsals pass on a disposable deployment.
 - [TG-010](https://github.com/tangguard/tangguard/issues/18) Package Quadlets and rehearse isolated migration and restore (P0)
 - [TG-011](https://github.com/tangguard/tangguard/issues/19) Commission the full boot and approval chain (P0)
 
-## M8 — Distribution
+## M8 — Release qualification, security review and distribution
 
-An independent tester can install all three reviewed releases.
+An independent tester can install all three reviewed releases. Qualify
+the integrated candidate before final security review. Development and
+review use disposable fixtures only. A production pilot is a separate
+operator decision after review, never a development test.
 
 - [PY-004](https://github.com/tangguard/python-tangguard/issues/4) Prepare the client distribution and compatibility policy (P1)
 - [HA-005](https://github.com/tangguard/home-assistant/issues/7) Prepare Marketplace release and operator setup guide (P1)
 - [TG-013](https://github.com/tangguard/tangguard/issues/74) Qualify final runtime images and assemble verified release artifacts (P0)
+- [TG-014](https://github.com/tangguard/tangguard/issues/97) Independently review all three components, remediate findings and retest before a pilot (P0)
 - [TG-012](https://github.com/tangguard/tangguard/issues/20) Review the coordinated release and security disclosure process (P1)
 
 ## Beyond the first release
