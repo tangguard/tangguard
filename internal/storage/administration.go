@@ -159,7 +159,7 @@ func (s *Store) editInteraction(event Event, e auth.Event, r auth.Record, denial
 		if err := edit(tx); err != nil {
 			return err
 		}
-		a.outer = tx
+		a.outer = &batchWriter{tx: tx}
 		defer func() { a.outer = nil }()
 		attempted = true
 		_, err := a.apply(id, e, expected)

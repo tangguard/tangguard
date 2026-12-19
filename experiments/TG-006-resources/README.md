@@ -27,9 +27,12 @@ The two additional stress profiles require explicit selection:
   actor labels on every denial. The synthetic current assignment differs
   from those historical settings. A denied retry must stay restricted
   without refreshing activity.
-- `recent` adds two sequential passes over all 65,536 denied addresses
+- `recent` adds six sequential passes over all 65,536 denied addresses
   to the combined workload. First activation makes an immediate durable
-  change per address; a second matching observation dirties timestamps.
+  change per address; subsequent matching observations dirty timestamps.
+  Read the first checkpoint (8,192 candidates) separately from the next
+  five (73,728 targets each). `checkpoint_targets` identifies the expected
+  workload, not a count from SQLite.
   The lab checks notice continuity and activity for all addresses,
   flushes alongside the candidate retries, then verifies committed times
   and inactive demand after reopening. `denied_wave_ms` includes verification.

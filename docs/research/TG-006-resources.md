@@ -196,10 +196,55 @@ separate lock-wait measurement under controlled load.
 The 100-device VM repeat passed with zero OOM kills. Neither the VM nor
 the unrestricted native process measurements qualify a complete host.
 
+## C.3e.2c.1: conditional checkpoint writes
+
+The original path read and decoded a complete target before updating its
+timestamps. A temporary control reused both statements in the shared
+transaction but kept that read. The final writer instead checks all
+schema 7 fields in a single prepared conditional update per target,
+requiring one matched row. It validates unchanged headers with a prepared
+read under the same immediate transaction. Changed headers, terminal
+effects and decisions still use the ordinary durable transition rules.
+
+Native AMD64 trials used the same Go and SQLite versions above. Run
+`burst combined` on CPU 0, `recent` on CPU 3 and `long varied` on CPU 5
+with the [wrapper](../../experiments/TG-006-resources/README.md).
+The original column is the C.3e.2b.1 baseline (including profiling for
+`combined`); control and final trials ran without profiling. The host
+was shared and cgroup limits were not enforced. Values are milliseconds.
+
+| Workload | Original | Prepared read + update | Conditional update |
+|---|---:|---:|---:|
+| 100-device burst, p99 of 100 | 17.5 | 6.6 | 3.6 |
+| Combined, max of three | 636 | 448 | 380 |
+| Long repeated labels, max of three | 1,084 | — | 641 |
+| Varied historical labels, max of three | 949 | — | 753 |
+| All 73,728 dirty, first trial | 3,856 | 1,548 | 999.837 |
+
+Across three `combined` retry and flush cycles, cumulative Go allocations
+fell from 184.5 MB to 149.1 MB with statement reuse and 78.0 MB with
+the final path. The full dirty workload still makes 73,728 conditional
+updates and checks 1,024 headers in a single transaction. Its first
+activation pass is different: immediate versioned changes for each
+denied address leave only the candidates to checkpoint.
+
+Because the initial result left less than 1 ms of margin, `recent` now
+runs six passes. In a separate run the first candidate-only flush took
+338 ms. The next five fully dirty flushes took 904, 900, 926, 911 and
+889 ms, with a median of 904 ms. All finished under one second. Matching
+denied observations and verification alone took another 362–382 ms per
+pass. The injected clock advances between waves; this does not demonstrate
+that a complete cycle sustains one wave per second on a constrained host.
+
+Burst decision p99 was 109 ms, above the exploratory 100 ms goal.
+The 100-device diskless VM completed with zero OOM kills. Neither result
+measures queueing behind a fully dirty checkpoint; measure lock wait
+and hold times separately before changing transaction boundaries.
+
 ## Remaining C.3e.2 and release gates
 
-1. Evaluate on-demand loading of distinct historical metadata and profile
-   the all-active checkpoint. Preserve conditional transactions, caller
+1. Measure contention and evaluate on-demand loading of distinct
+   historical metadata. Preserve conditional transactions, caller
    isolation, immediate first-demand writes and denial semantics.
 2. Repeat this matrix, including the long-label disk footprint, with an
    enforced OCI limit and representative persistent fixture storage. Check

@@ -101,6 +101,13 @@ Include the `varied` and `recent` resource profiles: repeated labels alone
 hide the cost of distinct historical metadata, and idle denials alone miss
 the cost of a full activity checkpoint.
 
+TG-006C.3e.2c.1 changes durable activity, delivery progress, policy,
+deadline, denial attribution, scope or consumed permits without changing
+displayed versions. Require the checkpoint to reject each mismatch and a
+missing row, roll back the batch and retire the owner. Expire one candidate
+while checkpointing another in the same review; reopen and verify both
+the terminal timestamp and surviving deadline at nanosecond precision.
+
 Repeat across disconnect, process death, planned container replacement and
 host reboot. Require zero protected forwards until the same backend is
 freshly ready. Reconcile one acknowledged interaction without a second

@@ -34,7 +34,7 @@ var profiles = map[string]loadProfile{
 	"migration": {1024, 1024, 1024, 0, 0},
 	"pressure":  {2, 16, 128, 0, 3},
 	"varied":    {1024, 8192, 65536, 0, 3},
-	"recent":    {1024, 8192, 65536, 0, 2},
+	"recent":    {1024, 8192, 65536, 0, 6},
 	"live":      {100, 0, 100, 0, 0},
 }
 
@@ -286,6 +286,15 @@ func TestResourceLab(t *testing.T) {
 		start = time.Now()
 		labCheck(a.Flush())
 		flush = append(flush, time.Since(start))
+		if name == "recent" {
+			// First activation is durable immediately. Only subsequent
+			// passes checkpoint the denied sources alongside candidates.
+			n := p.pending
+			if round > 0 {
+				n += p.denials
+			}
+			fmt.Printf("checkpoint_targets=%d ms=%.3f\n", n, labMS(flush[round]))
+		}
 		if round == p.rounds/2 {
 			labMemory("mid")
 		}
