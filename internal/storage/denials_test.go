@@ -131,7 +131,7 @@ func TestSchemaFiveDenialReconciliation(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.edit(Request{Action: "source.add", Sources: []string{"192.0.2.2/32"}}, true)
-	if !l.s.authorization.devices[l.d.ID].denied("192.0.2.2") {
+	if !l.s.authorization.devices[l.d.ID].denied(netip.MustParseAddr("192.0.2.2")) {
 		t.Fatal("narrowed legacy restriction")
 	}
 	l.edit(Request{Action: "denials.clear", All: true}, true)

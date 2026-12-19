@@ -100,7 +100,7 @@ func TestReviewMigration(t *testing.T) {
 				t.Fatal("changed identity, audit or keys", got)
 			}
 			d := l.a.devices[l.d.ID]
-			if got := resultFor(auth.DeviceResult{Targets: d.targets}, denial.Target); got.Current != denial {
+			if got := resultFor(auth.DeviceResult{Targets: d.engine.AppendDenials(nil)}, denial.Target); got.Current != denial {
 				t.Fatal("changed source prohibition")
 			}
 			if got, ok, err := l.a.Latest(l.d.ID, "home"); err != nil || !ok || got != summary {

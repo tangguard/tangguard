@@ -148,10 +148,59 @@ A separate full-view combined run without profiling on CPU 3 reached
 or an enforced container memory result. The 100-device diskless VM
 repeat passed with zero OOM kills.
 
+## C.3e.2b.1: compact source restrictions
+
+The device now keeps a bounded slice of exact-IP restrictions alongside
+the positive targets. It shares identical policy, exchange key and actor
+metadata within that device and retains the original durable timestamp
+while activity is dirty. A matching operation, due reconciliation or
+administrative change expands affected records into the existing engine
+for the transaction. Only pending and granted targets keep their engines
+and cached results between events. This trades more memory for distinct
+labels against avoiding a database read on every denied request.
+
+Same native setup as above, one logical CPU per process on a shared host.
+`combined` used `PROFILE=1` on CPU 0 as in C.3e.2a. The other trials
+ran without profiling. Heap is the steady forced-GC sample; peak includes
+reopen. The last column is the largest of three flushes except for two
+in `recent`. These are observations, not upper bounds.
+
+| Profile | Live heap MiB | Peak MiB | Retry median ms | Flush max ms |
+|---|---:|---:|---:|---:|
+| Denials only | 12.9 | 53.6 | — | — |
+| Combined | 25.6 | 80.0 | 43 | 636 |
+| Combined, full caller views | 24.4 | 102.6 | 157 | 695 |
+| Long, repeated labels | 29.0 | 86.1 | 60 | 1,084 |
+| Varied, unique long historical labels | 87.5 | 207.1 | 86 | 949 |
+| Recent, every denied address active | 25.6 | 87.1 | 62 | 3,856 |
+
+Combined steady heap fell from about 102 MiB to 26 MiB and peak from
+249 MiB to 80 MiB. The repeated long-label profile improved from 329 MiB
+to 86 MiB peak. The distinct-label control exceeds the proposed 96 MiB
+goal: sharing cannot remove unique historical data. Its mismatched
+historical policies correctly rejected activity without lifting denials.
+The denials-only result includes the whole fixture, not just the index.
+
+With 8,192 candidates still present, first demand from all 65,536 denied
+addresses took 62.5 seconds sequentially including checks, with a durable
+version transition per address. The repeat took 401 ms and left 25.9 MiB
+live before flushing. All restrictions and timestamps survived reopen;
+recent demand did not. The second shared checkpoint exceeded the one-second
+target by nearly four times. This uses a simulated clock, not a real-time
+claim that every address would remain active under slow storage.
+
+Native burst checkpoint p99 was 17.5 ms; paced maintenance p99 was 11.8 ms.
+Contended decision p99 was 141 ms after the burst and 83 ms after paced
+demand. The first exceeds the exploratory 100 ms goal and warrants a
+separate lock-wait measurement under controlled load.
+The 100-device VM repeat passed with zero OOM kills. Neither the VM nor
+the unrestricted native process measurements qualify a complete host.
+
 ## Remaining C.3e.2 and release gates
 
-1. Measure compact inactive denials separately from temporary allocations.
-   Preserve conditional transactions, caller isolation and denial semantics.
+1. Evaluate on-demand loading of distinct historical metadata and profile
+   the all-active checkpoint. Preserve conditional transactions, caller
+   isolation, immediate first-demand writes and denial semantics.
 2. Repeat this matrix, including the long-label disk footprint, with an
    enforced OCI limit and representative persistent fixture storage. Check
    checkpoint scheduling under concurrent writes and administrative reads.

@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"net/netip"
 	"time"
 
 	auth "github.com/tangguard/tangguard/internal/authorization"
@@ -24,23 +25,18 @@ type deviceReview struct {
 	readyBackend string
 	engine       *auth.Device
 	header       auth.Review
-	targets      []auth.Result
+	targets      []auth.Result // pending or granted only; denials live in engine
 	legacy       bool
 	sample       auth.Clock
 }
 
 const maxDenials = auth.MaxDenials
 
-func (d *deviceReview) denied(source string) bool {
+func (d *deviceReview) denied(source netip.Addr) bool {
 	if d == nil {
 		return false
 	}
-	for _, t := range d.targets {
-		if t.Current.Phase == auth.Denied && (d.legacy || t.Current.Target.Source.String() == source) {
-			return true
-		}
-	}
-	return false
+	return d.legacy || d.engine.Denies(source)
 }
 
 // StartAuthorization restores the protected engine before admitting work.
@@ -112,7 +108,11 @@ func (a *Authorization) Apply(id string, e auth.Event, expected uint64) (auth.De
 		out, err := a.apply(id, e, expected)
 		// The cached view drives admission and local administration.
 		// Do not let a caller mutate its backing array.
-		out.Targets = append([]auth.Result(nil), out.Targets...)
+		if d := a.devices[id]; d != nil && (out.Version != 0 || err == nil) {
+			dst := make([]auth.Result, len(out.Targets), len(out.Targets)+d.countDenied())
+			copy(dst, out.Targets)
+			out.Targets = d.engine.AppendDenials(dst)
+		}
 		return out, err
 	default:
 		return auth.DeviceResult{}, auth.ErrRejected
@@ -160,7 +160,7 @@ func (a *Authorization) apply(id string, e auth.Event, expected uint64) (auth.De
 		}
 		d = a.devices[id]
 	}
-	out, err := d.engine.ApplyInto(e, expected, d.targets)
+	out, err := d.engine.ApplyActiveInto(e, expected, d.targets)
 	if err == auth.ErrUncertain {
 		if a.outer == nil && s.conn != nil {
 			return auth.DeviceResult{}, s.poison()
@@ -177,7 +177,7 @@ func (a *Authorization) apply(id string, e auth.Event, expected uint64) (auth.De
 			delete(a.dirty, id)
 		}
 	}
-	if len(d.targets) == 0 {
+	if len(d.targets) == 0 && d.countDenied() == 0 {
 		delete(a.devices, id)
 	}
 	if err == auth.ErrDenialsFull {

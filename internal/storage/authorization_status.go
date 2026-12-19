@@ -182,7 +182,7 @@ func (s *Store) authorizationStatus(device Device, detail bool) (*AuthorizationS
 		out := d.primary()
 		r := out.Current
 		if r.Phase == auth.Pending {
-			status.PendingCount = len(d.targets) - status.DeniedSources
+			status.PendingCount = len(d.targets)
 		}
 		if detail {
 			status.populate(device, d)
@@ -234,21 +234,16 @@ func (s *Store) authorizationChange(id string) *AuthorizationChange {
 }
 
 func (d *deviceReview) countDenied() int {
-	n := 0
-	for _, t := range d.targets {
-		if t.Current.Phase == auth.Denied {
-			n++
-		}
-	}
-	return n
+	return d.engine.DenialCount()
 }
 
 func (d *deviceReview) primary() auth.Result {
 	if d != nil {
-		for _, t := range d.targets {
-			if t.Current.Phase != auth.Denied || len(d.targets) == 1 {
-				return t
-			}
+		if len(d.targets) > 0 {
+			return d.targets[0]
+		}
+		if d.countDenied() == 1 {
+			return d.engine.AppendDenials(nil)[0]
 		}
 	}
 	return auth.Result{}
@@ -273,7 +268,7 @@ func (s *Store) listDenials(id string) []Denial {
 		return nil
 	}
 	review := s.authorization.devices[id]
-	for _, target := range review.targets {
+	for _, target := range review.engine.AppendDenials(nil) {
 		r := target.Current
 		if r.Phase != auth.Denied {
 			continue
@@ -301,7 +296,7 @@ func (s *Store) clearDenials(d Device, req Request) ([]Device, bool, error) {
 	addr, _ := netip.ParseAddr(req.Source) // validated by Request.Valid
 	var selected auth.Record
 	count := 0
-	for _, t := range review.targets {
+	for _, t := range review.engine.AppendDenials(nil) {
 		if t.Current.Phase == auth.Denied && (req.All || t.Current.Target.Source == addr) {
 			selected = t.Current
 			count++

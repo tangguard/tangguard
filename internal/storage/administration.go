@@ -124,7 +124,7 @@ func (s *Store) changeDevice(ctx context.Context, f config.File, ds []Device, d 
 		review := s.authorization.devices[d.ID]
 		r := review.primary().Current
 		if r.Phase == auth.Idle {
-			r = review.targets[0].Current
+			r = review.engine.AppendDenials(nil)[0].Current
 		}
 		err = s.editInteraction(event, auth.Event{Op: action, Actor: "local"}, r, review.countDenied(), edit)
 	} else {

@@ -93,6 +93,14 @@ then mutate its targets: the presentation must not change under the
 caller, and caller changes must not affect cached restrictions. Reopen
 and check identity, activity, suspension and denial enforcement.
 
+TG-006C.3e.2b.1 restores compact denials with different actors, historical
+keys, policy bindings and spent budgets. Exercise a dirty timestamp across
+quiet checks, checkpoint, independent inactivity and session replacement.
+Fail a bulk clearance and verify the blocked engine cannot admit work.
+Include the `varied` and `recent` resource profiles: repeated labels alone
+hide the cost of distinct historical metadata, and idle denials alone miss
+the cost of a full activity checkpoint.
+
 Repeat across disconnect, process death, planned container replacement and
 host reboot. Require zero protected forwards until the same backend is
 freshly ready. Reconcile one acknowledged interaction without a second
