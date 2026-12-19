@@ -146,9 +146,10 @@ narrow a legacy device-wide denial to its recorded IP** or expand an old
 grant. Require explicit local reconciliation of ambiguous legacy state
 before admitting affected recovery. Keep audit history and prior debits.
 
-Provide `device denials list NAME` and require
-`device clear-denial NAME --source IP` for an exact reset. Never interpret a missing source as
-“clear all”. Expose counts and scoped details in text and JSON. Update
+Provide `device denials list NAME` and `device denials clear NAME` with
+exactly one of `--source IP` or explicit `--all`. Never interpret a missing
+selector as “clear all”. Do not offer local denial creation. Expose counts
+and scoped details in text and JSON. Update
 the wire fixtures, Python client and Home Assistant together before shipping.
 
 Test competing IPv4/IPv6 sources, mapped addresses, distinct keys behind

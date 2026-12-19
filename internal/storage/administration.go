@@ -121,7 +121,7 @@ func (s *Store) changeDevice(ctx context.Context, f config.File, ds []Device, d 
 		if !d.Enabled {
 			action = auth.Disable
 		}
-		err = s.editInteraction(event, action, edit)
+		err = s.editInteraction(event, action, s.authorization.slots[d.ID], edit)
 	} else {
 		err = s.update(s.info.Revision, event, edit)
 	}
@@ -134,10 +134,18 @@ func (s *Store) changeDevice(ctx context.Context, f config.File, ds []Device, d 
 // editInteraction shares the device transaction and administrative revision
 // with the engine. Store.mu excludes observers until the audit commit. If the
 // engine advanced but the outer transaction failed, discard the entire owner.
-func (s *Store) editInteraction(event Event, op auth.Operation, edit func(*sql.Tx) error) error {
+func (s *Store) editInteraction(event Event, op auth.Operation, targets deviceSlots, edit func(*sql.Tx) error) error {
 	a := s.authorization
 	id := event.ResourceID
-	r := a.slots[id].saved
+	// Visit the positive slot last so its cancellation is the latest
+	// device summary. Snapshot the targets before applying removals.
+	keys := make([]string, 0, len(targets))
+	for scope := range targets {
+		keys = append(keys, scope)
+	}
+	slices.Sort(keys)
+	slices.Reverse(keys)
+	r := targets[keys[len(keys)-1]].saved
 	outcome := "cancelled"
 	if r.Phase == auth.Denied {
 		outcome = "retained"
@@ -146,6 +154,9 @@ func (s *Store) editInteraction(event Event, op auth.Operation, edit func(*sql.T
 		}
 	}
 	event.Reason = fmt.Sprintf("admin.%s.%s.spent%d.revoked%d", r.Phase, outcome, r.Spent, r.Remaining())
+	if len(keys) > 1 {
+		event.Reason += fmt.Sprintf(".denials%d", targets.countDenied())
+	}
 	var attempted bool
 	err := s.update(s.info.Revision, event, func(tx *sql.Tx) error {
 		if err := edit(tx); err != nil {
@@ -154,8 +165,12 @@ func (s *Store) editInteraction(event Event, op auth.Operation, edit func(*sql.T
 		a.outer = tx
 		defer func() { a.outer = nil }()
 		attempted = true
-		_, err := a.apply(id, auth.Event{Op: op, Ref: r.Ref, Actor: "local"})
-		return err
+		for _, scope := range keys {
+			if _, err := a.apply(id, auth.Event{Op: op, Ref: targets[scope].saved.Ref, Actor: "local"}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil && attempted && s.conn != nil {
 		return s.poison()

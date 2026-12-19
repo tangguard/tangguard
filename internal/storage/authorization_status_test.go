@@ -35,7 +35,7 @@ func TestLocalDenialAfterRestart(t *testing.T) {
 		t.Fatal(r)
 	}
 	reason := "Verified boot"
-	clear := Request{Action: "clear-denial", Reason: &reason}
+	clear := Request{Action: "denials.clear", Source: "192.0.2.1", Reason: &reason}
 	change := l.edit(clear, true).AuthorizationChange
 	if change == nil || !change.Cleared || change.Revoked != 0 {
 		t.Fatal(change)
@@ -64,7 +64,7 @@ func TestLocalStatus(t *testing.T) {
 	}
 	l.do(auth.Approve)
 	l.do(auth.Debit)
-	l.edit(Request{Action: "clear-denial"}, false)
+	l.edit(Request{Action: "denials.clear", All: true}, false)
 	l.env.Session = ""
 	got := l.edit(inspect, false).Authorization
 	if !got.Suspended || got.State != "approved" || got.Actor != "alice" || got.Spent != 1 || got.Remaining != 2 {
@@ -99,7 +99,7 @@ func TestClearRacesOverride(t *testing.T) {
 	e := l.event(auth.Approve)
 	results := make(chan error, 1)
 	go func() { _, err := l.a.Apply(l.d.ID, e); results <- err }()
-	_, changed, err := l.s.Devices(t.Context(), l.f, Request{Action: "clear-denial", Name: l.d.Name})
+	_, changed, err := l.s.Devices(t.Context(), l.f, Request{Action: "denials.clear", Source: "192.0.2.1", Name: l.d.Name})
 	decisionErr := <-results
 	if err != nil {
 		t.Fatal(err)

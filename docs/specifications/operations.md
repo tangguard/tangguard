@@ -75,7 +75,13 @@ Support structured JSON output for automation. Provide list, source add/remove/s
 
 With `--json`, return structured `key_maintenance` as defined in the [status contract](../protocol/README.md#key-maintenance-status), without prose on stdout or advisory chatter on stderr. A scheduled `device list --json` can drive fleet reporting. Advisory status alone must not change success exit codes, trigger mutations or conceal actual failures. YAML `key_rotation` is a sibling of `approval`; assignment selects the policy, not a second CLI-owned schedule.
 
-`tangguardctl device clear-denial NAME [--reason TEXT] [--json]` uses the local Unix socket. Resolve the name to the immutable registration under the same lock as the decision. Atomically remove only the explicit denial, audit the outcome and report failures. The separately scoped [backend clear](../decisions/0040-reversible-decisions.md) has the same no-grant semantics. Neither can undo suspension or revocation, replay demand, send a new prompt or issue a grant. The next eligible POST follows current policy.
+`tangguardctl device denials list NAME [--json]` reviews current restrictions.
+`tangguardctl device denials clear NAME (--source IP | --all) [--reason TEXT] [--json]`
+uses the local Unix socket. Resolve the name under the same lock as the
+decision. Remove only matching denials in one audited transaction. Never
+infer bulk intent or create denials locally. Neither this command nor a
+scoped backend clear can undo suspension or revocation, replay demand,
+send a new prompt or issue a grant. The next eligible POST follows current policy.
 
 **OPS-001.** Ship a non-root OCI image and both system and user Quadlet examples first. Follow [portable installation](../decisions/0034-portable-installations.md) and [unattended update and drain requirements](../decisions/0035-unattended-updates.md). Document persistent mounts, SELinux, secret ownership, systemd restart behavior, resource restrictions, optional proxy configuration and graceful shutdown. No container engine socket. Make liveness independent of backend connectivity; report device and backend degradation separately without leaking credentials. Use the [rootful bridge or rootless pasta commissioning checks](../deployment/podman-networking.md). Verify application readiness and the peer seen by TangGuard from two external clients over each supported IP family before enabling source-based policies. If port forwarding rewrites addresses, change topology rather than allowlisting a shared gateway.
 

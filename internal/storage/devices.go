@@ -66,6 +66,7 @@ type Device struct {
 	Purge               *PurgePreview        `json:"purge,omitempty"`
 	Authorization       *AuthorizationStatus `json:"authorization,omitempty"`
 	AuthorizationChange *AuthorizationChange `json:"authorization_change,omitempty"`
+	Denials             []Denial             `json:"denials,omitempty"`
 	intent              *purgeIntent
 }
 
@@ -80,9 +81,24 @@ type Request struct {
 	Sources      []string      `json:"allowed_sources,omitempty"`
 	Pin          string        `json:"instance_id,omitempty"`
 	Confirmation *Confirmation `json:"confirmation,omitempty"`
+	Source       string        `json:"source,omitempty"`
+	All          bool          `json:"all,omitempty"`
 }
 
 func (r Request) Valid() bool {
+	if r.Action == "denials.clear" {
+		if !namePattern.MatchString(r.Name) || r.Confirmation != nil || r.Disabled || r.IfAbsent || r.NewName != "" || r.Policy != "" || len(r.Sources) > 0 || r.Reason != nil && !validReason(*r.Reason) {
+			return false
+		}
+		if r.All {
+			return r.Source == ""
+		}
+		addr, err := netip.ParseAddr(r.Source)
+		return err == nil && addr.Zone() == "" && !addr.Is4In6()
+	}
+	if r.Source != "" || r.All {
+		return false
+	}
 	if r.Action == "purge.preview" || r.Action == "purge.commit" {
 		if !namePattern.MatchString(r.Name) || r.Disabled || r.IfAbsent || r.NewName != "" || r.Policy != "" || len(r.Sources) > 0 {
 			return false
@@ -128,7 +144,7 @@ func (r Request) Valid() bool {
 	if r.Action == "rename" {
 		return namePattern.MatchString(r.NewName)
 	}
-	return r.Action == "disable" || r.Action == "clear-denial" || r.Reason == nil && (r.Action == "inspect" || r.Action == "binding" || r.Action == "keys.list")
+	return r.Action == "disable" || r.Reason == nil && (r.Action == "inspect" || r.Action == "binding" || r.Action == "keys.list" || r.Action == "denials.list")
 }
 
 func encoded(text string, size int) bool {
@@ -262,7 +278,13 @@ func (s *Store) Prepare(f config.File) error {
 					return err
 				}
 			}
-			for _, stmt := range []string{interactionsSQL, summariesSQL, "PRAGMA user_version=5"} {
+			stmts := []string{interactionsSQL, summariesSQL}
+			if from == 5 {
+				stmts = []string{"ALTER TABLE interactions RENAME TO old_interactions", interactionsSQL,
+					`INSERT INTO interactions (scope,` + interactionColumns + `) SELECT CASE WHEN phase='denied' THEN '*' ELSE '' END,` + interactionColumns + ` FROM old_interactions`,
+					"DROP TABLE old_interactions"}
+			}
+			for _, stmt := range append(stmts, "PRAGMA user_version=6") {
 				if _, err := tx.Exec(stmt); err != nil {
 					return err
 				}
@@ -391,8 +413,12 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 	if d.Pending {
 		return nil, false, ErrPending
 	}
-	if r.Action == "clear-denial" {
-		return s.clearDenial(d, r.Reason)
+	if r.Action == "denials.list" {
+		d.Denials = s.listDenials(d.ID)
+		return []Device{d}, false, nil
+	}
+	if r.Action == "denials.clear" {
+		return s.clearDenials(d, r)
 	}
 	if !d.Healthy && r.Action != "disable" {
 		return nil, false, ErrKeys
