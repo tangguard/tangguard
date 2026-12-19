@@ -1,0 +1,64 @@
+# TG-006 authorization resource lab
+
+Manual Linux AMD64 lab for [#14](https://github.com/tangguard/tangguard/issues/14).
+See [measurements and limitations](../../docs/research/TG-006-resources.md).
+From the repository root, with rootless Podman:
+
+```sh
+CONTAINER_ENGINE=podman ./scripts/dev image
+bash experiments/TG-006-resources/run.sh home burst pressure
+bash experiments/TG-006-resources/run.sh live
+bash experiments/TG-006-resources/run.sh idle fleet active candidates grants migration
+bash experiments/TG-006-resources/run.sh denials combined long
+```
+
+With no arguments the wrapper runs the native matrix. Allow several
+minutes, at least a GiB of disposable storage and a free logical CPU
+(`CPU=3` selects CPU 3 instead of 0). Run saturation profiles separately
+when investigating failures. They can exceed the requested 256 MiB;
+an enforced limit may kill the test. Record failures alongside timings.
+Check both printed cgroup files: `max` means no limit at that level.
+CPU affinity and `GOMAXPROCS=1` alone do not qualify a container.
+
+For the diskless VM, build missing [RFC-006](../RFC-006/README.md)
+images first (network and several GiB for image builds):
+
+```sh
+sh experiments/RFC-006/build.sh runner debian13
+bash experiments/TG-006-resources/run.sh vm
+```
+
+Use the wrapper only. The lab runs offline. A Go overlay adds the test
+and SQLite meter to `internal/storage` at compile time. Each process
+creates its own temporary installation and JOSE keys. The VM wrapper
+packages the binary, JOSE, libraries and guest init into a temporary
+initramfs. QEMU TCG boots a Debian kernel with one virtual CPU, 256 MiB,
+no network and no disks. PID 1 starts the test as UID 65534 in a child
+cgroup, reports its counters and powers off the guest. Require `TG006 PASS`,
+zero OOM kills and the expected guest memory. Guest root controller
+limits can be unavailable; the VM boundary supplies the hard cap.
+
+## Reading the output
+
+- Database, Go heap after forced GC, cumulative Go allocation, SQLite
+  allocator usage and cgroup peak are bytes. Linux process RSS and
+  high-water readings are KiB. These overlap; do not sum them.
+  Peaks include fixture setup. `total_alloc` is cumulative, not retained.
+- `verify` times `Open`; `restore` times `StartAuthorization`, including
+  reconciliation. `list` and `inspect` time storage calls including key
+  checks, excluding socket transfer and CLI rendering. `ready_pair_bytes`
+  counts both databases at migration readiness, excluding journals.
+- `retries` times one sequential pass over all candidates; `flush`
+  measures its shared transaction separately. `live` starts 100 callers
+  together each second for 121 waves, lists every 30 seconds and runs
+  maintenance after each barrier. `contended_decision` times the decision
+  call including lock wait; the whole wave includes delivery and a list.
+  Percentiles use nearest rank; p95 requires 20 samples, p99 requires 100.
+- The injected resolver models an authenticated session and eligible
+  targets, including synthetic addresses and alternative keys. The clock
+  advances between waves, never during a transaction. This isolates the
+  adapter; it cannot measure clock drift, source filtering or end-to-end
+  retry timing. `pressure` exercises expiry and overflow after restart.
+- Use the same profile, engine, storage, hardware and limits for comparisons.
+  Keep only aggregate results. No credentials, installations or live devices
+  are inputs.
