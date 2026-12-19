@@ -9,6 +9,9 @@ and [ADR-0035](0035-unattended-updates.md). Schema 4 has no such records.
 ID and denial retention on explicit device disablement below. Finality is
 per displayed version; debits remain irreversible.
 
+[ADR-0042](0042-local-recovery-decisions.md) supersedes the external
+session prerequisite for local decisions and locally issued grants.
+
 ## Context
 
 Repeated approval prompts after unattended updates can train operators to

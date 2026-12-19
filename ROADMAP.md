@@ -17,7 +17,7 @@ Track exact component revisions for each candidate.
 
 | Target | Exit evidence |
 |---|---|
-| `v0.1.0-alpha.1` · M3 | A disposable test responder authorizes a later matching Clevis retry through the confined worker. No test authority in production. |
+| `v0.1.0-alpha.1` · M3 | A local CLI decision authorizes one later matching Clevis retry through the confined worker, including across restart. |
 | `v0.1.0-alpha.2` · M4–M5 | An enrolled backend and the standalone Python client interoperate over authenticated WSS, including reconnect and revocation. |
 | `v0.1.0-alpha.3` · M6 | A Home Assistant phone decision completes or denies recovery; stale actions fail and all frontends converge. |
 | `v1.0.0-beta.1` · M7 | Feature complete. Rehearse key rotation, updates, backup, restore, outages and manual recovery with disposable fixtures. |
@@ -60,12 +60,12 @@ Two isolated devices recover with real Clevis under local network policies.
 ## M3 — Authorization
 
 Deterministic tests prove grant and outage invariants. A disposable
-protected recovery exercises the complete server path with a test responder.
+protected recovery exercises the complete server path with the local CLI.
 
 - [TG-006](https://github.com/tangguard/tangguard/issues/14) Implement expiring pending requests and atomic grants (P0)
-- [TG-007](https://github.com/tangguard/tangguard/issues/15) Gate protected forwarding and bound notification retries (P0)
+- [TG-007](https://github.com/tangguard/tangguard/issues/15) Gate protected HTTP recovery with local CLI decisions (P0)
 
-### Next implementation sequence
+### M3 verification sequence
 
 1. **TG-006C.4 — Durable worker admission.** Replace the boolean debit
    callback in [storage admission](internal/storage/admission.go) with a
@@ -83,14 +83,11 @@ protected recovery exercises the complete server path with a test responder.
    deadlines, spent permits, denials and delivery progress. Test uncertain
    clocks and fenced stale restores, including the documented pre-debit
    backup replay window.
-3. **TG-007 — Protected HTTP and delivery.** Return 403 while pending;
-   never queue a recovery body. Use a test-only responder and injected
-   time to exercise competing sources, explicit selection, silent retries,
-   versioned reversal and bounded notification attempts. Verify real
-   disposable Clevis recovery, unattended service during backend outages
-   and manual fallback. Production protected requests stay closed until
-   [synchronized host time](docs/specifications/operations.md#host-time)
-   and authenticated session readiness are available.
+3. **TG-007 — Protected HTTP and local decisions.** Return 403 while pending;
+   never queue a recovery body. Exercise competing sources, stale IDs,
+   explicit selection, audited denial and reversal using the
+   [local CLI](docs/specifications/administration.md#local-recovery-decisions).
+   Verify real disposable Clevis recovery after restart.
 
 Use the [authorization contract](docs/specifications/authorization.md),
 [source-scoped decisions](docs/decisions/0041-source-scoped-decisions.md)
@@ -99,6 +96,8 @@ and [verification gates](docs/testing.md) for all three steps.
 ## M4 — Protocol
 
 A reference backend authorizes a disposable recovery using mTLS and shared fixtures.
+Verify bounded notification delivery, silent reconciliation and continued
+local authority during external outages.
 
 - [RFC-007](https://github.com/tangguard/tangguard/issues/6) Design single-use pairing and certificate renewal (P1)
 - [RFC-008](https://github.com/tangguard/tangguard/issues/7) Define first-release permissions and deferred administration (P1)

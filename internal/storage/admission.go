@@ -159,13 +159,6 @@ func (s *Store) admit(ctx context.Context, f config.File, id string, source neti
 	if !d.Enabled || d.Pending {
 		return nil, ErrDisabled
 	}
-	// A changed assignment, including unattended recovery, cannot lift
-	// an explicit denial. Advertisements remain independently eligible.
-	if !p.Advertisement() && s.authorization != nil {
-		if s.authorization.devices[id].denied(source) {
-			return nil, ErrDenied
-		}
-	}
 	all, err := assignments(f, ds)
 	if err != nil {
 		return nil, err
@@ -176,6 +169,18 @@ func (s *Store) admit(ctx context.Context, f config.File, id string, source neti
 func (s *Store) pin(ctx context.Context, d Device, source netip.Addr, a config.Assignment, p worker.Prepared) (*lease, error) {
 	if source.Is4In6() || source.Zone() != "" || !slices.ContainsFunc(a.Sources, func(n netip.Prefix) bool { return n.Contains(source) }) {
 		return nil, ErrDenied
+	}
+	// Denials survive even an unattended reassignment. Protected retries
+	// can establish recent demand for reversal without lifting a denial.
+	if !p.Advertisement() && s.authorization != nil {
+		if a.Mode == "required" && s.authorization.local != nil {
+			if err := s.observeLocal(ctx, d, a, auth.Target{Source: source, Key: p.ExchangeKey()}); err != nil {
+				return nil, err
+			}
+		}
+		if s.authorization.devices[d.ID].denied(source) {
+			return nil, ErrDenied
+		}
 	}
 	var class traffic
 	switch {
@@ -225,6 +230,9 @@ func (s *Store) protectedPolicy(d Device, a config.Assignment) (auth.Policy, err
 		return auth.Policy{}, ErrInvalid
 	}
 	sum := sha256.Sum256(raw)
+	if a.BackendID == "" && a.Mode == "required" {
+		a.BackendID = localAuthority
+	}
 	return auth.Policy{Device: d.ID, Backend: a.BackendID, Binding: b64.EncodeToString(sum[:]), Timing: a.Timing}, nil
 }
 

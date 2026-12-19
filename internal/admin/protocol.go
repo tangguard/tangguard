@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"time"
 
+	auth "github.com/tangguard/tangguard/internal/authorization"
 	"github.com/tangguard/tangguard/internal/config"
 	"github.com/tangguard/tangguard/internal/recovery"
 	"github.com/tangguard/tangguard/internal/sqlite"
@@ -44,6 +45,7 @@ type handler struct {
 	store      *storage.Store
 	configPath string
 	active     config.File
+	logger     *slog.Logger
 }
 
 func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -107,6 +109,11 @@ func (h handler) device(w http.ResponseWriter, r *http.Request) {
 	}
 	res := Response{Version: protocolVersion, SQLite: sqlite.Version()}
 	res.Devices, res.Changed, err = h.store.Devices(r.Context(), h.active, req)
+	if err == nil && res.Changed && (req.Action == "requests.approve" || req.Action == "requests.deny") {
+		x := res.Devices[0].Requests[0]
+		h.logger.Info("local recovery decision", "origin", "local", "device", req.Name,
+			"device_id", res.Devices[0].ID, "request_id", req.RequestID, "source", x.Source, "decision", x.Status)
+	}
 	res.Storage = h.store.Info()
 	res.RecoveryReady = err == nil
 	w.Header().Set("Content-Type", "application/json")
@@ -137,6 +144,9 @@ func serve(ctx context.Context, public net.Listener, socket string, active confi
 		logger.Error("confined Tang recovery preflight failed")
 		return err
 	}
+	if !auth.HostClock().Trusted {
+		logger.Error("protected recovery unavailable; check host time and CLOCK_BOOTTIME access")
+	}
 	if err := store.Prepare(active); err != nil {
 		logger.Error("storage, JOSE or registration preflight failed", "reason", err.Error())
 		return err
@@ -147,16 +157,18 @@ func serve(ctx context.Context, public net.Listener, socket string, active confi
 		return err
 	}
 	srv := http.Server{
-		Handler: handler{store, configPath, active}, ReadTimeout: 3 * time.Second, WriteTimeout: 10 * time.Second,
+		Handler: handler{store, configPath, active, logger}, ReadTimeout: 3 * time.Second, WriteTimeout: 10 * time.Second,
 		MaxHeaderBytes: 4096, ErrorLog: log.New(io.Discard, "", 0),
 	}
 	srv.SetKeepAlivesEnabled(false)
 	ingress := recovery.Server(active, store)
-	done := make(chan error, 2)
+	maintenance, stopMaintenance := context.WithCancel(context.Background())
+	done := make(chan error, 3)
+	go func() { done <- store.RunAuthorization(maintenance) }()
 	go func() { done <- srv.Serve(l) }()
 	go func() { done <- ingress.Serve(public) }()
-	logger.Info("local administration and unattended recovery ready", "recovery_ready", true)
-	pending := 2
+	logger.Info("local administration and recovery ready", "recovery_ready", true)
+	pending := 3
 	var failure error
 	select {
 	case failure = <-done:
@@ -166,6 +178,7 @@ func serve(ctx context.Context, public net.Listener, socket string, active confi
 	// Stop public admission and interrupt partial requests before releasing
 	// the administrative socket or installation ownership.
 	failure = errors.Join(failure, ingress.Close())
+	stopMaintenance()
 	stop, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(stop); err != nil {
@@ -206,7 +219,10 @@ func DeviceQuery(socket string, req storage.Request) (Response, error) {
 	if req.Pin != "" && res.Storage.InstanceID != req.Pin {
 		return Response{}, storage.ErrPin
 	}
-	if req.Action != "list" && len(res.Devices) != 1 {
+	if req.Action != "list" && req.Action != "requests.list" && len(res.Devices) != 1 {
+		return Response{}, ErrProtocol
+	}
+	if (req.Action == "requests.approve" || req.Action == "requests.deny") && (!res.Changed || len(res.Devices[0].Requests) != 1) {
 		return Response{}, ErrProtocol
 	}
 	return res, nil
@@ -260,7 +276,7 @@ func query(socket, endpoint string, body []byte) (Response, error) {
 	}
 	switch {
 	case endpoint == devices && resp.StatusCode == http.StatusUnprocessableEntity:
-		for _, e := range []error{storage.ErrLegacyDenial, storage.ErrEnabled, storage.ErrPending, storage.ErrMissingAck, storage.ErrStale, storage.ErrRequest, storage.ErrDisabled, storage.ErrConflict, storage.ErrKeys, storage.ErrNotFound, storage.ErrConfig, storage.ErrPin, storage.ErrInvalid, storage.ErrUnsafe, storage.ErrWrite, storage.ErrMissing, storage.ErrUncertain} {
+		for _, e := range []error{storage.ErrRequestStale, storage.ErrRequestLimit, storage.ErrDenialLimit, storage.ErrLegacyDenial, storage.ErrEnabled, storage.ErrPending, storage.ErrMissingAck, storage.ErrStale, storage.ErrRequest, storage.ErrDisabled, storage.ErrConflict, storage.ErrKeys, storage.ErrNotFound, storage.ErrConfig, storage.ErrPin, storage.ErrInvalid, storage.ErrUnsafe, storage.ErrWrite, storage.ErrMissing, storage.ErrUncertain} {
 			if result.Error == e.Error() {
 				return Response{}, e
 			}

@@ -174,6 +174,40 @@ def fleet():
     raise RuntimeError("fleet retries exhausted")
 
 
+def manual():
+    def requests(action="list", *args):
+        cmd = [engine, "exec", container, "tangguardctl", "device", "requests",
+               action, "manual", *args, "--json"]
+        return json.loads(subprocess.check_output(cmd, timeout=10))["requests"]
+
+    path = lab / "manual"
+    if phase == "manual-resume":
+        record = json.loads(path.read_text())
+        require(requests()[0]["id"] == record["approval"], "grant changed on restart")
+        decrypt(record)
+        require(not requests(), "consumed grant still outstanding")
+        decrypt(record, denied=True)
+        require(requests()[0]["status"] == "pending", "grant replayed")
+        return
+
+    record = device("create", "manual", "--policy", "manual", "--allow-source", "127.0.0.1/32")
+    record["secret"] = secrets.token_hex(32)
+    record["ciphertext"] = encrypt(record)
+    require(not requests(), "advertisement triggered approval")
+    decrypt(record, denied=True)
+    pending, = requests()
+    require(pending["status"] == "pending", "missing request")
+    require(batch(record, [recovery_url(record)] * 100) == [403] * 100, "premature forward")
+    require(requests()[0]["id"] == pending["id"], "retry changed request")
+    denied, = requests("deny", pending["id"], "--reason", "fixture")
+    decrypt(record, denied=True)
+    require(denied["status"] == "denied", "missing denial")
+    grant, = requests("approve", requests()[0]["id"].lower())
+    require(grant["actor"] == "local" and grant["remaining"] == 1, "missing local grant")
+    record["approval"] = grant["id"]
+    path.write_text(json.dumps(record))
+
+
 def main():
     names = ("alpha", "beta")
     if phase == "create":
@@ -194,6 +228,8 @@ def main():
         codes = batch(records[0], [recovery_url(records[0])] * 100)
         require(200 in codes and set(codes) <= {200, 503}, "unexpected burst result")
         decrypt(records[0])
+    elif phase in ("manual", "manual-resume"):
+        manual()
     elif phase == "fleet":
         fleet()
     elif phase in ("disabled", "restricted", "enabled", "proxy"):

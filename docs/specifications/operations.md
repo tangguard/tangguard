@@ -22,7 +22,7 @@ have their own time requirements.
 
 ## Configuration
 
-See the [v1 configuration contract](configuration.md) for field definitions, complete examples and effective validation rules. An unattended-only deployment needs no certificates, backend listener or reverse proxy:
+See the [v1 configuration contract](configuration.md) for field definitions, complete examples and effective validation rules. Unattended and locally approved recovery need no certificates, backend listener or reverse proxy:
 
 ```yaml
 version: 1
@@ -33,9 +33,10 @@ admin:
   socket: /run/tangguard/admin.sock
 policies:
   unattended: {approval: {mode: none}}
+  manual: {approval: {mode: required}}
 ```
 
-Ansible can distribute this file to multiple hosts. For approval, provision the private identities described in [PKI-001](../protocol/README.md) and merge the following entries into the corresponding mappings. `backend` configures the listener; `home` refers to a CLI-registered backend. The WSS address must match the server certificate.
+Ansible can distribute this file to multiple hosts. Use [local decisions](administration.md#local-recovery-decisions) for `manual`. For external approval, provision the private identities described in [PKI-001](../protocol/README.md) and merge the following entries into the corresponding mappings. `backend` configures the listener; `home` refers to a CLI-registered backend. The WSS address must match the server certificate.
 
 ```yaml
 backend:
@@ -101,7 +102,7 @@ With `--json`, return structured `key_maintenance` as defined in the [status con
 `tangguardctl device denials clear NAME (--source IP | --all) [--reason TEXT] [--json]`
 uses the local Unix socket. Resolve the name under the same lock as the
 decision. Remove only matching denials in one audited transaction. Never
-infer bulk intent or create denials locally. Neither this command nor a
+infer bulk intent or create denials through clear. Neither this command nor a
 scoped backend clear can undo suspension or revocation, replay demand,
 send a new prompt or issue a grant. The next eligible POST follows current policy.
 

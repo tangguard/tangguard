@@ -108,7 +108,7 @@ func TestProtectedTiming(t *testing.T) {
 		}
 	}
 	for _, bad := range []Approval{
-		{Mode: "required"},
+		{Mode: "required", Backend: ptr("")},
 		{Mode: "required", Backend: a.Backend, Grant: ptr("121s")},
 		{Mode: "required", Backend: a.Backend, MaxRecoveries: ptr(0)},
 		{Mode: "required", Backend: a.Backend, MaxRecoveries: ptr(11)},
