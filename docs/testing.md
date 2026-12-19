@@ -81,6 +81,12 @@ the socket preserves empty arrays. Test CLI text and JSON separately from
 internal action data. Bound the encoded 1,024-device listing with long
 prefixes and escaped reasons against the 8 MiB client response limit.
 
+TG-006C.3e.1 adds an [opt-in resource lab](../experiments/TG-006-resources/README.md).
+Repeat the paced burst, saturation, migration and diskless VM trials after
+changes to review representation or checkpointing. Record effective limits,
+memory peaks and failures alongside [the baseline](research/TG-006-resources.md).
+Minimum-host qualification remains open until the combined service fits.
+
 Repeat across disconnect, process death, planned container replacement and
 host reboot. Require zero protected forwards until the same backend is
 freshly ready. Reconcile one acknowledged interaction without a second
