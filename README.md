@@ -25,6 +25,8 @@ The [standalone design](docs/decisions/0023-standalone-transport.md) needs one c
 
 ## Find the right document
 
+- [Private Alpha 1: installation and disposable Clevis test](docs/alpha.md)
+
 - [Secure engineering standard](docs/secure-engineering.md) · [Dependency register and update policy](docs/dependencies.md)
 - [GitHub governance and public v1 launch checklist](docs/github-governance.md)
 - [Architecture and vocabulary](docs/architecture.md) · [Threat model](docs/threat-model.md) · [Decision records](docs/decisions/README.md)
