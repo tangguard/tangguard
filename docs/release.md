@@ -292,9 +292,29 @@ remain separate.
    of temporary Actions storage for both, plus headroom; check private
    Actions quotas and billing before starting. Raw vulnerability reports
    stay on ephemeral runners. Only the digest enters the candidate.
-   Privately rescan each download on the matching native host: place a
-   copy under `dist/linux-<arch>` and use the [offline scanner](#experimental-vulnerability-scan)
-   without regenerating the inventory. Do not overwrite reviewed inputs.
+   Fresh native runners rescan the downloaded layouts and original SPDX
+   documents before signing. They publish only a findings fingerprint per
+   platform. Independently download the same artifacts into `candidate/`
+   as below. In a private workspace prepare the [scanner archive and base
+   image](#experimental-runtime-spdx) for the **review host**, export
+   `TANGGUARD_TRIVY_ARCHIVE` with that archive path, then run:
+
+   ```sh
+   for arch in amd64 arm64; do
+     python3 -IB scripts/release/sbom.py rescan podman "candidate/linux-$arch" \
+       "$HOME/private-review-$RUN-$arch" || exit 1
+   done
+   ```
+
+   Use fresh output directories outside the checkout. The command keeps
+   the original inventory and SPDX intact. Review `vulnerabilities.json`
+   privately and match `fingerprint` to the corresponding native job
+   summary. The fingerprint includes the image configuration digest and
+   normalized findings with multiplicities, not timestamps or database
+   metadata. It differs from the build's raw `scan.sha256`. A local
+   cross-scan can supply the private report only with a matching fresh
+   native rescan; it cannot replace that job. Stop for missing evidence or
+   differences, including feed changes; investigate and rebuild as needed.
    Review findings, freshness, license notices, corresponding
    sources and exact commit. The experimental scan is evidence, not automatic
    security clearance. Check [accepted security risks](security/accepted-risks.md)

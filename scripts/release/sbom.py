@@ -225,6 +225,48 @@ def supplement(doc, container, report, files):
         )
 
 
+def select(dest, layout, report):
+    subprocess.run(
+        [
+            "skopeo",
+            "copy",
+            "--preserve-digests",
+            f"oci:{dest}/image:runtime",
+            f"oci:{layout}:runtime",
+        ],
+        check=True,
+    )
+    (descriptor,) = json.loads((layout / "index.json").read_bytes())["manifests"]
+    check(descriptor["digest"] == report["image"]["digest"], "wrong selected manifest")
+    return json.loads(blob(layout, descriptor, "manifest.v1+json").read_bytes())["config"]["digest"]
+
+
+def rescan(engine, runtime, src, private):
+    """Scan the downloaded SPDX and OCI layout, preserving all candidate bytes."""
+    import vulnerabilities
+
+    os.umask(0o077)
+    arch = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
+    report = verified_inventory(src)
+    image = report["image"]
+    original = src / "sbom.spdx.json"
+    check(json.loads(original.read_bytes())["name"] ==
+          f"TangGuard {image['platform']}@{image['digest']}", "wrong SPDX subject")
+    private.mkdir()
+    with tempfile.TemporaryDirectory(dir=private) as directory:
+        tmp = Path(directory)
+        config = select(src, tmp / "selected", report)
+        shutil.copyfile(original, tmp / original.name)
+        command = scanner_command(engine, runtime, arch, tmp)
+        updated = vulnerabilities.download(tmp)
+        replay = scan(command, tmp, "sbom", vulnerabilities=True)
+        direct = scan(command, tmp, "image", vulnerabilities=True)
+        vulnerabilities.compare(replay, direct, config)
+        vulnerabilities.fresh(updated)
+        (private / "vulnerabilities.json").write_text(json.dumps(replay, indent=2) + "\n")
+        (private / "fingerprint").write_text(vulnerabilities.fingerprint(replay, config) + "\n")
+
+
 def main(engine, runtime, target):
     os.umask(0o077)
     arch = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
@@ -249,21 +291,7 @@ def main(engine, runtime, target):
 
         report = verified_inventory(dest, visit=capture)
         check(report["image"]["platform"] == "linux/" + arch, "wrong platform")
-        subprocess.run(
-            [
-                "skopeo",
-                "copy",
-                "--preserve-digests",
-                f"oci:{dest}/image:runtime",
-                f"oci:{layout}:runtime",
-            ],
-            check=True,
-        )
-        (descriptor,) = json.loads((layout / "index.json").read_bytes())["manifests"]
-        check(descriptor["digest"] == report["image"]["digest"], "wrong selected manifest")
-        config = json.loads(blob(layout, descriptor, "manifest.v1+json").read_bytes())["config"][
-            "digest"
-        ]
+        config = select(dest, layout, report)
         deps = {name: modules(files[name]) for name in BINS}
         command = scanner_command(engine, runtime, arch, tmp)
         doc = scan(command, tmp)
@@ -289,4 +317,9 @@ def main(engine, runtime, target):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    if sys.argv[1:2] == ["rescan"]:
+        _, engine, src, private = sys.argv[1:]
+        check(engine in ("docker", "podman"), "unsupported engine")
+        rescan(engine, engine, Path(src).resolve(), Path(private).resolve())
+    else:
+        main(*sys.argv[1:])

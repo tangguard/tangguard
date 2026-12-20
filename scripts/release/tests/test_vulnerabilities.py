@@ -102,6 +102,13 @@ class ScanTests(unittest.TestCase):
             ],
         )
         direct = copy.deepcopy(report)
+        fingerprint = scan.fingerprint(report, "current")
+        report["Results"].reverse()
+        self.assertEqual(scan.fingerprint(report, "current"), fingerprint)
+        report["Results"].reverse()
+        duplicate = copy.deepcopy(report)
+        duplicate["Results"][0]["Vulnerabilities"].append(item)
+        self.assertNotEqual(scan.fingerprint(duplicate, "current"), fingerprint)
         direct["ArtifactType"] = "container_image"
         direct["Results"][0]["Target"] = "/image"
         scan.compare(report, direct, "current")

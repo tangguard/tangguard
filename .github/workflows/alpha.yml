@@ -63,7 +63,7 @@ jobs:
   build:
     if: inputs.candidate == ''
     needs: gate
-    strategy:
+    strategy: &native
       fail-fast: false
       matrix:
         include:
@@ -121,8 +121,40 @@ jobs:
           compression-level: 0
           retention-days: 1
 
-  review:
+  rescan:
     needs: build
+    strategy: *native
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-${{ matrix.arch }}
+          path: candidate
+      - name: Compare original SPDX and OCI on a fresh native runner
+        run: |
+          set -euo pipefail
+          arch=$(dpkg --print-architecture)
+          test "$arch" = '${{ matrix.arch }}'
+          test "$(jq -er .image.platform candidate/redistribution.json)" = "linux/$arch"
+          docker pull "$(awk '$3=="AS" && $4=="runtime"{print $2}' Containerfile)"
+          export TANGGUARD_TRIVY_ARCHIVE="$RUNNER_TEMP/trivy.tar.gz"
+          curl -fsSL --retry 3 -o "$TANGGUARD_TRIVY_ARCHIVE" \
+            'https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-${{ matrix.scanner }}.tar.gz'
+          if ! python3 -IB scripts/release/sbom.py rescan docker candidate "$RUNNER_TEMP/private" \
+              >"$RUNNER_TEMP/rescan.log" 2>&1; then
+            echo "::error::Native replay failed. Reproduce in a private workspace."
+            exit 1
+          fi
+          fingerprint=$(cat "$RUNNER_TEMP/private/fingerprint")
+          [[ $fingerprint =~ ^[0-9a-f]{64}$ ]]
+          echo "Native $arch findings fingerprint: $fingerprint" >> "$GITHUB_STEP_SUMMARY"
+
+  review:
+    needs: rescan
     permissions:
       contents: read
       actions: read

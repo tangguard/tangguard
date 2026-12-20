@@ -134,3 +134,10 @@ def compare(replay, direct, config):
         results(replay, config, "spdx") == results(direct, config, "container_image"),
         "SPDX and direct image scans disagree",
     )
+
+
+def fingerprint(report, config):
+    """Compare reviewed findings across hosts without exporting the report."""
+    _, findings = results(report, config, "spdx")
+    rows = sorted(json.dumps(row, separators=(",", ":")) for row in findings.elements())
+    return hashlib.sha256(json.dumps([config, rows]).encode()).hexdigest()
