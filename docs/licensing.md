@@ -19,6 +19,14 @@ Require both to identify the same platform manifest.
 
 Preserve Debian copyright files, their symlink targets and common licenses or provide verified equivalents. Include Go runtime and compiled dependency notices alongside standalone binaries and in the image. Keep package-level attribution even for tools that never run. Compare build graph, native linkage, dpkg records, filesystem and layers. Deleting a file in a later layer does not remove it from an earlier distributed layer.
 
+Review the [embedded source records and notices](release.md#interpretation)
+per platform. For example, Debian's `sqv` includes Rust code beyond its
+own source package. Check both `Built-Using` and `Static-Built-Using` against
+the build inputs. Review the library terms, including LGPL replacement or
+relinking requirements, Unicode data notices and file-level exceptions.
+Preserving the source and Debian copyright text alone does not establish
+compliance. Stop if additional attribution or reconstruction inputs are missing.
+
 For network releases provide matching machine-readable source alongside binaries at no additional charge. Archive exact source packages (`.dsc` and every referenced file), patches, preferred modification sources, build and installation scripts and relevant configuration. Include our own release sources and build recipes. Ensure each archived item may itself be redistributed. Verify hashes and demonstrate reconstruction. Index by image digest and platform, not a moving tag. A public upstream URL or SBOM alone is insufficient.
 
 - [GPLv3 §§1, 4–6](https://www.gnu.org/licenses/gpl-3.0.html#section6): use §6(d) with clear directions next to the download and equivalent access. A separate server does not transfer our responsibility. Evaluate installation information if shipping User Products.

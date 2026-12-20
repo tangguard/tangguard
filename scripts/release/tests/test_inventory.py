@@ -13,6 +13,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import inventory as inv
 import notices
+import sources
 
 
 def package(name, version, source=""):
@@ -39,6 +40,30 @@ def layer(files):
 
 
 class InventoryTests(unittest.TestCase):
+    def test_embedded_history(self):
+        old = package("demo", "2+b1", "Source: demo (2)\nBuilt-Using: liba (= 1:2-3),\n"
+                      " libb (= 3)\nStatic-Built-Using: liba (= 1:2-3), libc (= 1~rc1)\n")
+        new = package("demo", "3", "Static-Built-Using: libc (= 2)\n")
+        diffs = self.fixture(
+            layer({inv.STATUS: old, **dict.fromkeys(inv.ARTIFACTS, b"app")}),
+            layer({inv.STATUS: new}),
+        )
+        report = inv.inventory(self.root, "arm64", diffs)
+        first, second = report["packages"]
+        self.assertEqual(first["state"], "superseded")
+        self.assertEqual([x["name"] for x in first["built_using"]], ["liba", "libb"])
+        self.assertEqual(second["built_using"], [])
+        self.assertEqual(sources.requests(report), {
+            ("demo", "2"), ("demo", "3"), ("liba", "1:2-3"), ("libb", "3"),
+            ("libc", "1~rc1"), ("libc", "2"),
+        })
+
+    def test_embedded_relations_require_exact_versions(self):
+        for value in ("", "liba", "liba (>= 1)", "liba (= 1),", "liba (= 1) | libb (= 2)",
+                      "liba (= 1),\n invalid", "liba (= 1)\nbuilt-using: libb (= 1)"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                inv.packages(package("demo", "1", f"Built-Using: {value}\n"), "arm64")
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

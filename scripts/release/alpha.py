@@ -10,6 +10,7 @@ import tarfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from inventory import OCI, blob, check, verified_inventory
+import sources
 
 INDEX = OCI + "index.v1+json"
 
@@ -24,7 +25,8 @@ def encode(value):
 
 
 def platform(src, arch, version, revision):
-    image = verified_inventory(src)["image"]
+    report = verified_inventory(src)
+    image = report["image"]
     check(image["platform"] == "linux/" + arch, "wrong platform")
     layout = src / "image"
     (item,) = json.loads((layout / "index.json").read_bytes())["manifests"]
@@ -37,10 +39,11 @@ def platform(src, arch, version, revision):
     spdx = json.loads((src / "sbom.spdx.json").read_bytes())
     check(spdx["name"] == f"TangGuard linux/{arch}@{item['digest']}", "wrong SBOM")
     with tarfile.open(src / "debian-sources.tar", "r:") as archive:
-        check(archive.extractfile("IMAGE").read() == (item["digest"] + "\n").encode(), "wrong sources")
+        sources.verify(archive, sources.requests(report), image=item["digest"])
+        notices = sources.embedded_notices(archive, report)
     item.pop("annotations", None)
     item["platform"] = {"os": "linux", "architecture": arch}
-    return item
+    return item, notices
 
 
 def assemble(root, output, version, revision, run):
@@ -53,7 +56,9 @@ def assemble(root, output, version, revision, run):
     scans = {}
     for arch in ("amd64", "arm64"):
         src = root / ("linux-" + arch)
-        items.append(platform(src, arch, version, revision))
+        item, notices = platform(src, arch, version, revision)
+        items.append(item)
+        (assets / f"linux-{arch}-embedded-notices.txt").write_bytes(notices)
         scans[arch] = (src / "scan.sha256").read_text().strip()
         check(re.fullmatch("[0-9a-f]{64}", scans[arch]), "invalid scan digest")
         for path in (src / "image/blobs/sha256").iterdir():

@@ -58,25 +58,42 @@ def blob(layout, descriptor, media):
     return path
 
 
+def embedded_sources(value):
+    """Debian records exact source relations, not binary dependency alternatives."""
+    result = []
+    for entry in value.split(","):
+        match = re.fullmatch(
+            r"([a-z0-9][a-z0-9+.-]+)\s*\(=\s*([0-9][a-zA-Z0-9.+:~-]*)\)", entry.strip()
+        )
+        check(match, "invalid embedded source relation")
+        result.append(dict(name=match[1], version=match[2]))
+    return result
+
+
 def packages(data, arch):
     """Parse dpkg status snapshots, retaining epochs and source versions for binNMUs."""
     snapshot = {}
     for stanza in data.decode().strip().split("\n\n"):
         fields = {}
+        key = None
         for line in stanza.splitlines():
             if line.startswith((" ", "\t")):
+                check(key is not None, "orphan dpkg continuation")
+                if key in ("built-using", "static-built-using"):
+                    fields[key] += " " + line.strip()
                 continue
             key, sep, value = line.partition(":")
+            key = key.lower()
             check(sep and key and key not in fields, "invalid dpkg stanza")
             fields[key] = value.strip()
-        state = fields["Status"].split()
+        state = fields["status"].split()
         check(len(state) == 3 and state[1] == "ok", "invalid package state")
         if state[2] in ("config-files", "not-installed"):
             continue
         check(state[2] == "installed", "incomplete package transaction")
-        name, version, target = (fields[k] for k in ("Package", "Version", "Architecture"))
+        name, version, target = (fields[k] for k in ("package", "version", "architecture"))
         source = re.fullmatch(
-            r"([a-z0-9][a-z0-9+.-]+)(?: \(([^()\s]+)\))?", fields.get("Source", name)
+            r"([a-z0-9][a-z0-9+.-]+)(?: \(([^()\s]+)\))?", fields.get("source", name)
         )
         key = (name, target)
         check(
@@ -92,6 +109,10 @@ def packages(data, arch):
             architecture=target,
             version=version,
             source=dict(name=source[1], version=source[2] or version),
+            built_using=embedded_sources(fields["built-using"]) if "built-using" in fields else [],
+            static_built_using=(
+                embedded_sources(fields["static-built-using"]) if "static-built-using" in fields else []
+            ),
         )
     check(snapshot, "empty package database")
     return snapshot

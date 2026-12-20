@@ -34,7 +34,8 @@ def write(path, files):
 class SourceTests(unittest.TestCase):
     def test_collection(self):
         packages = [
-            dict(source=dict(name="sample", version=version), state=state)
+            dict(source=dict(name="sample", version=version), state=state,
+                 built_using=[], static_built_using=[])
             for version, state in [
                 ("1:1-1", "superseded"),
                 ("1:1-2", "installed"),
@@ -61,6 +62,11 @@ class SourceTests(unittest.TestCase):
                 self.assertEqual(
                     archive.extractfile("IMAGE").read().decode().strip(), report["image"]["digest"]
                 )
+                pairs = sources.requests(report)
+                sources.verify(archive, pairs, image=report["image"]["digest"])
+            with tarfile.open(output) as archive, self.assertRaisesRegex(ValueError, "IMAGE"):
+                sources.verify(archive, pairs, image="wrong")
+            with tarfile.open(output) as archive:
                 sums = archive.extractfile("SHA256SUMS").read().decode().splitlines()
                 self.assertEqual(len(sums), 4)
                 for line in sums:
