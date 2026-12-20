@@ -114,6 +114,13 @@ const (
 	IPv6
 )
 
+// SourceCoverage reports the address families fully covered by a valid
+// source set. It does not determine whether a policy permits that coverage.
+func SourceCoverage(values []string) (Families, error) {
+	_, all, err := sources("sources", values)
+	return all, err
+}
+
 // Sorting lets us reject overlaps and detect contiguous coverage from zero
 // through the last address in each family, without enumerating addresses.
 func sources(field string, values []string) ([]netip.Prefix, Families, error) {

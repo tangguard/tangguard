@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -170,6 +171,12 @@ func deviceCommand(args []string, out, diag io.Writer) int {
 	}
 	res, err := admin.DeviceQuery(o.socket, r)
 	if err != nil {
+		if !o.json && (err == storage.ErrConfig || err == storage.ErrRequest) {
+			if hint := sourceHint(r); hint != "" {
+				fmt.Fprintf(diag, "TangGuard: %s (%s)\n", hint, err)
+				return 1
+			}
+		}
 		return deviceError(out, diag, o.json, err)
 	}
 	if err = writeDevices(out, r.Action, res, o); err != nil {
@@ -177,6 +184,47 @@ func deviceCommand(args []string, out, diag io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// Explain rejected input without guessing the policy mode from its name,
+// echoing arbitrary arguments, or normalizing a host into a wider network.
+func sourceHint(r storage.Request) string {
+	if len(r.Sources) == 0 {
+		return ""
+	}
+	for _, raw := range r.Sources {
+		p, err := netip.ParsePrefix(raw)
+		if err != nil {
+			if a, e := netip.ParseAddr(raw); e == nil && a.Zone() == "" && !a.Is4In6() {
+				return fmt.Sprintf("Missing CIDR prefix length. For this host alone, use %s/%d.", a, a.BitLen())
+			}
+			return "Use an IPv4 or IPv6 CIDR such as 192.0.2.10/32 or 2001:db8::1/128, without a zone or mapped IPv4 address."
+		}
+		if p.Addr().Is4In6() {
+			return "IPv4-mapped IPv6 sources are not supported. Use a native IPv4 CIDR instead."
+		}
+		if p != p.Masked() {
+			return fmt.Sprintf("%s has host bits set. Use %s/%d for just this host, or %s for the entire network.", p, p.Addr(), p.Addr().BitLen(), p.Masked())
+		}
+	}
+	all, err := config.SourceCoverage(r.Sources)
+	if err != nil {
+		return "Source networks overlap. Remove duplicate CIDRs and ranges already covered by another source."
+	}
+	if all != 0 && r.Action != "source.remove" {
+		family := "IPv4 and IPv6"
+		switch all {
+		case config.IPv4:
+			family = "IPv4"
+		case config.IPv6:
+			family = "IPv6"
+		}
+		return fmt.Sprintf("The source list covers all %s addresses. Unattended recovery requires a narrower source. Specify a trusted host or subnet, or check that the policy exists and requires approval.", family)
+	}
+	if r.Action == "source.add" {
+		return fmt.Sprintf("Check existing sources with `tangguardctl device inspect %s`. Avoid overlaps, more than 32 CIDRs, and unrestricted unattended recovery.", r.Name)
+	}
+	return ""
 }
 
 func deviceError(out, diag io.Writer, machine bool, err error) int {

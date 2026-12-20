@@ -136,6 +136,19 @@ code=0
 inside tangguardctl init --json >"$lab/out" 2>"$lab/error" || code=$?
 test "$code" = 1 && test ! -s "$lab/error" || exit 1
 grep -Fxq '{"schema_version":1,"error":"storage_busy"}' "$lab/out"
+reject_source() {
+    local code=0
+    inside tangguardctl device create test --policy unattended --allow-source "$1" >"$lab/out" 2>"$lab/error" || code=$?
+    test "$code" = 1 && test ! -s "$lab/out" || exit 1
+    grep -Fq "$2" "$lab/error"
+    code=0
+    inside tangguardctl device create test --policy unattended --allow-source "$1" --json >"$lab/out" 2>"$lab/error" || code=$?
+    test "$code" = 1 && test ! -s "$lab/error" || exit 1
+    grep -Fxq "{\"schema_version\":1,\"error\":\"$3\"}" "$lab/out"
+}
+reject_source 0.0.0.0/0 'all IPv4' invalid_configuration
+reject_source 192.168.0.2 '192.168.0.2/32' invalid_device_request
+reject_source 192.168.0.2/24 '192.168.0.0/24' invalid_configuration
 inside tangguardctl storage check
 # shellcheck disable=SC2016 # Expanded inside the image.
 inside sh -ec '
