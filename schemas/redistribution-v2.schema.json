@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "TangGuard platform redistribution inventory v1",
+  "title": "TangGuard platform redistribution inventory v2",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "image", "packages", "artifacts"],
   "properties": {
-    "schema_version": {"const": 1},
+    "schema_version": {"const": 2},
     "image": {
       "type": "object",
       "additionalProperties": false,
@@ -34,20 +34,14 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "version", "architecture", "source", "layer", "state"],
+        "required": ["name", "version", "architecture", "source", "built_using", "static_built_using", "layer", "state"],
         "properties": {
           "name": {"$ref": "#/$defs/name"},
           "version": {"$ref": "#/$defs/version"},
           "architecture": {"enum": ["amd64", "arm64", "all"]},
-          "source": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["name", "version"],
-            "properties": {
-              "name": {"$ref": "#/$defs/name"},
-              "version": {"$ref": "#/$defs/version"}
-            }
-          },
+          "source": {"$ref": "#/$defs/source"},
+          "built_using": {"type": "array", "items": {"$ref": "#/$defs/source"}},
+          "static_built_using": {"type": "array", "items": {"$ref": "#/$defs/source"}},
           "layer": {"$ref": "#/$defs/digest"},
           "state": {"enum": ["installed", "superseded", "removed"]}
         }
@@ -70,6 +64,15 @@
     }
   },
   "$defs": {
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "version": {"$ref": "#/$defs/version"}
+      }
+    },
     "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
     "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9+.-]+$"},
     "version": {"type": "string", "minLength": 1}

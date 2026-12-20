@@ -36,8 +36,17 @@ tar --format=gnu --owner=0 --group=0 --mtime=@0 -cf - -- *
 """
 
 
+def embedded(report):
+    return {
+        (source["name"], source["version"])
+        for p in report["packages"]
+        for source in (*p["built_using"], *p["static_built_using"])
+    }
+
+
 def requests(report):
     pairs = {(p["source"]["name"], p["source"]["version"]) for p in report["packages"]}
+    pairs.update(embedded(report))
     check(pairs, "no source revisions")
     for name, version in pairs:
         check(
@@ -78,11 +87,37 @@ def fetch(engine, pairs, snapshot, output):
         )
 
 
-def verify(archive, pairs):
+def checksums(hashes):
+    return "".join(f"{sha}  {name}\n" for name, sha in sorted(hashes.items())).encode()
+
+
+def embedded_notices(archive, report):
+    """Read only regular copyright files from the verified Debian packaging archives."""
+    texts = [f"Embedded Debian sources for {report['image']['digest']}\n".encode()]
+    for name, version in sorted(embedded(report)):
+        # Debian filenames omit the epoch. Require the reviewed non-native layout.
+        path = f"{name}_{version.split(':')[-1]}.debian.tar.xz"
+        with tarfile.open(fileobj=archive.extractfile(path), mode="r:xz") as packaging:
+            matches = [m for m in packaging if m.name == "debian/copyright"]
+            check(len(matches) == 1, f"missing or duplicate copyright: {path}")
+            member = matches[0]
+            check(member.isfile() and 0 < member.size <= 8 * 1024**2, f"invalid copyright: {path}")
+            data = packaging.extractfile(member).read()
+            check(data.strip(), f"empty copyright: {path}")
+            texts.extend([f"\n=== {name} (= {version}) ===\n\n".encode(), data, b"\n"])
+    return b"".join(texts)
+
+
+def verify(archive, pairs, *, image=None):
     """APT authenticated the descriptors. Cross-check all their payloads, including shared originals."""
     actual, required, found = {}, {}, set()
+    metadata = {}
     for member in archive:
         name = member.name
+        if image is not None and name in ("IMAGE", "SHA256SUMS"):
+            check(member.isfile() and name not in metadata, "invalid source metadata")
+            metadata[name] = member
+            continue
         check(
             member.isfile()
             and re.fullmatch(r"[a-z0-9][a-zA-Z0-9_.+~-]*", name)
@@ -112,7 +147,17 @@ def verify(archive, pairs):
             )
     check(pairs == found, f"missing source revisions: {sorted(pairs - found)}")
     check(actual == required, "missing, unexpected or corrupt source payload")
-    return {name: sha for name, (sha, _) in actual.items()}
+    hashes = {name: sha for name, (sha, _) in actual.items()}
+    if image is not None:
+        identity = (image + "\n").encode()
+        hashes["IMAGE"] = hashlib.sha256(identity).hexdigest()
+        for key, expected in (("IMAGE", identity), ("SHA256SUMS", checksums(hashes))):
+            check(
+                key in metadata and metadata[key].size == len(expected)
+                and archive.extractfile(metadata[key]).read() == expected,
+                f"incorrect source archive {key}",
+            )
+    return hashes
 
 
 def collect(dest, engine, snapshot):
@@ -128,8 +173,7 @@ def collect(dest, engine, snapshot):
         with tarfile.open(path, "a") as archive:
             image = (report["image"]["digest"] + "\n").encode()
             hashes["IMAGE"] = hashlib.sha256(image).hexdigest()
-            sums = "".join(f"{sha}  {name}\n" for name, sha in sorted(hashes.items()))
-            for name, data in [("IMAGE", image), ("SHA256SUMS", sums.encode())]:
+            for name, data in [("IMAGE", image), ("SHA256SUMS", checksums(hashes))]:
                 member = tarfile.TarInfo(name)
                 member.size = len(data)
                 archive.addfile(member, io.BytesIO(data))

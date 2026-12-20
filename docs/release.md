@@ -3,7 +3,7 @@
 For [TG-004](https://github.com/tangguard/tangguard/issues/12) produce two
 views of **one platform manifest**, never a moving tag or multi-platform
 index. The primary SPDX SBOM describes effective installed software. The
-[redistribution v1 schema](../schemas/redistribution-v1.schema.json) describes
+[redistribution v2 schema](../schemas/redistribution-v2.schema.json) describes
 the package history and application files needed for [source and notice
 review](licensing.md). The inventory is the first step; SPDX generation,
 complete source reconstruction and publication are separate gates.
@@ -156,7 +156,11 @@ appears or changes revision. A later dpkg snapshot can leave it `installed`,
 replace it (`superseded`) or drop it (`removed`). Reinstallation starts a
 new record. Keep source name and version separate from the binary version,
 including epochs and Debian binary-only rebuilds. Collect source for the
-union of all records, not only those marked installed.
+union of all records, not only those marked installed. Version 2 also records
+`built_using` and `static_built_using` separately on every package, as arrays
+of exact Debian source names and versions. Empty arrays mean no declared
+inputs in that field, not proof that no code was embedded. Regenerate v1
+inventories from the original OCI layouts; do not assume empty arrays.
 
 Application records hash the daemon, CLI, worker, dispatcher, onboarding
 and notices. An overwritten file retains a superseded record. The reader
@@ -202,7 +206,9 @@ and the existing build procedure. No vendored tree is tracked in Git.
 
 Run `./scripts/dev runtime-sources` after `runtime-inventory` on the native
 platform. The [collector](../scripts/release/sources.py) rechecks the OCI
-export and takes every distinct source name/version pair from the inventory.
+export and takes every distinct source name/version pair from the inventory,
+including the union of `Built-Using` and `Static-Built-Using`. Count a pair
+only once per platform, even if both fields name it.
 It runs `apt-get update` and `apt-get source --download-only --only-source`
 in a fresh container using the Containerfile's pinned Debian base. APT
 authenticates repository metadata and downloads. No checkout, engine socket
@@ -218,6 +224,14 @@ archive with the release inputs; regenerating the inventory invalidates
 the working copy. Retain the actual source for recipients rather than
 relying on a future download. This is just the Debian part of the
 [corresponding source](licensing.md#oci-images-and-binaries).
+
+Alpha assembly independently rechecks this set against the OCI layers,
+descriptors, payloads, `IMAGE` and `SHA256SUMS`. It also produces
+`linux-<arch>-embedded-notices.txt` from the exact `debian/copyright` files
+inside the verified `.debian.tar.xz` packages. An unfamiliar packaging layout
+requires review. This additional release asset travels with the common
+license texts in `linux-<arch>-notices.tar.gz` and the complete source
+archives, through both GitHub Releases and the GHCR source bundle.
 
 ### When a revision is no longer available
 
@@ -270,7 +284,7 @@ remain separate.
    and logs as public disclosure: clear inputs and redistribution terms
    before dispatch. Each platform artifact contains its matching source.
 2. Both native runners build and test independently. Download the two
-   `linux-*` artifacts before expiry (one day). Budget roughly 800 MiB
+   `linux-*` artifacts before expiry (one day). Budget roughly 1 GiB
    of temporary Actions storage for both, plus headroom; check private
    Actions quotas and billing before starting. Raw vulnerability reports
    stay on ephemeral runners. Only the digest enters the candidate.
