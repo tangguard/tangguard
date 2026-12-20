@@ -58,8 +58,8 @@
       "sha256": "54e7a46735b91539c386b96f1e5533b57484a70f53891a5cc87e6b4cb5abd130"
     },
     "sqlite3": {
-      "count": 18,
-      "sha256": "bf231508a1ee23012895051be1ded5b90ae78ea8cbe630be7bb1be9feeb9c0fa"
+      "count": 22,
+      "sha256": "7c130a52cfe3c39cce1063bd0b8c5304a5d742dbd12ad2afcad9b92f1478b84e"
     },
     "tang": {
       "count": 0,
