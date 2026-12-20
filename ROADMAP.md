@@ -15,6 +15,8 @@ The server opens for experimental testing at Alpha 1. Public availability
 does not authorize a production pilot. Keep the Python and Home Assistant
 repositories private until separate reviews and owner decisions at their
 respective milestones. Track exact component revisions for each candidate.
+Links to issues in those private repositories are for coordination and
+may return 404. Standalone server work is tracked in [server issues](https://github.com/tangguard/tangguard/issues).
 
 | Target | Exit evidence |
 |---|---|

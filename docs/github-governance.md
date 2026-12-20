@@ -20,7 +20,7 @@ project stays private. No template changes visibility or publishes software.
    through the final private commit. Include PR heads, author and committer
    addresses, workflow logs, run summaries and candidate downloads. Confirm
    private rehearsal artifacts containing scanner reports have expired or
-   been removed. Record any accepted disclosure privately. Verify the
+   been removed. Keep sensitive evidence out of public issues. Verify the
    security contact and account recovery before opening access.
 2. Freeze merges, disable Actions during the visibility transition, and
    obtain an explicit owner decision for **tangguard/tangguard only**.
@@ -38,6 +38,55 @@ project stays private. No template changes visibility or publishes software.
 4. Use the [release runbook](release.md) on the final public commit.
    Review anonymous source and image retrieval separately. Record the
    release decision and any gaps in the owning issues.
+
+### GitHub Free: server-only controls
+
+Use the reviewed `main` checkout. The organization-wide `apply` command
+below is **not** the server cutover command. Before opening access, check
+the current `ci-required` check is from GitHub Actions (app 15368), inspect
+the two proposed payloads and confirm the only writer is the owner:
+
+```sh
+repo=repos/tangguard/tangguard
+gh api "$repo/collaborators" --paginate --jq '.[] | [.login,.role_name]'
+gh api "$repo/commits/main/check-runs" --jq '.check_runs[] | [.name,.app.id,.conclusion]'
+for file in .github/governance/rulesets/*.json; do
+  jq 'del(.conditions.repository_name)' "$file"
+done
+```
+
+After the owner-approved visibility change, with merges frozen and
+Actions disabled, inspect `gh api "$repo/rulesets" --paginate`. If any
+rules already exist, reconcile them before writing. For an empty list
+create the two reviewed repository rulesets once:
+
+```sh
+(
+  set -euo pipefail
+  test "$(gh api "$repo" --jq .visibility)" = public
+  test "$(gh api "$repo/actions/permissions" --jq .enabled)" = false
+  test "$(gh api "$repo/rulesets" --paginate --slurp | jq 'add | length')" = 0
+  for name in default-branch release-tags; do
+    jq 'del(.conditions.repository_name)' ".github/governance/rulesets/$name.json" |
+      gh api --method POST "$repo/rulesets" --input - --jq '[.id,.name,.enforcement]'
+  done
+)
+```
+
+Read each ID back from `"$repo/rulesets/ID"` and compare rules, bypass
+actors, enforcement and ref conditions. Check `"$repo/rules/branches/main"`.
+The tag rule protects existing tags, **not creation**. Keep the sole-writer
+restriction until a separate creation rule is verified with promotion.
+In Settings require fork approval for **all external contributors**;
+read back `"$repo/actions/permissions/fork-pr-contributor-approval"`
+and expect `all_external_contributors`. Verify the security settings below,
+including the private reporting form, before resuming the cutover.
+
+If any check fails, keep merges and publication paused. Inspect partial
+changes by ID rather than replaying writes. If Actions must remain off,
+resolve the policy gap before re-enabling it. If private material becomes
+visible, contain it immediately and use the [security process](../SECURITY.md).
+Returning to private visibility cannot recall downloaded copies.
 
 ## Prepare the merge gate
 

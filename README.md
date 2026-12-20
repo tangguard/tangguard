@@ -23,6 +23,23 @@ later matching retry, by default once within 120 seconds. Source addresses
 are constraints, not device identities: clients behind NAT can share an IP.
 External backends and Home Assistant are [planned](ROADMAP.md).
 
+## When to use TangGuard
+
+If reaching an ordinary Tang server is enough to authorize recovery, use
+Tang directly. Choose TangGuard when devices need separate keys, different
+source networks or a local approval step. The server checks policy before
+passing a request to an isolated Tang process. Clevis still performs the
+unlock on the client. A source IP does not prove which machine is asking.
+
+```mermaid
+flowchart LR
+    C[Clevis client] -->|Device URL| G[TangGuard]
+    A[Local administrator] -->|Optional CLI decision| G
+    G -->|Eligible request| T[One-shot Tang worker]
+    T -->|Response| G
+    G -->|Recovery response or refusal| C
+```
+
 ## Build from source
 
 With Git and rootless Podman or Docker (see [runtime image and first-run instructions](docs/development.md#runtime-image)):
@@ -65,7 +82,9 @@ The [standalone design](docs/decisions/0023-standalone-transport.md) needs one c
 - [Milestones and issue index](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 - [Original Tang Auth specification](docs/historical/original-tang-auth-spec.md) — **historical only**. See [what changed](docs/architecture.md#evolution-from-the-tang-auth-proposal).
 
-This repository owns the Go server, CLI and wire contract. The [async Python client](https://github.com/tangguard/python-tangguard) implements that contract. The [Home Assistant integration](https://github.com/tangguard/home-assistant) owns notifications and operator interaction. Neither Python component is needed for unattended policies.
+This repository owns the Go server, CLI and draft wire contract. The Python
+client and Home Assistant integration are planned in separate private
+repositories. Neither is required for unattended or CLI-approved recovery.
 
 ## License
 
