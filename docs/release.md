@@ -279,7 +279,11 @@ remain separate.
    without regenerating the inventory. Do not overwrite reviewed inputs.
    Review findings, freshness, license notices, corresponding
    sources and exact commit. The experimental scan is evidence, not automatic
-   security clearance. Stop for unresolved material issues. Verify both
+   security clearance. Check [accepted security risks](security/accepted-risks.md)
+   against both candidate images. Confirm the release scope, controls and
+   review dates with the maintainer. Record any new or revised decision
+   before promotion; rebuild if the reviewed commit changes. Stop for overdue
+   reviews or unresolved material issues. Verify both
    inventories and the approval hash locally from a clean checkout:
 
    ```sh

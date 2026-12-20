@@ -46,6 +46,7 @@ External backends and Home Assistant are not included. Linux AMD64 and ARM64.
     $image@$digest
 
 [Installation and disposable testing](https://github.com/$repo/blob/$tag/docs/alpha.md)
+· [Accepted security risks](https://github.com/$repo/blob/$tag/docs/security/accepted-risks.md)
 · [Candidate verification](https://github.com/$repo/actions/runs/$CANDIDATE)
 
 Verify SHA256SUMS (SHA-256: $APPROVAL) and the immutable release before use.
