@@ -13,6 +13,10 @@ assess impact, prepare a fix and verify it.
 
 ## Support during the alpha
 
+See [accepted security risks](docs/security/accepted-risks.md) for known
+issues, affected releases, mitigations and review dates. Report new evidence
+through the private channel above.
+
 Reports are welcome against `main` and the newest published server alpha.
 Fixes target `main` and a subsequent release; older alphas receive no
 backports. This is a volunteer project with no guaranteed response time.
