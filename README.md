@@ -5,12 +5,17 @@ TangGuard is a standalone server for network-bound disk encryption with
 It gives each device independent Tang keys and a URL, checks the source
 network and can require a human decision before forwarding to upstream Tang.
 
-> **Experimental — Alpha 1.** Use disposable plaintext only. No live disk
-> bindings. Production qualification and independent security review are
-> outstanding. [Report security concerns privately](SECURITY.md).
+> **Experimental — Alpha 1.** You can evaluate the standalone server with
+> real, non-production encrypted volumes. Keep an independently tested
+> passphrase, current backups and recovery console access. Never rely on
+> TangGuard as your only unlock method. Key rotation is not available yet.
+> Review the [known risks](docs/security/accepted-risks.md) before binding.
+> [Report security concerns privately](SECURITY.md).
 
 Start with the [installation and disposable Clevis test](docs/alpha.md)
-for Podman Quadlet or Compose. The Linux CLI handles [storage initialization](docs/specifications/storage.md#offline-cli)
+for Podman Quadlet or Compose. Then follow the [volume binding and recovery checks](docs/alpha.md#evaluate-a-non-production-volume).
+Configuration, storage formats and upgrade procedures may change before stable release.
+The Linux CLI handles [storage initialization](docs/specifications/storage.md#offline-cli)
 and [device provisioning](docs/specifications/devices.md#local-provisioning).
 Choose unattended recovery or [manual approval](docs/specifications/administration.md#local-recovery-decisions).
 The first protected attempt returns 403. Approving a request permits a

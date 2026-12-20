@@ -38,14 +38,17 @@ if jq -e '.Tags | index("alpha") != null' tags.json >/dev/null; then
     (( ${TG_VERSION##*.} > BASH_REMATCH[1] ))
 fi
 cat >notes <<EOF
-Experimental, disposable testing only. No live disk bindings. No production qualification.
+Experimental, not for production. Before evaluating a non-production encrypted
+volume, verify independent passphrase recovery, current backups and console access.
+Never rely on TangGuard alone. Key rotation is unavailable. Configuration,
+storage formats and upgrade procedures may change.
 
 Standalone source-restricted Tang recovery with local CLI approval and denial.
 External backends and Home Assistant are not included. Linux AMD64 and ARM64.
 
     $image@$digest
 
-[Installation and disposable testing](https://github.com/$repo/blob/$tag/docs/alpha.md)
+[Installation, binding and recovery checks](https://github.com/$repo/blob/$tag/docs/alpha.md)
 · [Accepted security risks](https://github.com/$repo/blob/$tag/docs/security/accepted-risks.md)
 · [Candidate verification](https://github.com/$repo/actions/runs/$CANDIDATE)
 
