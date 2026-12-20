@@ -15,6 +15,25 @@ import (
 	"github.com/tangguard/tangguard/internal/storage"
 )
 
+// A bare init inside the service container must not mistake its working
+// directory for an installation. Only an absent socket permits offline init.
+func checkInitSocket(socket, pin string) (string, error) {
+	if _, err := os.Lstat(socket); os.IsNotExist(err) {
+		return "", nil
+	}
+	reply, err := admin.Query(socket, admin.Status)
+	if err != nil {
+		if err == admin.ErrHealth {
+			return "TangGuard is running but reports unhealthy storage. Check the service logs before proceeding.", err
+		}
+		return "Cannot verify the local admin socket. Check tangguardctl status and the service logs before initializing.", err
+	}
+	if pin != "" && reply.Storage.InstanceID != pin {
+		return "The running server does not match TANGGUARD_INSTANCE_ID. Check the container and saved instance ID.", storage.ErrPin
+	}
+	return "TangGuard is already running. Nothing was initialized.\nRun `tangguardctl status` to check the server or `tangguardctl device list` to see registered devices.", storage.ErrLocked
+}
+
 func storageCommand(args []string, out, diag io.Writer) int {
 	action := args[0]
 	var root, socket, host string
@@ -50,9 +69,6 @@ func storageCommand(args []string, out, diag io.Writer) int {
 	var err error
 	var setup storage.InitOptions
 	if action == "init" {
-		if root == "" {
-			root = "."
-		}
 		if !minimal {
 			if host != "" && !validHost(host) {
 				fmt.Fprintln(diag, "Use --host-directory with a clean absolute host path (letters, digits, /, _, - and .), or --no-deployment.")
@@ -66,7 +82,13 @@ func storageCommand(args []string, out, diag io.Writer) int {
 				return generateDeployment(dir, host, id)
 			}
 		}
-		info, changed, err = setup.Run(root, pin)
+		if root == "" {
+			setup.Hint, err = checkInitSocket(config.Defaults().Admin.Socket, pin)
+			root = "."
+		}
+		if err == nil {
+			info, changed, err = setup.Run(root, pin)
+		}
 	} else if offline {
 		data := storage.DefaultDir
 		if root != "" {
@@ -94,12 +116,13 @@ func storageCommand(args []string, out, diag io.Writer) int {
 				fmt.Fprintln(diag, "cannot write output")
 			}
 		} else {
-			fmt.Fprintln(diag, "TangGuard:", err)
 			if action == "init" {
-				fmt.Fprintln(diag, initHint(err, setup.Hint))
+				fmt.Fprintf(diag, "%s (%s)\n", initHint(err, setup.Hint), err)
 				if info.InstanceID != "" {
 					fmt.Fprintf(diag, "Storage was initialized. Save instance ID %s separately. Deployment files may be incomplete; inspect before starting. Repeating init will not replace files.\n", info.InstanceID)
 				}
+			} else {
+				fmt.Fprintln(diag, "TangGuard:", err)
 			}
 		}
 		return 1

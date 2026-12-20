@@ -127,6 +127,15 @@ stop() {
 }
 interop() { python3 -I scripts/clevis-interop.py "$engine" "$name" "$lab" "$1"; }
 start
+code=0
+inside tangguardctl init >"$lab/out" 2>"$lab/error" || code=$?
+test "$code" = 1 && test ! -s "$lab/out" || exit 1
+grep -Fq 'TangGuard is already running' "$lab/error"
+grep -Fq 'tangguardctl status' "$lab/error"
+code=0
+inside tangguardctl init --json >"$lab/out" 2>"$lab/error" || code=$?
+test "$code" = 1 && test ! -s "$lab/error" || exit 1
+grep -Fxq '{"schema_version":1,"error":"storage_busy"}' "$lab/out"
 inside tangguardctl storage check
 # shellcheck disable=SC2016 # Expanded inside the image.
 inside sh -ec '
