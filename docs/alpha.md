@@ -45,6 +45,8 @@ bundle=$("$engine" create --platform linux/amd64 "$source_image" /not-executed)
 The data-only container is tagged for the packaging runner's architecture
 and includes both platforms. Use the version tag, not a digest or `alpha`,
 when constructing its name. Compare `SHA256SUMS` with the signed release.
+See the [redistribution assessment](redistribution-alpha.md) for license
+texts, source mapping and rebuilding with a replacement library.
 
 ## Initialize once
 

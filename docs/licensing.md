@@ -13,6 +13,9 @@
 
 ## OCI images and binaries
 
+See the [Alpha 1 assessment](redistribution-alpha.md) for distribution
+choices, embedded library terms and a replacement-library rebuild.
+
 Use the [platform redistribution inventory](release.md) for the all-layer
 package history. The primary SPDX document describes the merged filesystem.
 Require both to identify the same platform manifest.
