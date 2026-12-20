@@ -96,6 +96,12 @@ and [verification gates](docs/testing.md) for all three steps.
 
 ## Public server Alpha 1
 
+Evaluate [standalone recovery](https://github.com/tangguard/tangguard/issues/117)
+separately from backend and Home Assistant readiness. Widening experimental
+use beyond disposable tests requires [recovery evidence](docs/research/TG-018.md)
+and explicit owner review of the remaining risks. Neither publication nor
+standalone qualification authorizes a production pilot.
+
 Before opening the repository, complete the [disclosure audit](https://github.com/tangguard/tangguard/issues/108)
 and [private rehearsal](https://github.com/tangguard/tangguard/issues/102).
 After owner approval, verify [public protections and reporting](https://github.com/tangguard/tangguard/issues/106)

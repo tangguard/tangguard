@@ -2,11 +2,13 @@
 
 import base64
 import json
+import os
 from pathlib import Path
 import re
 import secrets
 import subprocess
 import sys
+import time
 
 engine, container, directory, phase = sys.argv[1:]
 lab = Path(directory)
@@ -155,6 +157,23 @@ def batch(record, urls, source=None):
     return [codes[i] for i in range(len(urls))]
 
 
+def sustained(alpha, urls):
+    started = time.monotonic()
+    successes = [0] * len(urls)
+    waves = 0
+    while time.monotonic() - started < 60:
+        codes = batch(alpha, urls)
+        require(set(codes) <= {200, 503}, "unexpected sustained response")
+        for i, code in enumerate(codes):
+            successes[i] += int(code == 200)
+        waves += 1
+    print("Sustained waves:", waves, "devices:", len(set(urls)),
+          "successes:", sum(successes), "busy:", waves * len(urls) - sum(successes),
+          "min/max successes per request position:", min(successes), max(successes))
+    require(sum(successes) > 0, "no progress during sustained load")
+    decrypt(alpha)
+
+
 def fleet():
     alpha = json.loads((lab / "alpha").read_text())
     urls = [recovery_url(alpha), recovery_url(json.loads((lab / "beta").read_text()))]
@@ -164,6 +183,9 @@ def fleet():
         )
         urls.append(recovery_url(record))
     require(len(set(urls)) == 100, "duplicate fleet URL")
+    if os.environ.get("TANGGUARD_SUSTAINED") == "1":
+        sustained(alpha, [urls[0]] * len(urls))
+        sustained(alpha, urls)
     for _ in range(20):
         codes = batch(alpha, urls)
         require(set(codes) <= {200, 503}, "unexpected fleet result")
