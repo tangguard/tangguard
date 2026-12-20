@@ -12,6 +12,10 @@ network and can require a human decision before forwarding to upstream Tang.
 > Review the [known risks](docs/security/accepted-risks.md) before binding.
 > [Report security concerns privately](SECURITY.md).
 
+Check [Releases](https://github.com/tangguard/tangguard/releases) for a
+published prerelease. Use the installation guide from the matching tag;
+`main` may describe an image that is not yet available.
+
 Start with the [installation and disposable Clevis test](docs/alpha.md)
 for Podman Quadlet or Compose. Then follow the [volume binding and recovery checks](docs/alpha.md#evaluate-a-non-production-volume).
 Configuration, storage formats and upgrade procedures may change before stable release.

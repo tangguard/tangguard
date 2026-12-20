@@ -4,8 +4,9 @@ For dependency concerns identify the affected image digest, package revision and
 
 ## Report privately
 
-Use [Report a vulnerability](https://github.com/tangguard/tangguard/security/advisories/new)
-in this repository's Security tab. If the private form is unavailable,
+Sign in to GitHub and use [Report a vulnerability](https://github.com/tangguard/tangguard/security/advisories/new)
+in this repository's Security tab. A sign-in prompt is expected if you
+follow the link while signed out. If the private form is unavailable,
 contact the organization maintainers directly to arrange a private channel.
 Do not post exploit details, logs or credentials in issues, PRs or public
 discussion. Please coordinate disclosure with the maintainers while they
