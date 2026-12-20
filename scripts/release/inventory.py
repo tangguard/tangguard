@@ -215,7 +215,7 @@ def inventory(layout, arch, expected_layers, *, visit=None):
     check(active, "missing dpkg status")
     check(files.keys() == ARTIFACTS, "missing required application files")
     return dict(
-        schema_version=2,
+        schema_version=1,
         image=dict(platform="linux/" + arch, digest=descriptor["digest"], layers=layers),
         packages=[
             dict(**row["package"], layer=row["layer"], state=row["state"]) for row in history

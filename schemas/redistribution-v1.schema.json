@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "TangGuard platform redistribution inventory v2",
+  "title": "TangGuard platform redistribution inventory v1",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "image", "packages", "artifacts"],
   "properties": {
-    "schema_version": {"const": 2},
+    "schema_version": {"const": 1},
     "image": {
       "type": "object",
       "additionalProperties": false,

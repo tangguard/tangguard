@@ -3,7 +3,7 @@
 For [TG-004](https://github.com/tangguard/tangguard/issues/12) produce two
 views of **one platform manifest**, never a moving tag or multi-platform
 index. The primary SPDX SBOM describes effective installed software. The
-[redistribution v2 schema](../schemas/redistribution-v2.schema.json) describes
+[redistribution v1 schema](../schemas/redistribution-v1.schema.json) describes
 the package history and application files needed for [source and notice
 review](licensing.md). The inventory is the first step; SPDX generation,
 complete source reconstruction and publication are separate gates.
@@ -156,11 +156,15 @@ appears or changes revision. A later dpkg snapshot can leave it `installed`,
 replace it (`superseded`) or drop it (`removed`). Reinstallation starts a
 new record. Keep source name and version separate from the binary version,
 including epochs and Debian binary-only rebuilds. Collect source for the
-union of all records, not only those marked installed. Version 2 also records
+union of all records, not only those marked installed. The inventory records
 `built_using` and `static_built_using` separately on every package, as arrays
 of exact Debian source names and versions. Empty arrays mean no declared
-inputs in that field, not proof that no code was embedded. Regenerate v1
-inventories from the original OCI layouts; do not assume empty arrays.
+inputs in that field, not proof that no code was embedded.
+
+TangGuard release formats are provisional until first publication. Amend
+them in place during rehearsal and increment the format version for
+incompatible changes after publication. Persistent storage follows its
+own [migration rules](specifications/storage.md#schema-7-and-provisional-upgrades).
 
 Application records hash the daemon, CLI, worker, dispatcher, onboarding
 and notices. An overwritten file retains a superseded record. The reader
