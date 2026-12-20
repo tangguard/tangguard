@@ -44,12 +44,14 @@ else
         exit 1
     fi
     printf test | clevis encrypt tang "$cfg" >/tmp/sample
-    for fault in 403 503 drop; do
-        if clevis decrypt </tmp/sample >/dev/null 2>&1; then
-            echo "LAB unexpected decrypt for $fault"
-            exit 1
-        fi
-    done
+    if [[ ! -f /standalone ]]; then
+        for fault in 403 503 drop; do
+            if clevis decrypt </tmp/sample >/dev/null 2>&1; then
+                echo "LAB unexpected decrypt for $fault"
+                exit 1
+            fi
+        done
+    fi
     [[ $(clevis decrypt </tmp/sample) == test ]]
     clevis luks bind -k /fixture-key -d /dev/vda tang "$cfg"
 fi

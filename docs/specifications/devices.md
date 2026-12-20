@@ -8,7 +8,7 @@ Draft v1. MUST indicates an acceptance requirement. SHOULD deviations need a rec
 
 ## Local provisioning
 
-Use the running [local administration service](administration.md). Review `recovery.public_url` first. The development server supports unattended and [locally approved](administration.md#local-recovery-decisions) HTTP recovery. Test only with disposable plaintext. Do not bind disks.
+Use the running [local administration service](administration.md). Review `recovery.public_url` first. The standalone server supports unattended and [locally approved](administration.md#local-recovery-decisions) HTTP recovery. For experimental non-production bindings follow the [Alpha 1 recovery checks](../alpha.md#evaluate-a-non-production-volume). Development tests use disposable fixtures only.
 
 ```sh
 tangguardctl device create homeserver --policy unattended --allow-source 192.0.2.15/32

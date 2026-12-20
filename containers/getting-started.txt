@@ -14,5 +14,7 @@ Save the printed instance ID separately and review config.yaml.
 Mount config.yaml read-only at /etc/tangguard/config.yaml and data/ writable
 at /var/lib/tangguard. Set TANGGUARD_INSTANCE_ID to the saved ID.
 
-For runtime settings and Docker instructions:
-https://github.com/tangguard/tangguard/blob/main/docs/development.md#runtime-image
+Experimental use only, not production. Before binding a non-production
+volume, verify independent passphrase recovery, backups and console access.
+Key rotation is not yet available. For setup, risks and recovery checks:
+https://github.com/tangguard/tangguard/blob/main/docs/alpha.md

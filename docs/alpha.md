@@ -1,4 +1,10 @@
-# Alpha 1: test a CLI-approved Clevis recovery
+# Alpha 1: install TangGuard and verify Clevis recovery
+
+**Experimental, not for production.** Start with the loopback test below.
+For a real encrypted volume, follow the [additional checks](#evaluate-a-non-production-volume).
+Keep a separately tested passphrase, current backups and console access.
+Key rotation is unavailable. Configuration, storage formats and upgrade
+procedures may change. Read [SR-001](security/accepted-risks.md) before binding.
 
 Use the files from the same prerelease as the image. Choose **one** engine
 on a disposable Linux AMD64 or ARM64 host with synchronized time, Landlock
@@ -6,7 +12,7 @@ ABI 6 or later, seccomp, Clevis with the Tang pin, and `jq`. This is a
 loopback demonstration with synthetic plaintext, not a disk binding.
 No Home Assistant, external approval service or certificates are needed.
 The [host qualification matrix](https://github.com/tangguard/tangguard/issues/74)
-and independent security review are outstanding.
+and independent review of the integrated release are outstanding.
 
 ## Get the image
 
@@ -143,6 +149,55 @@ To try denial, use the new ID with `ctl device requests deny demo REQUEST_ID`.
 Check `ctl device denials list demo` after restarting the service.
 [Reversal and clear](specifications/administration.md#local-recovery-decisions)
 are distinct operations.
+
+## Evaluate a non-production volume
+
+Use the released standalone image and a separate, persistent server that
+can start without unlocking the client. Never depend on TangGuard as the
+only unlock method. See [what the boot trials covered](research/TG-018.md).
+
+1. **Prove manual recovery first.** From a recovery console, unlock the
+   intended LUKS2 volume with its passphrase independently of any network
+   or automatic unlock. Verify current data backups, keep a protected
+   LUKS header backup and identify a free keyslot with `cryptsetup luksDump`.
+   Preserve the passphrase slot. Rehearse on a disposable volume first.
+2. **Prepare the server.** Use a dedicated account. Start with a fresh
+   installation, not the broad `demo` registration. Before starting it,
+   replace the example's loopback port mapping and `recovery.public_url`
+   with a restricted listener mapping and a stable URL reachable at client
+   boot. Restrict ingress to the intended network. Verify [source addresses
+   and proxy trust](deployment/podman-networking.md). On untrusted networks
+   use a protected tunnel or trusted HTTPS proxy with early-boot trust
+   configured. The thumbprint authenticates the advertisement, not HTTP.
+3. **Register the client.** On the server, using the `ctl` function above,
+   replace the example address with the verified client source. Use the
+   actual client volume path and an unused slot in the second command.
+   This only prints a command; it does not access the client disk.
+
+   ```sh
+   ctl device create laptop --policy manual --allow-source 192.0.2.15/32
+   ctl device binding laptop --luks-device /dev/example --luks-slot 1
+   ```
+
+   Back up the [server installation](#update-and-back-up) after registration
+   and restart it. Transfer the generated command securely. Verify its URL
+   and signing thumbprint against the server over an independent channel.
+   Repeat the synthetic encrypt/decrypt test from the client with this
+   registration and confirm the observed source before binding.
+4. **Bind on the client.** With Clevis LUKS support installed, check the
+   device and slot again, run the generated `clevis luks bind` command
+   interactively and enter the existing passphrase when prompted. Verify
+   the new slot with `clevis luks list -d /dev/example`, substituting the
+   same path. For encrypted root, install the distribution's early-boot
+   Clevis integration, configure networking and rebuild the initramfs.
+   Binding alone does not do this.
+5. **Verify both paths.** With console access, attempt a fresh unlock.
+   On the server use `ctl device requests list laptop`, confirm the expected
+   source and approve the current ID with `ctl device requests approve laptop REQUEST_ID`.
+   Confirm the client actually unlocks on retry. Then test a separate
+   unlock with TangGuard unreachable and enter the passphrase manually.
+   If either path fails, stop and resolve it before relying on the setup.
+   Keep the manual slot and refresh the protected header backup.
 
 ## Update and back up
 

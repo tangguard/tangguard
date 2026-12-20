@@ -96,6 +96,14 @@ and [verification gates](docs/testing.md) for all three steps.
 
 ## Public server Alpha 1
 
+The [standalone decision](https://github.com/tangguard/tangguard/issues/117)
+allows [experimental non-production bindings](docs/alpha.md#evaluate-a-non-production-volume)
+based on [recovery trials](docs/research/TG-018.md) and the
+[scoped risk acceptance](docs/security/accepted-risks.md). Prioritize key
+rotation before beta. Rehearse the first meaningful upgrade against the
+previous release and verify host startup during operations qualification.
+Neither publication nor standalone evaluation authorizes a production pilot.
+
 Before opening the repository, complete the [disclosure audit](https://github.com/tangguard/tangguard/issues/108)
 and [private rehearsal](https://github.com/tangguard/tangguard/issues/102).
 After owner approval, verify [public protections and reporting](https://github.com/tangguard/tangguard/issues/106)

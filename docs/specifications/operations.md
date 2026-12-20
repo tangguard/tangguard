@@ -76,7 +76,7 @@ Validate a candidate against **all** assignments before activation. Reject unres
 
 **CLI-001.** The local CLI is the administrative authority. Specify provisioning, inspection, backend registration/revocation and suspension workflows with non-secret output, stable failure codes and explicit handling of partial writes. No arbitrary remote command execution. Key deletion, private export and root CA management remain local.
 
-The first command performs [file preflight](configuration.md#offline-validation). See [device administration](devices.md#ongoing-administration) for currently supported operations. Protected assignments and rotation are planned.
+The first command performs [file preflight](configuration.md#offline-validation). See [device administration](devices.md#ongoing-administration) and [local decisions](administration.md#local-recovery-decisions) for currently supported operations. Key rotation is planned.
 
 ```text
 tangguardctl config validate

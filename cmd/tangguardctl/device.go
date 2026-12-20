@@ -284,7 +284,9 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 			if o.disk == "" {
 				fmt.Fprintln(&text, "Replace /dev/DEVICE with the client LUKS device.")
 			}
-			fmt.Fprintf(&text, "Clevis binding command (on the client):\n  sudo %s\nRetain a tested manual recovery passphrase.\n", command)
+			fmt.Fprintln(&text, "Experimental, non-production use only. Key rotation is not available.")
+			fmt.Fprintln(&text, "Verify independent passphrase recovery, current backups and console access before binding.")
+			fmt.Fprintf(&text, "Clevis binding command (on the client):\n  sudo %s\n", command)
 		}
 		if res.Changed {
 			fmt.Fprintln(&text, "Back up TangGuard after this change.")
