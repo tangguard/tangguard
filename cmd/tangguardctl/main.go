@@ -18,7 +18,7 @@ func main() {
 }
 
 const usage = `Usage: tangguardctl --help | --version | version [--json]
-       tangguardctl init [DIRECTORY] [--json]
+       tangguardctl init [DIRECTORY] [--host-directory PATH | --no-deployment] [--json]
        tangguardctl config validate [--file PATH] [--json]
        tangguardctl status [--socket PATH] [--json]
        tangguardctl config check [--socket PATH] [--json]

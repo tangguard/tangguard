@@ -131,13 +131,15 @@ Use `podman exec NAME tangguardctl status` for a running instance. No entrypoint
 override is needed for normal startup. To initialize a **new** installation:
 
 ```sh
-mkdir -m 700 tangguard && cd tangguard
-podman run --rm --userns=keep-id:uid=10001,gid=10001 \
-  -v "$PWD:$PWD:Z" -w "$PWD" localhost/tangguard:dev init
+mkdir -m 700 "$HOME/tangguard" && cd "$HOME/tangguard" &&
+podman run --rm --network=none --userns=keep-id:uid=10001,gid=10001 \
+  -v "$PWD:/install:Z" -w /install localhost/tangguard:dev init --host-directory "$PWD"
 ```
 
-Save the printed instance ID separately. Review `config.yaml`. Set
-`TANGGUARD_INSTANCE_ID` in the launching environment to the saved value.
+Save the printed instance ID separately. Review `config.yaml` and the generated
+`README.md`. The Quadlets and Compose file use `instance.env`. Choose only one
+deployment. To manage these files yourself, use `init --no-deployment` instead
+and supply the saved `TANGGUARD_INSTANCE_ID` separately.
 From the installation directory, a foreground, networkless local check is:
 
 ```sh
@@ -146,7 +148,7 @@ podman run --rm --name tangguard --network=none --read-only --read-only-tmpfs=fa
   --tmpfs /run:rw,noexec,nosuid,nodev,size=1m,tmpcopyup \
   -v "$PWD/config.yaml:/etc/tangguard/config.yaml:ro,Z" \
   -v "$PWD/data:/var/lib/tangguard:rw,Z" \
-  -e TANGGUARD_INSTANCE_ID localhost/tangguard:dev
+  --env-file instance.env localhost/tangguard:dev
 ```
 
 For Docker, use a dedicated directory writable by the mapped UID/GID
@@ -154,7 +156,9 @@ For Docker, use a dedicated directory writable by the mapped UID/GID
 For example, with rootful Docker without user namespace remapping:
 
 ```sh
-docker run --rm -v "$PWD:/install:Z" -w /install localhost/tangguard:dev init
+docker run --rm --network=none -v "$PWD:/install:Z" -w /install \
+  localhost/tangguard:dev init --host-directory "$PWD" &&
+chown -h root:root . instance.env compose.yaml README.md quadlet quadlet/* quadlet/*/tangguard.container
 ```
 
 For startup use the same split configuration and data mounts as above,

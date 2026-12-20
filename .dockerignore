@@ -5,6 +5,10 @@
 !internal
 **/*.*
 !cmd/**/*.go
+!cmd/tangguardctl/compose.tmpl
+!cmd/tangguardctl/quadlet.tmpl
+!cmd/tangguardctl/start.tmpl
+!cmd/tangguardctl/guide.tmpl
 !internal/**/*.go
 **/*_test.go
 **/.*

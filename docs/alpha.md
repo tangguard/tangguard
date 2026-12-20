@@ -56,6 +56,11 @@ texts, source mapping and rebuilding with a replacement library.
 
 ## Initialize once
 
+These commands target the released **0.1.0-alpha.1** image. Newer development
+builds [generate deployment files on fresh initialization](specifications/storage.md#offline-cli).
+For those builds run the image without arguments and follow its instructions
+and the generated `README.md` instead of copying the Alpha 1 examples.
+
 Rootless Podman (requires `pasta`, subordinate IDs and a user systemd instance):
 
 ```sh

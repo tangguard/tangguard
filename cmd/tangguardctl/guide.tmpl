@@ -1,0 +1,42 @@
+# TangGuard installation
+
+Experimental only. Keep the instance ID from commissioning separately.
+Never use an installation in a temporary directory for persistent recovery.
+Keep the host clock synchronized. Stop on any error.
+@START@
+Expect "Recovery ready: true". The starter uses localhost for disposable
+testing. Before enrolling remote clients, review the advertised public_url,
+port publication, firewall and the source addresses seen by the server.
+Keep recovery off untrusted networks. Never rely on TangGuard alone:
+test independent passphrase recovery, backups and console access first.
+
+## Administration
+
+For Podman use `podman exec tangguard tangguardctl` followed by the
+commands below. For Compose use `docker compose exec tangguard tangguardctl`.
+
+    status
+    device list
+    device create demo --policy manual --allow-source 192.0.2.10/32
+    device requests list demo
+    device requests approve demo REQUEST_ID
+    device requests deny demo REQUEST_ID
+
+Replace the example address with the verified client address. Choose
+approve OR deny after checking the source and request ID. The starter's
+unattended policy skips approval. Existing custom policies may differ.
+
+## Service, backups and upgrades
+
+* Podman: `podman logs tangguard`. For rootless use `systemctl --user stop
+  tangguard.service` and `systemctl --user start tangguard.service`. Omit
+  `--user` for system Podman. Quadlets start with their systemd target;
+  for unattended user startup review `loginctl enable-linger "$USER"`.
+* Compose: `docker compose logs`, `docker compose down`, `docker compose up -d`.
+  Arrange startup separately if needed.
+* Stop the service and all writers before backing up this whole directory.
+  Protect backups like keys. Never start a restored copy alongside the original.
+* Before upgrading, check compatibility and release notes, make a cold backup,
+  verify the replacement image and update the selected definition. For Podman
+  reload systemd as above. Start and check status and recovery before relying
+  on the service. Do not rerun init to upgrade or repair state.
