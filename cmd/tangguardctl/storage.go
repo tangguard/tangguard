@@ -34,35 +34,14 @@ func checkInitSocket(socket, pin string) (string, error) {
 	return "TangGuard is already running. Nothing was initialized.\nRun `tangguardctl status` to check the server or `tangguardctl device list` to see registered devices.", storage.ErrLocked
 }
 
-func storageCommand(args []string, out, diag io.Writer) int {
-	action := args[0]
-	var root, socket, host, origin string
-	var jsonOutput, offline, minimal bool
-	for i := 1; i < len(args); i++ {
-		arg := args[i]
-		switch {
-		case action == "init" && arg == "--host-directory" && host == "" && !minimal && i+1 < len(args) && filepath.IsAbs(args[i+1]):
-			i++
-			host = args[i]
-		case action == "init" && arg == "--public-url" && origin == "" && !minimal && i+1 < len(args) && args[i+1] != "" && args[i+1][0] != '-':
-			i++
-			origin = args[i]
-		case action == "init" && arg == "--no-deployment" && !minimal && host == "" && origin == "":
-			minimal = true
-		case arg == "--json" && !jsonOutput:
-			jsonOutput = true
-		case arg == "--offline" && !offline && socket == "" && (action == "inspect" || action == "check"):
-			offline = true
-		case arg == "--socket" && !offline && socket == "" && action != "init" && i+1 < len(args) && filepath.IsAbs(args[i+1]):
-			i++
-			socket = args[i]
-		case (action == "init" || offline) && root == "" && arg != "" && arg[0] != '-':
-			root = arg
-		default:
-			fmt.Fprintln(diag, usage)
-			return 2
-		}
-	}
+type storageOptions struct {
+	root, socket, host, origin string
+	json, offline, minimal     bool
+}
+
+func storageCommand(action string, opts storageOptions, out, diag io.Writer) int {
+	root, socket, host, origin := opts.root, opts.socket, opts.host, opts.origin
+	jsonOutput, offline, minimal := opts.json, opts.offline, opts.minimal
 	pin := os.Getenv(storage.PinEnv)
 	pinned := pin != ""
 	engine := sqlite.Version()

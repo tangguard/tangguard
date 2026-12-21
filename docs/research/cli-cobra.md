@@ -3,8 +3,7 @@
 2026-12-21 · [#126](https://github.com/tangguard/tangguard/issues/126) ·
 [SEC-ENG-002](../dependencies.md) · [CLI-001](../specifications/operations.md)
 
-**Recommendation: approve the following pinned graph for local CLI use only.**
-Administrator decision pending in #126. This review adds no product dependency.
+**[Approved for local CLI use only](https://github.com/tangguard/tangguard/issues/126#issuecomment-7905516750).**
 TangGuard maintainers own updates, release evidence and removal.
 
 ## Why use it?

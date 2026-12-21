@@ -10,11 +10,8 @@ import (
 	"io"
 	"math/bits"
 	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/tangguard/tangguard/internal/admin"
-	"github.com/tangguard/tangguard/internal/config"
 	"github.com/tangguard/tangguard/internal/storage"
 )
 
@@ -24,53 +21,11 @@ type purgeOptions struct {
 	dry, json, loss, missing bool
 }
 
-func parsePurge(args []string) (purgeOptions, bool) {
-	o := purgeOptions{socket: config.Defaults().Admin.Socket}
-	seen := map[string]bool{}
-	for len(args) > 0 {
-		opt := args[0]
-		args = args[1:]
-		if seen[opt] {
-			return o, false
-		}
-		seen[opt] = true
-		switch opt {
-		case "--dry-run":
-			o.dry = true
-		case "--json":
-			o.json = true
-		case "--acknowledge-key-loss":
-			o.loss = true
-		case "--acknowledge-missing-keys":
-			o.missing = true
-		case "--reason", "--socket", "--confirm-device-id":
-			if len(args) == 0 || args[0] == "" {
-				return o, false
-			}
-			v := args[0]
-			args = args[1:]
-			switch opt {
-			case "--socket":
-				if !filepath.IsAbs(v) {
-					return o, false
-				}
-				o.socket = v
-			case "--reason":
-				if strings.HasPrefix(v, "--") {
-					return o, false
-				}
-				o.reason = &v
-			case "--confirm-device-id":
-				o.id = v
-			}
-		default:
-			return o, false
-		}
-	}
+func (o purgeOptions) valid() bool {
 	if o.dry {
-		return o, !o.loss && !o.missing && o.id == "" && o.reason == nil
+		return !o.loss && !o.missing && o.id == "" && o.reason == nil
 	}
-	return o, o.loss == (o.id != "") && (!o.json || o.loss)
+	return o.loss == (o.id != "") && (!o.json || o.loss)
 }
 
 func confirmTerminal(summary, name string) bool {
@@ -100,17 +55,7 @@ Type %q to confirm: `, summary, phrase); err != nil {
 	return err == nil && line == phrase+"\n"
 }
 
-func purgeCommand(args []string, out, diag io.Writer) int {
-	if len(args) == 0 {
-		fmt.Fprintln(diag, usage)
-		return 2
-	}
-	r := storage.Request{Action: "purge.preview", Name: args[0], Pin: os.Getenv(storage.PinEnv)}
-	o, ok := parsePurge(args[1:])
-	if !ok || !r.Valid() {
-		fmt.Fprintln(diag, usage)
-		return 2
-	}
+func purgeCommand(r storage.Request, o purgeOptions, out, diag io.Writer) int {
 	fail := func(err error) int { return deviceError(out, diag, o.json, err) }
 	res, err := admin.DeviceQuery(o.socket, r)
 	if err != nil {

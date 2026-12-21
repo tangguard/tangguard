@@ -41,7 +41,9 @@ test "$(grep -Fc -- "-v \"\$PWD:/install:Z\" -w /install $reference init --host-
 grep -Fq -- 'podman run --rm --network=none --userns=keep-id:uid=10001,gid=10001' "$lab/error"
 grep -Fq -- '"$engine" run --rm --network=none' "$lab/error"
 if grep -Fq '@IMAGE_REF@' "$lab/error"; then exit 1; fi
-run "$image" --help | grep 'Usage: tangguardctl'
+run "$image" --help | grep -F 'tangguardctl [command]'
+run "$image" device create --help | grep -F '192.168.0.2/32'
+run "$image" help device requests approve | grep -F 'tangguardctl device requests approve NAME ID'
 arch=$("$engine" image inspect --format '{{.Architecture}}' "$image")
 if [[ -n ${TG_VERSION:-} ]]; then
     run "$image" version --json | python3 -c '

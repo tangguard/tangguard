@@ -2,6 +2,27 @@
 
 [ADR-0036](../decisions/0036-local-administration.md) · CLI-001 · STATE-001
 
+## Find a command
+
+Use `tangguardctl --help` to start, then open a command group or append
+`--help` (or `-h`) at any level. Help needs no configuration, socket or
+storage access. For example, inside a running Podman container:
+
+```sh
+podman exec tangguard tangguardctl device
+podman exec tangguard tangguardctl device create --help
+podman exec tangguard tangguardctl help device requests approve
+```
+
+With Docker Compose replace `podman exec` with `docker compose exec`.
+For a one-shot container pass the command directly after the image name,
+for example `podman run --rm --network=none "$image" init --help`.
+Use exact command names and separate flag values with a space. Repeat
+`--allow-source` for multiple CIDRs. Help goes to stdout; invalid usage
+goes to stderr with exit 2. Operational errors exit 1.
+
+## Start and check the server
+
 Start the daemon with the independently recorded `TANGGUARD_INSTANCE_ID`, read-only YAML and private writable data directory. It holds the instance lock until shutdown. Prepare `/run/tangguard` as the service UID, mode 0700 (e.g. systemd `RuntimeDirectory=tangguard` and `RuntimeDirectoryMode=0700`). Keep ancestor directories trusted. A custom `admin.socket` requires the same private parent under `/run/tangguard`. Use `--socket /absolute/path` on the CLI for non-default paths.
 
 Start `tangguard` without arguments. Configure bootstrap settings only through

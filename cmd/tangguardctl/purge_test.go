@@ -2,7 +2,22 @@
 
 package main
 
-import "testing"
+import (
+	"io"
+	"testing"
+
+	"github.com/tangguard/tangguard/internal/storage"
+)
+
+func parsePurge(args []string) (o purgeOptions, ok bool) {
+	cmd := newPurgeCommand(func(_ storage.Request, opts purgeOptions, _, _ io.Writer) int {
+		o, ok = opts, true
+		return 0
+	})
+	strictFlags(cmd)
+	execute(cmd, append([]string{"nas"}, args...), io.Discard, io.Discard)
+	return
+}
 
 func TestPurgeConfirmationFlags(t *testing.T) {
 	for _, args := range [][]string{
