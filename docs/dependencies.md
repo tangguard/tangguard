@@ -21,6 +21,11 @@ For each admission add a record here or link a version-controlled record in the 
 - Approved upstream owner, channel, supported range, exact pin/lock location, authenticity checks, license and redistribution obligations.
 - Direct and transitive inventory reference including linked or bundled code, required regression tests, replacement strategy and approval link. Track exact resolved versions in the build inventory rather than copying every lock entry here.
 
+### Proposed: tangguardctl command parsing and help
+
+[Cobra review](research/cli-cobra.md) · [Administrator decision requested in #126](https://github.com/tangguard/tangguard/issues/126).
+Tier 2, CLI only. This review does not admit any dependency.
+
 ### TG-004D Trivy — experimental alpha evidence
 
 The [scanner trust review](research/TG-004-scanner-trust.md) separates
