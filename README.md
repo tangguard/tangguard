@@ -5,7 +5,7 @@ TangGuard is a standalone server for network-bound disk encryption with
 It gives each device independent Tang keys and a URL, checks the source
 network and can require a human decision before forwarding to upstream Tang.
 
-> **Experimental — Alpha 1.** You can evaluate the standalone server with
+> **Experimental — Alpha 2.** Evaluate the published standalone server with
 > real, non-production encrypted volumes. Keep an independently tested
 > passphrase, current backups and recovery console access. Never rely on
 > TangGuard as your only unlock method. Key rotation is not available yet.

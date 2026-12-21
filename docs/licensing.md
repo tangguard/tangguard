@@ -13,7 +13,7 @@
 
 ## OCI images and binaries
 
-See the [Alpha 1 assessment](redistribution-alpha.md) for distribution
+See the [standalone alpha assessment](redistribution-alpha.md) for distribution
 choices, embedded library terms and a replacement-library rebuild.
 
 Use the [platform redistribution inventory](release.md) for the all-layer

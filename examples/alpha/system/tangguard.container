@@ -4,7 +4,7 @@ RequiresMountsFor=/srv/tangguard
 
 [Container]
 ContainerName=tangguard
-Image=ghcr.io/tangguard/tangguard:0.1.0-alpha.1
+Image=ghcr.io/tangguard/tangguard:0.1.0-alpha.2
 Network=bridge
 PublishPort=127.0.0.1:9090:9090
 EnvironmentFile=/srv/tangguard/instance.env

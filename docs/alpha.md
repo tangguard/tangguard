@@ -1,4 +1,4 @@
-# Alpha 1: install TangGuard and verify Clevis recovery
+# Alpha 2: install TangGuard and verify Clevis recovery
 
 **Experimental, not for production.** Start with the loopback test below.
 For a real encrypted volume, follow the [additional checks](#evaluate-a-non-production-volume).
@@ -6,7 +6,14 @@ Keep a separately tested passphrase, current backups and console access.
 Key rotation is unavailable. Configuration, storage formats and upgrade
 procedures may change. Read [SR-001](security/accepted-risks.md) before binding.
 
-Use the files from the same prerelease as the image. Choose **one** engine
+This round targets **fresh installations**. No source checkout is required.
+Use a separate test host or environment, not an existing Alpha 1 directory.
+`recovery.public_url` is no longer valid YAML; the advertised origin now
+comes from `TANGGUARD_PUBLIC_URL` in `instance.env`. Initialization does not
+migrate existing files or bindings. Keep the original service reachable
+for clients that still depend on it.
+
+Choose **one** engine
 on a disposable Linux AMD64 or ARM64 host with synchronized time, Landlock
 ABI 6 or later, seccomp, Clevis with the Tang pin, and `jq`. This is a
 loopback demonstration with synthetic plaintext, not a disk binding.
@@ -16,16 +23,16 @@ and independent review of the integrated release are outstanding.
 
 ## Get the image
 
-Start in the matching source checkout. Set `engine=podman` for Podman or
+Set `engine=podman` for Podman or
 `engine=docker` for Compose. For the system Quadlet and rootful Docker,
 use a root shell throughout, without UID remapping. For rootless Podman use
-your own account. The [public prerelease](https://github.com/tangguard/tangguard/releases/tag/v0.1.0-alpha.1)
+your own account. The [public prerelease](https://github.com/tangguard/tangguard/releases/tag/v0.1.0-alpha.2)
 and GHCR image require no registry credentials. If the prerelease isn't
 available yet, wait for publication. Use the same version throughout.
 
 ```sh
-examples="$PWD/examples/alpha"
-image=ghcr.io/tangguard/tangguard:0.1.0-alpha.1
+engine=podman  # or docker for Compose
+image=ghcr.io/tangguard/tangguard:0.1.0-alpha.2
 "$engine" pull "$image"
 "$engine" run --rm --network=none "$image" version --json
 ```
@@ -36,11 +43,11 @@ and replace the entire image reference in the commands and service
 definition with `ghcr.io/tangguard/tangguard@sha256:<index hash>`.
 
 The matching source and notices are available as GitHub release assets
-and in `ghcr.io/tangguard/tangguard:0.1.0-alpha.1-source`. To retrieve
+and in `ghcr.io/tangguard/tangguard:0.1.0-alpha.2-source`. To retrieve
 the entire bundle without running anything, use a fresh directory:
 
 ```sh
-source_image=ghcr.io/tangguard/tangguard:0.1.0-alpha.1-source
+source_image=ghcr.io/tangguard/tangguard:0.1.0-alpha.2-source
 "$engine" pull --platform linux/amd64 "$source_image"
 bundle=$("$engine" create --platform linux/amd64 "$source_image" /not-executed)
 "$engine" cp "$bundle:/source" ./alpha-sources
@@ -56,70 +63,86 @@ texts, source mapping and rebuilding with a replacement library.
 
 ## Initialize once
 
-These commands target the released **0.1.0-alpha.1** image. Newer development
-builds [generate deployment files on fresh initialization](specifications/storage.md#offline-cli).
-For those builds run the image without arguments and follow its instructions
-and the generated `README.md` instead of copying the Alpha 1 examples.
+For built-in guidance run `"$engine" run --rm --network=none "$image"`.
+With no installation mounted, it prints instructions and exits 1 by design.
+Choose one method below. Stop on any unexpected error.
 
 Rootless Podman (requires `pasta`, subordinate IDs and a user systemd instance):
 
 ```sh
-mkdir -m 700 "$HOME/tangguard" && cd "$HOME/tangguard"
+mkdir -m 700 "$HOME/tangguard" && cd "$HOME/tangguard" &&
 podman run --rm --network=none --userns=keep-id:uid=10001,gid=10001 \
-  -v "$PWD:/install:Z" -w /install "$image" init
+  -v "$PWD:/install:Z" -w /install "$image" init --host-directory "$PWD"
 ```
 
 Alternatively, system Podman or Docker Compose, on a fresh host with
 `/srv/tangguard` absent. The image runs as `10001:10001` in all three cases:
 
 ```sh
-mkdir -m 700 /srv/tangguard && cd /srv/tangguard
-chown 10001:10001 /srv/tangguard
-"$engine" run --rm --network=none -v "$PWD:/install:Z" -w /install "$image" init
-chown root:root /srv/tangguard
+mkdir -m 700 /srv/tangguard && cd /srv/tangguard &&
+chown 10001:10001 . &&
+"$engine" run --rm --network=none -v "$PWD:/install:Z" -w /install \
+  "$image" init --host-directory "$PWD" &&
+chown -h root:root . instance.env compose.yaml README.md quadlet quadlet/* quadlet/*/tangguard.container
 ```
 
-Stop on any error. Record the printed UUID separately. From the new
-installation directory, replace `UUID_FROM_INIT` below and install the
-[manual policy](../examples/alpha/config.yaml). Overwrite only the newly
-generated starter configuration, retaining its owner and mode.
-
-```sh
-umask 077
-printf '%s\n' 'TANGGUARD_INSTANCE_ID=UUID_FROM_INIT' > instance.env
-cat "$examples/config.yaml" > config.yaml
-```
+Save the printed UUID independently. `instance.env` already contains the
+pin and loopback URL. Review `config.yaml` (starter policies `manual` and
+`unattended`) and the generated `README.md`. Leave the localhost mapping
+and URL in place for this demonstration.
 
 ## Start one service
 
-- [Rootless Quadlet](../examples/alpha/rootless/tangguard.container):
+- Rootless Quadlet:
 
   ```sh
-  cp "$examples/rootless/tangguard.container" .
   mkdir -p "$HOME/.config/containers/systemd"
-  ln -s "$PWD/tangguard.container" "$HOME/.config/containers/systemd/"
+  ln -sT "$PWD/quadlet/rootless/tangguard.container" "$HOME/.config/containers/systemd/tangguard.container"
   systemctl --user daemon-reload
   systemctl --user start tangguard.service
   ```
 
   Enable lingering for this user if testing unattended startup.
-- [System Quadlet](../examples/alpha/system/tangguard.container):
+- System Quadlet:
 
   ```sh
-  cp "$examples/system/tangguard.container" .
   mkdir -p /etc/containers/systemd
-  ln -s "$PWD/tangguard.container" /etc/containers/systemd/
+  ln -sT "$PWD/quadlet/system/tangguard.container" /etc/containers/systemd/tangguard.container
   systemctl daemon-reload
   systemctl start tangguard.service
   ```
 
-- [Docker Compose v2](../examples/alpha/compose.yaml):
+- Docker Compose v2:
 
   ```sh
-  cp "$examples/compose.yaml" .
   docker compose config --quiet
   docker compose up -d
   ```
+
+## Check onboarding and administration
+
+```sh
+ctl() { "$engine" exec tangguard tangguardctl "$@"; }
+ctl version --json
+ctl status
+ctl config check
+ctl device create --help
+ctl help device requests approve
+```
+
+Confirm the version and saved instance ID and look for `Recovery ready: true`.
+Try [host shell integration](specifications/administration.md#optional-shell-completion)
+from outside the installation directory after setup. Confirm that `tangguardctl
+device cr` completes to `create` and `tangguardctl device list --json | jq .`
+prints valid JSON. `ctl init` inside the running container should refuse to
+initialize and suggest `status`. Try a rejected source before registration:
+
+```sh
+ctl device create demo --policy unattended --allow-source 192.168.0.2/24
+```
+
+Expect a choice of `/32` for the host or `192.168.0.0/24` for the subnet.
+The failed command must not create `demo`. Stop if it succeeds.
 
 ## Test one permit
 
@@ -130,8 +153,6 @@ Do not expose it externally. For external tests first verify
 [source preservation](deployment/podman-networking.md) and narrow the CIDR.
 
 ```sh
-ctl() { "$engine" exec tangguard tangguardctl "$@"; }
-ctl status
 cfg=$(ctl device create demo --policy manual --allow-source 0.0.0.0/0 --json |
   jq -ec '.binding.config')
 jwe=$(printf '%s' 'alpha test' | clevis encrypt tang "$cfg")
@@ -168,7 +189,7 @@ only unlock method. See [what the boot trials covered](research/TG-018.md).
    Preserve the passphrase slot. Rehearse on a disposable volume first.
 2. **Prepare the server.** Use a dedicated account. Start with a fresh
    installation, not the broad `demo` registration. Before starting it,
-   replace the example's loopback port mapping and `recovery.public_url`
+   replace the loopback port mapping and `TANGGUARD_PUBLIC_URL` in `instance.env`
    with a restricted listener mapping and a stable URL reachable at client
    boot. Restrict ingress to the intended network. Verify [source addresses
    and proxy trust](deployment/podman-networking.md). On untrusted networks

@@ -1,8 +1,11 @@
 version: 1
 recovery:
   listen: ":9090"
-  public_url: "http://127.0.0.1:9090"
+  # Advertise http://127.0.0.1:9090 via TANGGUARD_PUBLIC_URL in instance.env.
 policies:
+  unattended:
+    approval:
+      mode: none
   manual:
     approval:
       mode: required
