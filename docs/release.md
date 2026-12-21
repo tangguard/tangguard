@@ -307,26 +307,38 @@ remain separate.
 
    **Independent local verification is mandatory for every publication.**
    Separate hosted runners check consistency within GitHub's trust boundary.
-   Use previously reviewed tooling outside that boundary. Independently
-   download both artifacts into `candidate/` as below. Verify the artifact
-   IDs and ZIP hashes, compare the reconstructed digest and index to both
-   signed subjects and check the hosted signer, workflow, run and revision.
-   Never execute code from a candidate to verify itself.
-   In a private workspace prepare the [scanner archive and base
-   image](#experimental-runtime-spdx) for the **review host**, export
-   `TANGGUARD_TRIVY_ARCHIVE` with that archive path, then run:
+   On a separate non-root Linux AMD64 or ARM64 host, use a clean checkout
+   of a **previously trusted verifier revision**. Fetch `origin/main` and
+   review its commit without checking out or running the candidate. Prepare
+   Git, Python 3.11+, Go (for `go version -m`), curl, Skopeo, Podman or Docker
+   and a recent `gh` with `attestation verify` and read access to Actions,
+   contents and attestations. No publication credentials are needed.
+   Allow several GiB of private space under `$HOME`. After `qualify` passes,
+   use the original build run ID from the workflow URL, including on resume:
 
    ```sh
-   for arch in amd64 arm64; do
-     python3 -IB scripts/release/sbom.py rescan podman "candidate/linux-$arch" \
-       "$HOME/private-review-$RUN-$arch" || exit 1
-   done
+   ./scripts/dev verify-candidate "$RUN"
    ```
 
-   Use fresh output directories outside the checkout. The command keeps
-   the original inventory and SPDX intact. Review `vulnerabilities.json`
-   privately and match `fingerprint` to the corresponding native job
-   summary. The fingerprint includes the image configuration digest and
+   The command downloads both ZIPs, verifies their hashes, reassembles
+   the signed assets and checks the hosted signer, workflow, invocation and
+   source revision. It compares the exported application tree with local
+   Git objects and module sources with `go.sum`. It checks notices, Debian
+   sources, OCI inventories and SPDX contents without executing the images.
+   It obtains the digest-pinned scanner base and checks the Trivy archive
+   against the reviewed pin (or use `TANGGUARD_TRIVY_ARCHIVE` for a local
+   archive). The scanner runs offline against both images and SPDX documents.
+   This is independent artifact verification, not an independent reproduction
+   of the binaries. A compromised build could still supply malicious binaries
+   alongside legitimate sources. Independently rebuild for significant alpha
+   changes; require independent rebuilding before stable publication.
+
+   Compare the printed revision, version and artifact IDs with the reviewed
+   candidate. Keep the printed `~/tangguard-review-…` directory private:
+   it retains downloads, attestations, `verification.log`, `results.json` and
+   both `review-*/vulnerabilities.json` reports. Inspect changes privately.
+   The command compares normalized results with each native replay and the
+   reviewed baseline. The fingerprint includes the image configuration digest and
    normalized findings with multiplicities, not timestamps or database
    metadata. It differs from the build's raw `scan.sha256`. A local
    cross-scan can supply the private report only with a matching fresh
@@ -338,17 +350,15 @@ remain separate.
    against both candidate images. Confirm the release scope, controls and
    review dates with the maintainer. Record any new or revised decision
    before promotion; rebuild if the reviewed commit changes. Stop for overdue
-   reviews or unresolved material issues. For local verification, check both
-   inventories and the approval hash from a clean checkout:
+   reviews or unresolved material issues. Rehearsals and historical build-only
+   runs are audit-only; they never emit a publication comment. Historical
+   builds without aggregate evidence require manual fingerprint comparison.
+   Separately, the owner checks immutable release settings:
 
    ```sh
-   gh run download "$RUN" --dir candidate --pattern 'linux-*'
-   TG_VERSION="$VERSION" GITHUB_RUN_ID="$RUN" GITHUB_SHA="$(git rev-parse HEAD)" \
-     CANDIDATE='' GITHUB_STEP_SUMMARY=/dev/stdout python3 -IB scripts/release/alpha.py
    gh api repos/tangguard/tangguard/immutable-releases
    ```
 
-   Use fresh `candidate/` and `release/` paths in a disposable checkout.
    Require `enabled` and `enforced_by_owner`; only an administrator can
    query this setting. Before first promotion, an owner must create or
    verify the linked `tangguard/tangguard` container package. If absent,
@@ -360,7 +370,8 @@ remain separate.
    to the placeholder. Do not use any candidate tag for bootstrapping.
 3. **Owner approval:** review the `qualify` summary, signed digests,
    version, revision, artifact IDs and risk assessment. Under **Review
-   deployments**, select `alpha-release`. Enter exactly two lines in
+   deployments**, select `alpha-release`. Use the two lines from the
+   successful local verification only after reviewing the decision. Enter in
    the review comment: `Verified SHA256SUMS: ` followed by the lowercase
    64-character digest calculated **locally**, then `Accept SR-001` on
    the next line only if you accept SR-001 for this candidate.
