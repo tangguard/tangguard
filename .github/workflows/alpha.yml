@@ -1,24 +1,27 @@
 name: Server alpha
-run-name: Alpha ${{ inputs.version }} · ${{ inputs.candidate && 'promote' || 'build' }}
+run-name: Alpha ${{ inputs.version }} · ${{ inputs.resume && 'resume' || inputs.rehearse && 'rehearse' || 'release' }}
 on:
   workflow_dispatch:
     inputs:
       version:
         description: Alpha version without v
-        default: 0.1.0-alpha.2
         required: true
         type: string
       snapshot:
         description: Optional Debian snapshot for builds (YYYYMMDDTHHMMSSZ)
         type: string
       candidate:
-        description: Leave blank to build. To promote enter the successful build run ID.
+        description: Resume only — original candidate run ID
         type: string
       approval:
-        description: Promotion only — reviewed SHA256SUMS digest from the build summary
+        description: Resume only — original SHA256SUMS digest
         type: string
       resume:
         description: Continue an already published immutable prerelease with the same approved candidate
+        default: false
+        type: boolean
+      rehearse:
+        description: Stop after qualification without requesting publication
         default: false
         type: boolean
 
@@ -35,10 +38,13 @@ env:
 
 jobs:
   gate:
+    outputs:
+      ids: ${{ steps.gate.outputs.ids }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require verified main; restrict promotion to public releases
+        id: gate
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -52,18 +58,30 @@ jobs:
           gh api "$repo/branches/main" | jq -e --arg sha "$GITHUB_SHA" '.commit.sha == $sha'
           gh api "$repo/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA" |
             jq -e '.workflow_runs[0].conclusion == "success"'
-          if [[ -z $CANDIDATE ]]; then
-            test "$RESUME" = false
+          if [[ $RESUME == false ]]; then
+            test -z "$CANDIDATE"
             test -z "$APPROVAL"
             [[ -z $TANGGUARD_DEBIAN_SNAPSHOT || $TANGGUARD_DEBIAN_SNAPSHOT =~ ^[0-9]{8}T[0-9]{6}Z$ ]]
           else
+            test '${{ inputs.rehearse }}' = false
             gh api "$repo" | jq -e '.visibility == "public"'
             test -z "$TANGGUARD_DEBIAN_SNAPSHOT"
             [[ $CANDIDATE =~ ^[1-9][0-9]+$ && $APPROVAL =~ ^[a-f0-9]{64}$ ]]
             gh api "$repo/collaborators/$GITHUB_ACTOR/permission" | jq -e '.permission == "admin"'
             gh api "$repo/actions/runs/$CANDIDATE" | jq -e --arg sha "$GITHUB_SHA" '
               .event == "workflow_dispatch" and .head_branch == "main" and .head_sha == $sha
-              and .path == ".github/workflows/alpha.yml" and .run_attempt == 1 and .conclusion == "success"'
+              and .path == ".github/workflows/alpha.yml" and .run_attempt == 1 and .status == "completed"'
+            # A partial promotion fails the overall run, not its qualification.
+            gh api "$repo/actions/runs/$CANDIDATE/attempts/1/jobs?per_page=100" | jq -e '
+              (any(.jobs[]; .name == "review" and .conclusion == "success"))
+              and any(.jobs[]; .name == "qualify" and .conclusion == "success")
+              and any(.jobs[]; .name == "promote" and (.conclusion == "failure" or .conclusion == "cancelled"))'
+            ids=$(gh api "$repo/actions/runs/$CANDIDATE/artifacts" | jq -er '
+              .artifacts |= sort_by(.name) |
+              select(.total_count == 2 and [.artifacts[].name] == ["linux-amd64","linux-arm64"]
+                and all(.artifacts[]; .expired == false and (.id|type) == "number")) |
+              [.artifacts[].id] | join(",")')
+            echo "ids=$ids" >> "$GITHUB_OUTPUT"
           fi
 
   build:
@@ -210,7 +228,14 @@ jobs:
           create-storage-record: false
 
   qualify:
-    needs: review
+    needs: [gate, review]
+    if: >-
+      !cancelled() && needs.gate.result == 'success' &&
+      (needs.review.result == 'success' || (inputs.resume && needs.review.result == 'skipped'))
+    outputs:
+      ids: ${{ steps.bind.outputs.ids }}
+      digest: ${{ steps.bind.outputs.digest }}
+      run: ${{ steps.bind.outputs.run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -218,15 +243,24 @@ jobs:
       actions: read
       attestations: read
     env:
-      CANDIDATE: ${{ github.run_id }}
-      APPROVAL: ${{ needs.review.outputs.digest }}
+      CANDIDATE: ${{ inputs.candidate || github.run_id }}
+      APPROVAL: ${{ inputs.approval || needs.review.outputs.digest }}
+      IDS: ${{ needs.gate.outputs.ids || needs.review.outputs.ids }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: bind
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          [[ $IDS =~ ^[0-9]+,[0-9]+$ && $APPROVAL =~ ^[0-9a-f]{64}$ && $CANDIDATE =~ ^[0-9]+$ ]]
+          printf 'ids=%s\ndigest=%s\nrun=%s\n' "$IDS" "$APPROVAL" "$CANDIDATE" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.review.outputs.ids }}
+          github-token: ${{ github.token }}
+          run-id: ${{ env.CANDIDATE }}
+          artifact-ids: ${{ env.IDS }}
           digest-mismatch: error
           path: candidate
       - run: python3 -IB scripts/release/alpha.py
@@ -244,10 +278,32 @@ jobs:
                 'any(.[].verificationResult.statement.predicate.runDetails.metadata.invocationId; . == $run)'
           done
       - run: python3 -IB scripts/release/evidence.py report
+      - name: Show required release decision
+        if: github.event.repository.private == false && !inputs.rehearse
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+
+          **Owner review required** for artifact IDs \`$IDS\`. Check the digest above.
+          Approve only after private review of any changes. For this candidate alone,
+          explicitly accept SR-001 in the review comment with: \`Accept SR-001\`
+
+          Scope: experimental non-production standalone use only, on trusted networks
+          with manual recovery, backups and console access. Residual worker memory
+          corruption and possible device-key exposure. Reassess within seven days
+          of approval or sooner if guidance, controls or evidence change.
+          Otherwise reject this deployment. Approval alone is insufficient.
+          EOF
 
   promote:
-    needs: gate
-    if: inputs.candidate != '' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    needs: qualify
+    if: >-
+      !cancelled() && needs.qualify.result == 'success' && !inputs.rehearse &&
+      github.ref == 'refs/heads/main' && github.event.repository.private == false
+    environment: alpha-release
+    env:
+      CANDIDATE: ${{ needs.qualify.outputs.run }}
+      APPROVAL: ${{ needs.qualify.outputs.digest }}
+      IDS: ${{ needs.qualify.outputs.ids }}
     concurrency: server-alpha-promotion
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -260,11 +316,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Require explicit owner decision on this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release/require-approval
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.candidate }}
-          pattern: linux-*
+          run-id: ${{ env.CANDIDATE }}
+          artifact-ids: ${{ env.IDS }}
+          digest-mismatch: error
           path: candidate
       - run: python3 -IB scripts/release/alpha.py
       - name: Publish reviewed bytes
@@ -273,7 +334,10 @@ jobs:
         run: bash scripts/release/promote
 
   recipient:
-    needs: promote
+    needs: [qualify, promote]
+    if: ${{ !cancelled() && needs.promote.result == 'success' }}
+    env:
+      APPROVAL: ${{ needs.qualify.outputs.digest }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:

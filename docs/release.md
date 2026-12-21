@@ -272,7 +272,8 @@ offline fixtures only for this collector. The daily native watch is separate.
 
 ## Server alpha operator runbook
 
-[Server alpha](../.github/workflows/alpha.yml) is a manual two-pass workflow.
+[Server alpha](../.github/workflows/alpha.yml) is a single manual dispatch
+with a protected GitHub Environment review before publication.
 Private repositories can rehearse but cannot promote. Build again after
 the visibility change. Use only a reviewed, CI-green `main` commit
 including the installation guide. Keep write access limited to trusted
@@ -280,10 +281,12 @@ maintainers. No PR, push, tag or schedule publishes. Do not use this workflow
 for stable releases. The [stable release gates](https://github.com/tangguard/tangguard/issues/74)
 remain separate.
 
-1. In Actions choose **Server alpha → Run workflow → main**. Set version
-   `0.1.0-alpha.2`, leaving candidate and approval empty and resume off. Supply a reviewed
+1. In Actions choose **Server alpha → Run workflow → main**. Enter an
+   unissued `0.1.0-alpha.N`, leaving candidate and approval empty and resume
+   off. Select `rehearse` to stop after qualification without requesting
+   approval. Supply a reviewed
    Debian snapshot timestamp if live indices lack historical revisions
-   (see above). This run cannot publish. Do not rerun individual jobs:
+   (see above). Do not rerun individual jobs:
    start a fresh run after failures. Treat all public Actions downloads
    and logs as public disclosure: clear inputs and redistribution terms
    before dispatch. Each platform artifact contains its matching source.
@@ -340,7 +343,7 @@ remain separate.
 
    ```sh
    gh run download "$RUN" --dir candidate --pattern 'linux-*'
-   TG_VERSION=0.1.0-alpha.2 GITHUB_RUN_ID="$RUN" GITHUB_SHA="$(git rev-parse HEAD)" \
+   TG_VERSION="$VERSION" GITHUB_RUN_ID="$RUN" GITHUB_SHA="$(git rev-parse HEAD)" \
      CANDIDATE='' GITHUB_STEP_SUMMARY=/dev/stdout python3 -IB scripts/release/alpha.py
    gh api repos/tangguard/tangguard/immutable-releases
    ```
@@ -355,9 +358,21 @@ remain separate.
    and workflow write access. Only with explicit owner approval, set
    package visibility to public (irreversible). Confirm anonymous access
    to the placeholder. Do not use any candidate tag for bootstrapping.
-3. **Owner approval:** dispatch again on the same main SHA with the same
-   version, snapshot blank, the successful candidate run ID and the exact
-   reviewed SHA256SUMS digest. The administrator-only promotion revalidates
+3. **Owner approval:** review the `qualify` summary, signed digests,
+   version, revision, artifact IDs and risk assessment. Under **Review
+   deployments**, select `alpha-release`. For an explicit decision to
+   accept SR-001 for this candidate only, enter exactly `Accept SR-001`
+   in the review comment and choose **Approve and deploy**. Otherwise
+   reject the deployment. The comment records a separate risk decision
+   in the run's approval history: experimental non-production standalone
+   use only, subject to the safeguards in the summary, reassessment within
+   seven days of approval or sooner if circumstances change. Link the
+   decision in the release issue. Resolve any other outstanding risks
+   separately before approval. Retiring SR-001 requires updating this gate.
+
+   No second dispatch or digest entry is needed. The protected job checks
+   the run's approval record, fails closed on missing or ambiguous evidence,
+   downloads the same immutable IDs and revalidates
    both exports, the evidence digest and the build attestations for
    `SHA256SUMS` and `oci-index.json` against this workflow and source SHA.
    It stages and downloads draft assets, publishes the immutable prerelease
@@ -375,8 +390,21 @@ remain separate.
    `sha256sum --strict -c SHA256SUMS`. Use an unauthenticated client to
    download the [matching GHCR source bundle](alpha.md#get-the-image) and pull
    `ghcr.io/tangguard/tangguard@sha256:<sha256 of oci-index.json>` on both
-   platforms. Record access and results under [Alpha 2](https://github.com/tangguard/tangguard/issues/130).
+   platforms. Record access and results in the owning release issue.
    Preserve release assets and matching source for as long as images are supplied.
+
+### Environment controls
+
+In **Settings → Environments → alpha-release**, restrict deployment to
+the selected branch `main` only (no tag rules), require the sole maintainer
+as reviewer, allow self-review and disable administrator bypass. Do not
+add credentials. `scripts/release/require-approval` pins both numeric IDs;
+review changes to the reviewer or environment in a PR. Only `promote` has
+package and release write permissions. A missing environment, recreated
+environment, wrong reviewer, absent risk comment or rerun cannot authorize
+publication. Keep main unchanged through publication. Review environment
+settings before each release; the protected job itself checks the recorded
+decision without an administration token.
 
 ### Continue a partial promotion
 
@@ -397,8 +425,12 @@ or unexplained differences. Never use a fresh candidate to fill a gap.
 
 For an already published immutable prerelease, after the issue clears and
 the owner confirms continuation, **dispatch a new run** with `resume` enabled,
-the original successful build ID, version and approved digest; leave snapshot
-empty. All normal gates still apply. The workflow never creates or edits the
+the original run ID, version and approved digest; leave snapshot empty and
+rehearse off. The original run must have successful `review` and `qualify`
+jobs and a failed or cancelled `promote` job. Qualification repeats without
+rebuilding and requires a new environment approval and risk decision.
+For a failed recipient check alone, run the read-only verification separately.
+The workflow never creates or edits the
 release in this mode. It requires the exact tag commit and asset set, verifies
 the release and `SHA256SUMS` attestations and compares every anonymous asset.
 The only allowed existing tags are a prefix of `<version>-source`, `sha-<commit>`,

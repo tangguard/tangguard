@@ -1,6 +1,7 @@
 """Exercise the actual promotion script with local, disposable services only."""
 
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -84,6 +85,34 @@ source "$1"
 
 
 class Promotion(unittest.TestCase):
+    def test_environment_approval(self):
+        approval = dict(state="approved", user=dict(id=38620285), comment="Accept SR-001",
+                        environments=[dict(id=31625468790, name="alpha-release")])
+
+        def accepted(history, attempt="1"):
+            result = subprocess.run(
+                ["bash", "-c", """
+                gh() {
+                    test "$*" = "api repos/tangguard/tangguard/actions/runs/123/approvals" || exit 99
+                    cat
+                }
+                source "$1"
+                """, "fixture", str(SCRIPT.with_name("require-approval"))],
+                input=json.dumps(history), text=True, timeout=5,
+                env=dict(PATH=os.environ["PATH"], GITHUB_REPOSITORY="tangguard/tangguard",
+                         GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT=attempt,
+                         IDS="12,13", CANDIDATE="120", APPROVAL="a"*64),
+            )
+            return result.returncode == 0
+
+        self.assertTrue(accepted([approval]))
+        self.assertFalse(accepted([approval], attempt="2"))
+        for history in ([], [approval, approval], [dict(approval, state="rejected")],
+                        [dict(approval, comment="")], [dict(approval, user=dict(id=10))],
+                        [dict(approval, environments=[dict(id=1, name="alpha-release")])]):
+            with self.subTest(history=history):
+                self.assertFalse(accepted(history))
+
     def promote(self, *, resume=True, tags=(), fault="", channel="0.1.0-alpha.1", ok=True):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "release"
