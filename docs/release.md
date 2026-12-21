@@ -360,9 +360,11 @@ remain separate.
    to the placeholder. Do not use any candidate tag for bootstrapping.
 3. **Owner approval:** review the `qualify` summary, signed digests,
    version, revision, artifact IDs and risk assessment. Under **Review
-   deployments**, select `alpha-release`. For an explicit decision to
-   accept SR-001 for this candidate only, enter exactly `Accept SR-001`
-   in the review comment and choose **Approve and deploy**. Otherwise
+   deployments**, select `alpha-release`. Enter exactly two lines in
+   the review comment: `Verified SHA256SUMS: ` followed by the lowercase
+   64-character digest calculated **locally**, then `Accept SR-001` on
+   the next line only if you accept SR-001 for this candidate.
+   Choose **Approve and deploy**. Otherwise
    reject the deployment. The comment records a separate risk decision
    in the run's approval history: experimental non-production standalone
    use only, subject to the safeguards in the summary, reassessment within
@@ -370,7 +372,9 @@ remain separate.
    decision in the release issue. Resolve any other outstanding risks
    separately before approval. Retiring SR-001 requires updating this gate.
 
-   No second dispatch or digest entry is needed. The protected job checks
+   Never paste the CI digest as evidence of local verification. The comment
+   binds the owner's assertion to the exact candidate; GitHub cannot prove
+   the local checks actually ran. No second dispatch is needed. The protected job checks
    the run's approval record, fails closed on missing or ambiguous evidence,
    downloads the same immutable IDs and revalidates
    both exports, the evidence digest and the build attestations for

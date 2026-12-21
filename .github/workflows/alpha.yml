@@ -284,8 +284,10 @@ jobs:
           cat >> "$GITHUB_STEP_SUMMARY" <<EOF
 
           **Owner review required** for artifact IDs \`$IDS\`. Check the digest above.
-          Approve only after private review of any changes. For this candidate alone,
-          explicitly accept SR-001 in the review comment with: \`Accept SR-001\`
+          Independently verify candidate $CANDIDATE outside GitHub with trusted tooling.
+          Use the locally calculated SHA256SUMS line, followed on a new line by
+          \`Accept SR-001\` only if you accept this risk for the verified candidate.
+          Review any changed findings privately first. Never copy a digest from CI.
 
           Scope: experimental non-production standalone use only, on trusted networks
           with manual recovery, backups and console access. Residual worker memory

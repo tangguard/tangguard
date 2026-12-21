@@ -86,7 +86,8 @@ source "$1"
 
 class Promotion(unittest.TestCase):
     def test_environment_approval(self):
-        approval = dict(state="approved", user=dict(id=38620285), comment="Accept SR-001",
+        comment = "Verified SHA256SUMS: " + "a"*64 + "\nAccept SR-001"
+        approval = dict(state="approved", user=dict(id=38620285), comment=comment,
                         environments=[dict(id=31625468790, name="alpha-release")])
 
         def accepted(history, attempt="1"):
@@ -106,9 +107,14 @@ class Promotion(unittest.TestCase):
             return result.returncode == 0
 
         self.assertTrue(accepted([approval]))
+        self.assertTrue(accepted([dict(approval, comment=comment.replace("\n", "\r\n") + "\r\n")]))
         self.assertFalse(accepted([approval], attempt="2"))
         for history in ([], [approval, approval], [dict(approval, state="rejected")],
                         [dict(approval, comment="")], [dict(approval, user=dict(id=10))],
+                        [dict(approval, comment="Accept SR-001")],
+                        [dict(approval, comment=comment.replace("a"*64, "b"*64))],
+                        [dict(approval, comment=comment.splitlines()[0])],
+                        [dict(approval, comment=comment + "\nexcept this one")],
                         [dict(approval, environments=[dict(id=1, name="alpha-release")])]):
             with self.subTest(history=history):
                 self.assertFalse(accepted(history))
