@@ -31,6 +31,10 @@ Creation rejects duplicates. `--if-not-exists` accepts only an identical healthy
 
 ## Ongoing administration
 
+`device list` shows registration health, pending requests and the count of
+denied sources. `device list --wide` adds all allowed IPv4 and IPv6 ranges,
+device IDs and disable reasons. `--json` always returns the complete list.
+
 ```sh
 tangguardctl device create workstation --disabled --reason "Awaiting installation"
 tangguardctl device source add workstation 192.0.2.15/32

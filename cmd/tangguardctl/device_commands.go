@@ -74,6 +74,8 @@ func newDeviceCommand(runDevice deviceRunner, runPurge purgeRunner) *cobra.Comma
 			f.StringArrayVar(&r.Sources, "allow-source", nil, "Allow source `CIDR` (repeat for up to 32 networks)")
 		}
 		switch action {
+		case "list":
+			f.BoolVar(&o.wide, "wide", false, "Include allowed sources, device IDs and disable reasons in text output")
 		case "create":
 			f.BoolVar(&r.Disabled, "disabled", false, "Provision keys without a policy, sources or binding instructions")
 			f.BoolVar(&r.IfAbsent, "if-not-exists", false, "Accept an existing registration with identical settings")
@@ -136,7 +138,8 @@ server to generate Clevis instructions.
 
   # Prepare keys without enabling recovery
   tangguardctl device create spare --disabled`
-	add(device, "list", "List devices, health and recovery state", " --json", 0)
+	list := add(device, "list", "List devices, health and recovery state", " --wide", 0)
+	list.Long = list.Short + ". DENIED counts blocked sources. Use --wide to see allowed networks."
 	add(device, "inspect NAME", "Show device details and recovery state", " laptop", 1)
 	add(device, "rename NAME NEW_NAME", "Change a name without changing keys or the device URL", " laptop notebook", 2)
 	add(device, "disable NAME", "Block recovery and advertisements, cancel requests and clear denials", " laptop --reason 'Retired'", 1)

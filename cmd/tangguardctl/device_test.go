@@ -34,6 +34,23 @@ func parseDevice(args []string) (r storage.Request, o options, ok bool) {
 	return
 }
 
+func TestWideList(t *testing.T) {
+	res := admin.Response{Devices: []storage.Device{
+		{Name: "short", ID: "first", Policy: "manual", Sources: []string{"192.0.2.1/32", "2001:db8::1/128"}},
+		{Name: "longer-device-name", ID: "second"},
+	}}
+	var out bytes.Buffer
+	if err := writeDevices(&out, "list", res, options{wide: true}); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(out.String(), "\n")
+	if !strings.Contains(lines[1], "192.0.2.1/32, 2001:db8::1/128") ||
+		strings.Index(lines[0], "DEVICE ID") != strings.Index(lines[1], "first") ||
+		strings.Index(lines[0], "DEVICE ID") != strings.Index(lines[2], "second") {
+		t.Fatal(out.String())
+	}
+}
+
 func TestRejectedSourceHints(t *testing.T) {
 	for _, tc := range []struct {
 		sources string
@@ -108,7 +125,7 @@ func TestAuthorizationOutput(t *testing.T) {
 		t.Fatal(out.String(), err)
 	}
 	out.Reset()
-	if err := writeDevices(&out, "list", res, options{}); err != nil || !strings.Contains(out.String(), "\tdenied\t0\t1\t") || strings.Contains(out.String(), "operator") {
+	if err := writeDevices(&out, "list", res, options{}); err != nil || !strings.Contains(strings.Join(strings.Fields(out.String()), " "), "denied 0 1") || strings.Contains(out.String(), "operator") {
 		t.Fatal(out.String(), err)
 	}
 	out.Reset()
