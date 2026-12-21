@@ -5,7 +5,7 @@ on:
     inputs:
       version:
         description: Alpha version without v
-        default: 0.1.0-alpha.1
+        default: 0.1.0-alpha.2
         required: true
         type: string
       snapshot:
@@ -17,6 +17,10 @@ on:
       approval:
         description: Promotion only — reviewed SHA256SUMS digest from the build summary
         type: string
+      resume:
+        description: Continue an already published immutable prerelease with the same approved candidate
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -26,6 +30,7 @@ env:
   TG_VERSION: ${{ inputs.version }}
   CANDIDATE: ${{ inputs.candidate }}
   APPROVAL: ${{ inputs.approval }}
+  RESUME: ${{ inputs.resume }}
   TANGGUARD_DEBIAN_SNAPSHOT: ${{ inputs.snapshot }}
 
 jobs:
@@ -48,6 +53,7 @@ jobs:
           gh api "$repo/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA" |
             jq -e '.workflow_runs[0].conclusion == "success"'
           if [[ -z $CANDIDATE ]]; then
+            test "$RESUME" = false
             test -z "$APPROVAL"
             [[ -z $TANGGUARD_DEBIAN_SNAPSHOT || $TANGGUARD_DEBIAN_SNAPSHOT =~ ^[0-9]{8}T[0-9]{6}Z$ ]]
           else

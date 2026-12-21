@@ -257,7 +257,7 @@ Never substitute a newer revision or bypass signature failures.
 
 ### Qualification
 
-For alpha candidates export `TG_VERSION=0.1.0-alpha.1` before
+For alpha candidates export `TG_VERSION=0.1.0-alpha.2` before
 `./scripts/dev runtime-check` and retain it through `source-archive` and
 `source-verify`. Use a clean committed tree. The image labels and version
 command identify the same Git commit; the application archive records
@@ -281,7 +281,7 @@ for stable releases. The [stable release gates](https://github.com/tangguard/tan
 remain separate.
 
 1. In Actions choose **Server alpha → Run workflow → main**. Set version
-   `0.1.0-alpha.1`, leaving candidate and approval empty. Supply a reviewed
+   `0.1.0-alpha.2`, leaving candidate and approval empty and resume off. Supply a reviewed
    Debian snapshot timestamp if live indices lack historical revisions
    (see above). This run cannot publish. Do not rerun individual jobs:
    start a fresh run after failures. Treat all public Actions downloads
@@ -326,7 +326,7 @@ remain separate.
 
    ```sh
    gh run download "$RUN" --dir candidate --pattern 'linux-*'
-   TG_VERSION=0.1.0-alpha.1 GITHUB_RUN_ID="$RUN" GITHUB_SHA="$(git rev-parse HEAD)" \
+   TG_VERSION=0.1.0-alpha.2 GITHUB_RUN_ID="$RUN" GITHUB_SHA="$(git rev-parse HEAD)" \
      CANDIDATE='' GITHUB_STEP_SUMMARY=/dev/stdout python3 -IB scripts/release/alpha.py
    gh api repos/tangguard/tangguard/immutable-releases
    ```
@@ -352,13 +352,15 @@ remain separate.
    GHCR before copying any runtime image. It checks anonymous index and
    platform retrieval by digest before advancing `alpha`. No `latest` tag.
 4. As an independent tester, verify
-   `gh release verify v0.1.0-alpha.1`, download the assets, check
-   `gh release verify-asset v0.1.0-alpha.1 SHA256SUMS` and
+   `gh release verify v0.1.0-alpha.2`, download the assets, check
+   `gh release verify-asset v0.1.0-alpha.2 SHA256SUMS` and
    `sha256sum --strict -c SHA256SUMS`. Use an unauthenticated client to
    download the [matching GHCR source bundle](alpha.md#get-the-image) and pull
    `ghcr.io/tangguard/tangguard@sha256:<sha256 of oci-index.json>` on both
-   platforms. Record access and results under [TG-015](https://github.com/tangguard/tangguard/issues/102).
+   platforms. Record access and results under [Alpha 2](https://github.com/tangguard/tangguard/issues/130).
    Preserve release assets and matching source for as long as images are supplied.
+
+### Continue a partial promotion
 
 GitHub and GHCR have no shared transaction. A failure may leave a draft,
 public SHA/version tags or a published prerelease without a channel
@@ -367,6 +369,24 @@ an issued release or repoint its version. If attestation verification
 fails, hold distribution and investigate. A corrected build needs a new
 commit and version. Only `alpha` moves; GHCR tags are mutable by registry
 administrators, so deployments should prefer the verified digest.
+
+The workflow retries only GitHub's exact missing-attestation response for
+the expected tag and commit, for up to 120 seconds of backoff. Other errors
+stop immediately. After a stop, verify the cause and review the public
+release, tag, signed checksums, anonymous downloads and registry tags.
+Do not resume drafts, expired artifacts, a changed main SHA, failed signatures
+or unexplained differences. Never use a fresh candidate to fill a gap.
+
+For an already published immutable prerelease, after the issue clears and
+the owner confirms continuation, **dispatch a new run** with `resume` enabled,
+the original successful build ID, version and approved digest; leave snapshot
+empty. All normal gates still apply. The workflow never creates or edits the
+release in this mode. It requires the exact tag commit and asset set, verifies
+the release and `SHA256SUMS` attestations and compares every anonymous asset.
+The only allowed existing tags are a prefix of `<version>-source`, `sha-<commit>`,
+`<version>`, then `alpha` (which may still point to an older version). Existing
+source files and runtime indexes must match. Only missing steps are published;
+the complete multi-platform pull by digest is repeated. Finish step 4 above.
 
 Maintenance: Dependabot monitors pinned GitHub actions. Rehearse artifact
 transport after runner, Skopeo, CLI, scanner or action changes. Disable

@@ -18,7 +18,11 @@ for asset in SHA256SUMS oci-index.json; do
         --signer-workflow "$repo/.github/workflows/alpha.yml" --deny-self-hosted-runners
 done
 gh api "repos/$repo/branches/main" | jq -e --arg sha "$GITHUB_SHA" '.commit.sha == $sha'
-gh api "repos/$repo/git/matching-refs/tags/$tag" | jq -e 'length == 0'
+if [[ ${RESUME:?} == false ]]; then
+    gh api "repos/$repo/git/matching-refs/tags/$tag" | jq -e 'length == 0'
+else
+    test "$RESUME" = true
+fi
 auth="$RUNNER_TEMP/auth.json"
 trap 'rm -f "$auth"' EXIT
 printf '%s' "$GH_TOKEN" | skopeo login --authfile "$auth" --username "$GITHUB_ACTOR" --password-stdin ghcr.io
@@ -28,15 +32,37 @@ public() {
     gh api "$package" | jq -e '.visibility == "public" and .repository.full_name == "tangguard/tangguard"'
 }
 public
-skopeo list-tags --authfile "$auth" "docker://$image" > tags.json
-jq -e --arg tag "$TG_VERSION" --arg sha "$sha" \
-    '.Tags | all(. != $tag and . != $sha and . != ($tag + "-source"))' tags.json
-if jq -e '.Tags | index("alpha") != null' tags.json >/dev/null; then
+refresh() {
+    skopeo list-tags --authfile "$auth" "docker://$image" > tags.json
+    jq -e '.Tags | type == "array" and all(type == "string")' tags.json >/dev/null
+}
+exists() {
+    jq -e --arg name "$1" '.Tags | index($name) != null' tags.json >/dev/null
+}
+match_index() {
+    skopeo inspect --no-creds --raw "docker://$image:$1" | cmp - assets/oci-index.json
+}
+source_tag=$TG_VERSION-source
+refresh
+# Only a prefix of source -> revision -> version -> channel is resumable.
+if exists "$source_tag"; then test "$RESUME" = true; fi
+if exists "$sha"; then exists "$source_tag"; match_index "$sha"; fi
+if exists "$TG_VERSION"; then exists "$sha"; match_index "$TG_VERSION"; fi
+check_channel() {
+    if ! exists alpha; then return; fi
     previous=$(skopeo inspect --authfile "$auth" "docker://$image:alpha" |
         jq -er '.Labels["org.opencontainers.image.version"]')
+    if [[ $previous == "$TG_VERSION" ]]; then
+        test "$RESUME" = true
+        exists "$TG_VERSION"
+        match_index alpha
+        return
+    fi
     [[ $previous =~ ^0\.1\.0-alpha\.([1-9][0-9]{0,5})$ ]]
     (( ${TG_VERSION##*.} > BASH_REMATCH[1] ))
-fi
+}
+check_channel
+if [[ $RESUME == false ]]; then
 cat >notes <<EOF
 Experimental, not for production. Before evaluating a non-production encrypted
 volume, verify independent passphrase recovery, current backups and console access.
@@ -45,6 +71,9 @@ storage formats and upgrade procedures may change.
 
 Standalone source-restricted Tang recovery with local CLI approval and denial.
 External backends and Home Assistant are not included. Linux AMD64 and ARM64.
+For fresh UAT installations, run the image without arguments for setup.
+Initialization generates Quadlets, Compose, host wrappers and shell completions.
+Try \`tangguardctl device create --help\` for policy and network examples.
 
 **Breaking configuration change since Alpha 1:** Remove \`recovery.public_url\`
 from config.yaml before starting. Set \`TANGGUARD_PUBLIC_URL\` in instance.env
@@ -66,30 +95,66 @@ gh release create "$tag" --draft --prerelease --target "$GITHUB_SHA" \
 gh release download "$tag" --dir retrieved
 cmp assets/SHA256SUMS retrieved/SHA256SUMS
 (cd retrieved && sha256sum --strict -c SHA256SUMS)
+gh release edit "$tag" --draft=false --prerelease --latest=false
+fi
+
+verify_release() {
+    local delay message
+    for delay in 0 2 4 8 16 30 60; do
+        if (( delay )); then sleep "$delay"; fi
+        if message=$(gh release verify "$tag" 2>&1); then
+            printf '%s\n' "$message"
+            return 0
+        fi
+        printf '%s\n' "$message" >&2
+        # Only the observed indexing delay is retryable, never a bad signature.
+        [[ $message == "no attestations for tag $tag (sha1:$GITHUB_SHA)" ]] || return 1
+    done
+    return 1
+}
 publish() {
     public
+    refresh
+    if [[ $1 == alpha ]]; then
+        check_channel
+        if exists alpha && [[ $previous == "$TG_VERSION" ]]; then return; fi
+    elif exists "$1"; then
+        test "$RESUME" = true
+        match_index "$1"
+        return
+    fi
     skopeo copy --authfile "$auth" --all --preserve-digests oci:image:alpha "docker://$image:$1"
-    skopeo inspect --no-creds --raw "docker://$image:$1" | cmp - assets/oci-index.json
+    match_index "$1"
 }
 # Make signed assets and matching source anonymously retrievable before
 # sending any executable image. Never substitute the workflow token here.
-gh release edit "$tag" --draft=false --prerelease --latest=false
-gh api "repos/$repo/releases/tags/$tag" | jq -e '.immutable and .prerelease and (.draft | not)'
-gh release verify "$tag"
+gh api "repos/$repo/git/ref/tags/$tag" | jq -e --arg sha "$GITHUB_SHA" \
+    '.object.type == "commit" and .object.sha == $sha'
+gh api "repos/$repo/releases/tags/$tag" | jq -e --arg sha "$GITHUB_SHA" --arg tag "$tag" \
+    '.immutable == true and .prerelease == true and .draft == false and .tag_name == $tag
+     and .target_commitish == $sha
+     and ([.assets[].name] | sort) == ($ARGS.positional | map(ltrimstr("assets/")) | sort)' \
+    --args assets/*
+verify_release
+(cd assets && gh release verify-asset "$tag" SHA256SUMS)
 for asset in assets/*; do
     curl -fsSL --retry 4 --retry-all-errors "https://github.com/$repo/releases/download/$tag/${asset##*/}" |
         cmp - "$asset"
 done
 public
-printf 'FROM scratch\nCOPY . /source/\n' |
-    docker build --provenance=false -f - -t localhost/tg-source:alpha assets
-skopeo copy --authfile "$auth" docker-daemon:localhost/tg-source:alpha "docker://$image:$TG_VERSION-source"
-skopeo copy --src-no-creds "docker://$image:$TG_VERSION-source" docker-daemon:localhost/tg-source:check
+refresh
+if exists "$source_tag"; then
+    test "$RESUME" = true
+else
+    printf 'FROM scratch\nCOPY . /source/\n' |
+        docker build --provenance=false -f - -t localhost/tg-source:alpha assets
+    skopeo copy --authfile "$auth" docker-daemon:localhost/tg-source:alpha "docker://$image:$source_tag"
+fi
+skopeo copy --src-no-creds "docker://$image:$source_tag" docker-daemon:localhost/tg-source:check
 container=$(docker create localhost/tg-source:check /not-executed)
 docker cp "$container:/source" source-check
 docker rm "$container"
-cmp assets/SHA256SUMS source-check/SHA256SUMS
-(cd source-check && sha256sum --strict -c SHA256SUMS)
+diff -qr --no-dereference assets source-check
 publish "$sha"
 skopeo copy --src-no-creds --all --preserve-digests "docker://$image@$digest" oci:check:alpha
 publish "$TG_VERSION"
