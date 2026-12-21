@@ -13,6 +13,9 @@ import (
 )
 
 func main() {
+	// Cobra can append completion errors to a shell-selected file. Never
+	// open that path under the CLI's privileges (including inside a container).
+	_ = os.Unsetenv("BASH_COMP_DEBUG_FILE")
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 

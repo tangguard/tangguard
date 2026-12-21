@@ -29,7 +29,6 @@ func parseDevice(args []string) (r storage.Request, o options, ok bool) {
 		r, o, ok = req, opts, true
 		return 0
 	}, nil)
-	cmd.CompletionOptions.DisableDefaultCmd = true
 	strictFlags(cmd)
 	execute(cmd, args, io.Discard, io.Discard)
 	return

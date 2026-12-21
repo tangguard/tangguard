@@ -26,7 +26,8 @@ For each admission add a record here or link a version-controlled record in the 
 [Administrator approval](https://github.com/tangguard/tangguard/issues/126#issuecomment-7905516750), 2026-12-21.
 Tier 2, CLI only: Cobra v1.10.2 and pflag v1.1.0. See the [review](research/cli-cobra.md)
 for the approved graph, provenance, scope and update conditions. Pins and
-checksums are in `go.mod` and `go.sum`. Check binary scope with `scripts/check-linkage`.
+checksums are in `go.mod` and `go.sum`. The [scope amendment](https://github.com/tangguard/tangguard/issues/126#issuecomment-7906409326)
+permits bundled shell completion for commands and flags. Check binary scope with `scripts/check-linkage`.
 
 ### TG-004D Trivy — experimental alpha evidence
 

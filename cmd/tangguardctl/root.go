@@ -20,6 +20,14 @@ var errUsage = errors.New("invalid arguments")
 
 func run(args []string, out, diag io.Writer) int {
 	root := newRoot()
+	// Cobra captures the script writer when it constructs these commands.
+	root.SetOut(out)
+	root.InitDefaultCompletionCmd()
+	// Make the group runnable so Cobra checks NoArgs for unknown shells
+	// instead of reporting success and printing help.
+	completion, _, _ := root.Find([]string{"completion"})
+	completion.RunE = showHelp
+	strictFlags(root)
 	return execute(root, args, out, diag)
 }
 
@@ -36,16 +44,16 @@ func execute(root *cobra.Command, args []string, out, diag io.Writer) int {
 		_ = root.Help()
 		return 2
 	}
-	// DisableDefaultCmd alone leaves Cobra's hidden completion protocol live.
-	// Only command names or a standalone help flag can start an invocation.
-	if args[0] == cobra.ShellCompRequestCmd || args[0] == cobra.ShellCompNoDescRequestCmd ||
-		(strings.HasPrefix(args[0], "-") && !(len(args) == 1 && (args[0] == "-h" || args[0] == "--help"))) {
+	if strings.HasPrefix(args[0], "-") && !(len(args) == 1 && (args[0] == "-h" || args[0] == "--help")) {
 		return usageError(root, diag)
 	}
-	for _, arg := range args {
-		// In particular, --help=false must never execute a mutation.
-		if arg == "" || arg == "--" || (strings.HasPrefix(arg, "-") && strings.Contains(arg, "=")) {
-			return usageError(root, diag)
+	// The completion protocol passes partial words, including "" and "--".
+	if args[0] != cobra.ShellCompRequestCmd && args[0] != cobra.ShellCompNoDescRequestCmd {
+		for _, arg := range args {
+			// In particular, --help=false must never execute a mutation.
+			if arg == "" || arg == "--" || (strings.HasPrefix(arg, "-") && strings.Contains(arg, "=")) {
+				return usageError(root, diag)
+			}
 		}
 	}
 	root.SetArgs(args)
@@ -115,6 +123,8 @@ func socketFlag(cmd *cobra.Command, value *string) {
 	cmd.Flags().StringVar(value, "socket", config.Defaults().Admin.Socket, "Use this absolute administration socket `PATH`")
 }
 
+func showHelp(c *cobra.Command, _ []string) error { return c.Help() }
+
 func group(name, short string) *cobra.Command {
 	return &cobra.Command{Use: name, Short: short,
 		Args: func(c *cobra.Command, args []string) error {
@@ -129,7 +139,7 @@ func group(name, short string) *cobra.Command {
 			}
 			return errUsage
 		},
-		RunE: func(c *cobra.Command, _ []string) error { return c.Help() }}
+		RunE: showHelp}
 }
 
 func addGroup(parent *cobra.Command, id, title string, children ...*cobra.Command) {
@@ -143,7 +153,7 @@ func addGroup(parent *cobra.Command, id, title string, children ...*cobra.Comman
 func newRoot() *cobra.Command {
 	root := group("tangguardctl", "Administer TangGuard network-bound disk recovery")
 	root.SilenceUsage, root.SilenceErrors = true, true
-	root.CompletionOptions.DisableDefaultCmd = true
+	root.CompletionOptions.SetDefaultShellCompDirective(cobra.ShellCompDirectiveNoFileComp)
 	root.Example = `  tangguardctl init
   tangguardctl status
   tangguardctl device list
@@ -191,7 +201,7 @@ func newRoot() *cobra.Command {
 	addGroup(root, "admin", "Administration:", cfg, store, newDeviceCommand(deviceCommand, purgeCommand))
 	addGroup(root, "info", "Additional commands:", v)
 	root.SetHelpCommandGroupID("info")
-	strictFlags(root)
+	root.SetCompletionCommandGroupID("info")
 	return root
 }
 

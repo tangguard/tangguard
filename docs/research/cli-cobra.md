@@ -15,8 +15,8 @@ shared flags and examples. Cobra can derive contextual help from the same
 command tree used for execution. That benefit justifies two linked modules
 if we retain TangGuard's validation and output contracts.
 
-Scope: `cmd/tangguardctl` only. No daemon or worker imports, Viper, shell
-completion, generated documentation packages or new configuration sources.
+Scope: `cmd/tangguardctl` only, including [static shell completion](https://github.com/tangguard/tangguard/issues/126#issuecomment-7906409326).
+No daemon or worker imports, Viper, generated documentation packages or new configuration sources.
 The CLI runs with the operator's privileges. It can reach the same-UID
 administration socket, initialize storage and request irreversible key
 deletion. Dependencies share that authority, including access to arguments,
@@ -84,10 +84,10 @@ rebuild affected binaries after fixes.
   forms before side effects. Keep exact commands, strict positional counts,
   explicit purge confirmations and duplicate rejection. Use `StringArray`
   for repeated CIDRs so commas do not introduce additional sources.
-- `CompletionOptions.DisableDefaultCmd` removed `completion` but still
-  accepted `__complete` and `__completeNoDesc`. Reject both hidden command
-  paths before dispatch. Avoid completion hooks, including Cobra's
-  `BASH_COMP_DEBUG_FILE` output path.
+- Use Cobra's bundled `completion`, `__complete` and `__completeNoDesc`
+  for command and flag names only. Suppress file suggestions and disable
+  Cobra's `BASH_COMP_DEBUG_FILE` output in the CLI. Never query the daemon
+  or read installation data for suggestions.
 - Construct a fresh command tree per invocation. Keep help local and
   side-effect free. Silence automatic error/usage output, control both
   streams, preserve exit codes 0/1/2 and JSON contracts, and avoid reflecting

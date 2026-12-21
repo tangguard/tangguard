@@ -21,6 +21,22 @@ Use exact command names and separate flag values with a space. Repeat
 `--allow-source` for multiple CIDRs. Help goes to stdout; invalid usage
 goes to stderr with exit 2. Operational errors exit 1.
 
+## Optional shell completion
+
+When `tangguardctl` is on your shell's PATH, use `tangguardctl completion`
+to list supported shells. For example, with Bash and `bash-completion`
+installed, load suggestions for this session:
+
+```bash
+source <(tangguardctl completion bash)
+```
+
+For other shells, run `tangguardctl completion SHELL --help` with `zsh`,
+`fish` or `powershell` in place of `SHELL`. Completion suggests
+command and flag names without contacting the server or listing devices.
+The scripts invoke `tangguardctl` by name; they do not automatically complete
+arguments after `podman exec` or `docker compose exec`.
+
 ## Start and check the server
 
 Start the daemon with the independently recorded `TANGGUARD_INSTANCE_ID`, read-only YAML and private writable data directory. It holds the instance lock until shutdown. Prepare `/run/tangguard` as the service UID, mode 0700 (e.g. systemd `RuntimeDirectory=tangguard` and `RuntimeDirectoryMode=0700`). Keep ancestor directories trusted. A custom `admin.socket` requires the same private parent under `/run/tangguard`. Use `--socket /absolute/path` on the CLI for non-default paths.

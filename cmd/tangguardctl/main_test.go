@@ -29,9 +29,38 @@ func TestContextualHelp(t *testing.T) {
 	} {
 		var out, diag bytes.Buffer
 		code := run(strings.Fields(tc.args), &out, &diag)
-		if code != 0 || diag.Len() != 0 || !strings.Contains(out.String(), tc.want) || strings.Contains(out.String(), "completion") {
+		if code != 0 || diag.Len() != 0 || !strings.Contains(out.String(), tc.want) {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", tc.args, code, out.String(), diag.String())
 		}
+	}
+}
+
+func TestStaticCompletion(t *testing.T) {
+	for _, shell := range []string{"bash", "zsh", "fish", "powershell"} {
+		var out, diag bytes.Buffer
+		if code := run([]string{"completion", shell}, &out, &diag); code != 0 || diag.Len() != 0 ||
+			!strings.Contains(out.String(), "tangguardctl") || !strings.Contains(out.String(), "__complete") {
+			t.Errorf("%s: exit %d, stderr %q", shell, code, diag.String())
+		}
+	}
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"__complete", "device", "requests", ""}, "approve\t"},
+		{[]string{"__completeNoDesc", "device", "create", "nas", "--"}, "--allow-source\n"},
+		{[]string{"__completeNoDesc", "device", "inspect", ""}, ":4\n"},
+		{[]string{"__completeNoDesc", "init", dir, ""}, ":4\n"},
+	} {
+		var out, diag bytes.Buffer
+		if code := run(tc.args, &out, &diag); code != 0 || !strings.Contains(out.String(), tc.want) ||
+			!strings.HasSuffix(out.String(), ":4\n") {
+			t.Errorf("%q: exit %d, stdout %q, stderr %q", tc.args, code, out.String(), diag.String())
+		}
+	}
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
+		t.Fatal(files, err)
 	}
 }
 
@@ -45,13 +74,12 @@ func TestCommandSuggestionDoesNotExecute(t *testing.T) {
 
 func TestHelpCannotInitializeStorage(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BASH_COMP_DEBUG_FILE", filepath.Join(dir, "debug"))
 	for _, args := range [][]string{
 		{"init", dir, "--help=false"}, {"init", dir, "-h=false"},
 		{"init", dir, "--public-url", "--help"}, {"init", dir, "--json", "--json"},
 		{"init", dir, "--no-deployment", "--public-url", "http://example.org"},
 		{"init", dir, "--host-directory", dir, "--no-deployment"},
-		{"completion", "bash"}, {"__complete", "init", "x"}, {"__completeNoDesc", "init", "x"},
+		{"completion", "unsupported"}, {"init", dir, ""},
 		{"device", "purge", "nas", "--reason", "--help"},
 		{"device", "disable", "nas", "--reason", "canary", "--reason", "second"},
 		{"device", "requests", "app", "nas", "A7K2M9W4RQ"},
