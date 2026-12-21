@@ -39,7 +39,8 @@ type Listener struct {
 }
 
 type Recovery struct {
-	Listener       `yaml:",inline"`
+	Listen         string   `yaml:"listen"`
+	PublicURL      string   `yaml:"-"` // Daemon environment only.
 	TrustedProxies []string `yaml:"trusted_proxies"`
 }
 

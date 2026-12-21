@@ -86,9 +86,6 @@ func storageCommand(args []string, out, diag io.Writer) int {
 					return storage.ErrUnsafe
 				}
 				if origin == "" {
-					origin = f.Recovery.PublicURL
-				}
-				if origin == "" {
 					origin = "http://127.0.0.1:9090"
 				}
 				if err := f.Recovery.CheckPublicURL(origin); err != nil {

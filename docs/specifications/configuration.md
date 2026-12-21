@@ -25,11 +25,13 @@ After editing the environment restart the Quadlet or recreate the Compose
 container. Keep the old address reachable until all clients have moved.
 
 With no origin, registrations, decisions and recovery still work. The CLI
-reports the device path but cannot generate a binding. Alpha 1's
-`recovery.public_url` is accepted as a deprecated fallback only when the
-environment variable is unset. An explicitly empty variable disables binding
-output. Both startup and online `config check` validate the effective origin;
-offline `config validate` only validates the YAML, including any legacy value.
+reports the device path but cannot generate a binding. An empty variable
+has the same effect as an unset one. Startup and online `config check`
+validate the daemon environment; offline `config validate` checks only YAML.
+
+**Breaking change since Alpha 1:** Remove `recovery.public_url` from YAML.
+To keep generating the same binding instructions, set `TANGGUARD_PUBLIC_URL`
+to its previous value. The old key is rejected even when the variable is set.
 
 ## What goes in the file
 

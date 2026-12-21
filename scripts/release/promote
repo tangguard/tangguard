@@ -46,6 +46,11 @@ storage formats and upgrade procedures may change.
 Standalone source-restricted Tang recovery with local CLI approval and denial.
 External backends and Home Assistant are not included. Linux AMD64 and ARM64.
 
+**Breaking configuration change since Alpha 1:** Remove \`recovery.public_url\`
+from config.yaml before starting. Set \`TANGGUARD_PUBLIC_URL\` in instance.env
+or the daemon environment to generate Clevis binding instructions. Existing
+bindings still use their original address; keep it reachable.
+
     $image@$digest
 
 [Installation, binding and recovery checks](https://github.com/$repo/blob/$tag/docs/alpha.md)

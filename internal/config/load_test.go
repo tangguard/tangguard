@@ -9,7 +9,7 @@ import (
 )
 
 const minimal = `version: 1
-recovery: {listen: ":9090", public_url: "http://example.org"}
+recovery: {listen: ":9090"}
 policies: {automation: {approval: {mode: none}}}
 `
 
@@ -33,11 +33,11 @@ func TestDeploymentOrigin(t *testing.T) {
 		{`{}`, "http://private/", false},
 		{`{}`, "https://private", false},
 		{`{trusted_proxies: ["127.0.0.1/32"]}`, "https://example.org", true},
-		{`{public_url: "http://old.example"}`, "http://new.example", true},
-		{`{public_url: "http://old.example"}`, "", true},
+		{`{public_url: "http://private"}`, "http://new.example", false},
+		{`{public_url: "http://private"}`, "", false},
 	} {
 		t.Setenv(PublicURLEnv, tc.origin)
-		raw := strings.Replace(minimal, `{listen: ":9090", public_url: "http://example.org"}`, tc.recovery, 1)
+		raw := strings.Replace(minimal, `{listen: ":9090"}`, tc.recovery, 1)
 		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -77,7 +77,6 @@ func TestStrictYAML(t *testing.T) {
 		"deep":            minimal + "extra: " + strings.Repeat("[", 2000) + strings.Repeat("]", 2000),
 		"empty proxies":   strings.Replace(minimal, "listen:", "trusted_proxies: [], listen:", 1),
 		"empty listener":  strings.Replace(minimal, ":9090", "", 1),
-		"empty origin":    strings.Replace(minimal, "http://example.org", "", 1),
 		"malformed":       minimal + "private: [",
 	} {
 		t.Run(name, func(t *testing.T) {

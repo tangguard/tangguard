@@ -40,7 +40,6 @@ def trial(root, distro, image, previous):
     config.write_text("""version: 1
 recovery:
   listen: ":19090"
-  public_url: "http://10.0.2.2:19090"
 policies:
   automatic: {approval: {mode: none}}
   manual: {approval: {mode: required}}
@@ -54,7 +53,7 @@ policies:
         pod("run", "-d", "--name", name, *BASE, *USER, "--network=container:" + runner,
             "--read-only", "--read-only-tmpfs=false", "--tmpfs", "/run:rw,noexec,nosuid,nodev,size=1m,tmpcopyup",
             "-v", f"{install}/data:/var/lib/tangguard:Z", "-v", f"{config}:/etc/tangguard/config.yaml:ro,Z",
-            "-e", "TANGGUARD_INSTANCE_ID=" + pin, tag)
+            "-e", "TANGGUARD_INSTANCE_ID=" + pin, "-e", "TANGGUARD_PUBLIC_URL=http://10.0.2.2:19090", tag)
         for _ in range(25):
             try:
                 if json.loads(pod("exec", name, "tangguardctl", "status", "--json",

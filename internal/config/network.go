@@ -98,8 +98,10 @@ func (f File) validateListeners() error {
 			return invalid("recovery.trusted_proxies", "cannot trust an entire address family")
 		}
 	}
-	if r.PublicURL != "" && r.CheckPublicURL(r.PublicURL) != nil {
-		return invalid("recovery.public_url", "expected an HTTP origin or HTTPS with trusted proxies")
+	if r.PublicURL != "" {
+		if err := r.CheckPublicURL(r.PublicURL); err != nil {
+			return err
+		}
 	}
 	if f.Backend == nil {
 		return nil

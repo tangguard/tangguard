@@ -29,20 +29,18 @@ func ReadFile(path string) (File, error) {
 	return Load(in)
 }
 
-// ReadDeployment applies the one deployment-specific origin override after
+// ReadDeployment reads the optional advertised origin after
 // strict file validation. Offline config validate remains file-only.
 func ReadDeployment(path string) (File, error) {
 	f, err := ReadFile(path)
 	if err != nil {
 		return File{}, err
 	}
-	if origin, set := os.LookupEnv(PublicURLEnv); set {
-		if origin != "" {
-			if err := f.Recovery.CheckPublicURL(origin); err != nil {
-				return File{}, err
-			}
+	f.Recovery.PublicURL = os.Getenv(PublicURLEnv)
+	if f.Recovery.PublicURL != "" {
+		if err := f.Recovery.CheckPublicURL(f.Recovery.PublicURL); err != nil {
+			return File{}, err
 		}
-		f.Recovery.PublicURL = origin
 	}
 	return f, nil
 }
@@ -123,10 +121,6 @@ func checkNode(n *yaml.Node, field string, depth int) error {
 	}
 	if n.Kind == yaml.ScalarNode {
 		switch field {
-		case "public_url":
-			if n.Value == "" {
-				return invalid(field, "expected a nonempty origin")
-			}
 		case "version", "max_recoveries":
 			if n.Style == 0 && decimal.MatchString(n.Value) {
 				return nil
@@ -158,6 +152,9 @@ func checkNode(n *yaml.Node, field string, depth int) error {
 				return err
 			}
 			seen[key.Value] = true
+			if depth == 1 && field == "recovery" && key.Value == "public_url" {
+				return invalid("recovery.public_url", "no longer supported; remove this key and set TANGGUARD_PUBLIC_URL in instance.env or the daemon environment instead")
+			}
 			if err := checkNode(n.Content[i+1], key.Value, depth+1); err != nil {
 				return err
 			}
