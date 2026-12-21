@@ -38,6 +38,16 @@ WATCHED = {Path(p) for p in ARTIFACTS | {STATUS}}
 PARENTS = {parent for path in WATCHED for parent in path.parents}
 
 
+def required_files(manifest):
+    # Only the two immutable Alpha 1 images predate the Cobra CLI.
+    if manifest in {
+        "sha256:eee8538297dfac183e9b645914230b41f876beb12624a8867e9357b37f06b45a",
+        "sha256:906a2e796920f6f1b687a9a24c6c2ac8ddf2941f3f9a24c970e774e240995c75",
+    }:
+        return ARTIFACTS - {"usr/share/doc/tangguard/LICENSE-cobra", "usr/share/doc/tangguard/LICENSE-pflag"}
+    return ARTIFACTS
+
+
 def check(condition, message):
     if not condition:
         raise ValueError(message)
@@ -215,7 +225,7 @@ def inventory(layout, arch, expected_layers, *, visit=None):
             files[name] = dict(path="/" + name, digest=sha, layer=ident, state="installed")
             artifacts.append(files[name])
     check(active, "missing dpkg status")
-    check(files.keys() == ARTIFACTS, "missing required application files")
+    check(files.keys() == required_files(descriptor["digest"]), "missing required application files")
     return dict(
         schema_version=1,
         image=dict(platform="linux/" + arch, digest=descriptor["digest"], layers=layers),
