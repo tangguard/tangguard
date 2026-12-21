@@ -53,7 +53,22 @@ func (d Device) validState(schema int) bool {
 func (s *Store) changeDevice(ctx context.Context, f config.File, ds []Device, d *Device, r Request) ([]Device, bool, error) {
 	before := *d
 	op := r.Action
-	switch r.Action {
+	if r.NewName != "" {
+		d.Name = r.NewName
+	}
+	if r.Policy != "" {
+		d.Policy = r.Policy
+	}
+	if len(r.Sources) > 0 && r.Action != "source.add" && r.Action != "source.remove" {
+		d.Sources = r.Sources
+	}
+	if r.Enabled != nil {
+		op = "disable"
+		if *r.Enabled {
+			op = "enable"
+		}
+	}
+	switch op {
 	case "disable":
 		if d.Enabled {
 			now := time.Now().UTC().Format(time.RFC3339Nano)
@@ -66,20 +81,11 @@ func (s *Store) changeDevice(ctx context.Context, f config.File, ds []Device, d 
 			d.Reason = r.Reason
 		}
 	case "enable":
-		if r.Policy != "" {
-			d.Policy = r.Policy
-		}
-		if len(r.Sources) > 0 {
-			d.Sources = r.Sources
-		}
-		if d.Enabled && (d.Policy != before.Policy || !slices.Equal(d.Sources, before.Sources)) {
+		if r.Action == "enable" && d.Enabled && (d.Policy != before.Policy || !slices.Equal(d.Sources, before.Sources)) {
 			return nil, false, ErrConflict
 		}
 		d.Enabled, d.DisabledAt, d.Reason = true, nil, nil
-	case "policy.set":
-		d.Policy = r.Policy
-	case "source.set":
-		d.Sources = r.Sources
+	case "policy.set", "source.set", "rename", "set":
 	case "source.add":
 		if !slices.Contains(d.Sources, r.Sources[0]) {
 			d.Sources = append(slices.Clone(d.Sources), r.Sources[0])
@@ -92,7 +98,8 @@ func (s *Store) changeDevice(ctx context.Context, f config.File, ds []Device, d 
 	default:
 		return nil, false, ErrRequest
 	}
-	if d.Enabled == before.Enabled && sameReason(d.Reason, before.Reason) && d.Policy == before.Policy && slices.Equal(d.Sources, before.Sources) {
+	eligibilityChanged := d.Enabled != before.Enabled || d.Policy != before.Policy || !slices.Equal(d.Sources, before.Sources)
+	if !eligibilityChanged && sameReason(d.Reason, before.Reason) && d.Name == before.Name {
 		return []Device{*d}, false, nil
 	}
 	if !d.validState(Schema) || validate(f, ds) != nil {
@@ -104,19 +111,22 @@ func (s *Store) changeDevice(ctx context.Context, f config.File, ds []Device, d 
 	src, _ := json.Marshal(d.Sources)
 	// No new admission while holding s.mu. Reap affected exchanges before
 	// publishing a restriction or making the device eligible for purge.
-	if before.Enabled {
+	if before.Enabled && eligibilityChanged {
 		s.workers.drain(d.ID)
+	}
+	if r.Action == "set" && before.Enabled == d.Enabled {
+		op = "set"
 	}
 	event := deviceEvent(op, d.ID, r.Reason)
 	edit := func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE devices SET enabled=?,disabled_at=?,disabled_reason=?,policy=?,sources=? WHERE id=?`, d.Enabled, d.DisabledAt, d.Reason, d.Policy, string(src), d.ID)
+		_, err := tx.Exec(`UPDATE devices SET name=?,enabled=?,disabled_at=?,disabled_reason=?,policy=?,sources=? WHERE id=?`, d.Name, d.Enabled, d.DisabledAt, d.Reason, d.Policy, string(src), d.ID)
 		return err
 	}
 	var err error
 	if op == "disable" {
 		d.AuthorizationChange = s.authorizationChange(d.ID)
 	}
-	if before.Enabled && s.authorization != nil && s.authorization.devices[d.ID] != nil {
+	if before.Enabled && eligibilityChanged && s.authorization != nil && s.authorization.devices[d.ID] != nil {
 		action := auth.Invalidate
 		if !d.Enabled {
 			action = auth.Disable

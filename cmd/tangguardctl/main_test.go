@@ -81,7 +81,7 @@ func TestHelpCannotInitializeStorage(t *testing.T) {
 		{"init", dir, "--host-directory", dir, "--no-deployment"},
 		{"completion", "unsupported"}, {"init", dir, ""},
 		{"device", "purge", "nas", "--reason", "--help"},
-		{"device", "disable", "nas", "--reason", "canary", "--reason", "second"},
+		{"device", "set", "nas", "--enabled", "false", "--reason", "canary", "--reason", "second"},
 		{"device", "requests", "app", "nas", "A7K2M9W4RQ"},
 		{"help", "canary"},
 	} {

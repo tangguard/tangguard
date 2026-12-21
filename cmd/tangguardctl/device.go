@@ -72,7 +72,11 @@ func deviceCommand(r storage.Request, o options, out, diag io.Writer) int {
 		}
 		return deviceError(out, diag, o.json, err)
 	}
-	if err = writeDevices(out, r.Action, res, o); err != nil {
+	action := r.Action
+	if r.Enabled != nil && *r.Enabled {
+		action = "enable"
+	}
+	if err = writeDevices(out, action, res, o); err != nil {
 		fmt.Fprintln(diag, "cannot write output")
 		return 1
 	}

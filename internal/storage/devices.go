@@ -76,6 +76,7 @@ type Request struct {
 	Action       string        `json:"action"`
 	Name         string        `json:"name,omitempty"`
 	NewName      string        `json:"new_name,omitempty"`
+	Enabled      *bool         `json:"enabled,omitempty"`
 	Disabled     bool          `json:"disabled,omitempty"`
 	Reason       *string       `json:"reason,omitempty"`
 	IfAbsent     bool          `json:"if_not_exists,omitempty"`
@@ -89,6 +90,9 @@ type Request struct {
 }
 
 func (r Request) Valid() bool {
+	if r.Enabled != nil && r.Action != "set" {
+		return false
+	}
 	if r.Action == "requests.list" || r.Action == "requests.approve" || r.Action == "requests.deny" {
 		if r.Confirmation != nil || r.Disabled || r.IfAbsent || r.NewName != "" || r.Policy != "" || len(r.Sources) != 0 || r.Source != "" || r.All {
 			return false
@@ -140,7 +144,15 @@ func (r Request) Valid() bool {
 		return r.NewName == "" && ((r.Disabled && r.Policy == "" && len(r.Sources) == 0) ||
 			(!r.Disabled && namePattern.MatchString(r.Policy) && len(r.Sources) > 0 && len(r.Sources) <= 32))
 	}
-	if r.Disabled || r.IfAbsent || len(r.Sources) > 32 || r.NewName != "" && r.Action != "rename" {
+	if r.Disabled || r.IfAbsent || len(r.Sources) > 32 {
+		return false
+	}
+	if r.Action == "set" {
+		return (r.Enabled != nil || r.NewName != "" || r.Policy != "" || len(r.Sources) > 0) &&
+			(r.NewName == "" || namePattern.MatchString(r.NewName)) &&
+			(r.Policy == "" || namePattern.MatchString(r.Policy))
+	}
+	if r.NewName != "" && r.Action != "rename" {
 		return false
 	}
 	switch r.Action {
@@ -404,7 +416,7 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 		if d.Name == r.Name {
 			found = d
 		}
-		if d.Name == r.NewName {
+		if d.Name == r.NewName && d.Name != r.Name {
 			return nil, false, ErrConflict
 		}
 	}
@@ -439,7 +451,8 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 	if r.Action == "denials.clear" {
 		return s.clearDenials(d, r)
 	}
-	if !d.Healthy && r.Action != "disable" {
+	disableOnly := r.Enabled != nil && !*r.Enabled && r.NewName == "" && r.Policy == "" && len(r.Sources) == 0
+	if !d.Healthy && r.Action != "disable" && !disableOnly {
 		return nil, false, ErrKeys
 	}
 	switch r.Action {
@@ -451,19 +464,6 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 		if !r.IfAbsent || d.Policy != r.Policy || d.Enabled == r.Disabled || (r.Disabled && !sameReason(d.Reason, r.Reason)) || !slices.Equal(d.Sources, r.Sources) {
 			return nil, false, ErrConflict
 		}
-	case "rename":
-		if ctx.Err() != nil {
-			return nil, false, ErrUncertain
-		}
-		d.Name = r.NewName
-		err = s.update(s.info.Revision, deviceEvent("rename", d.ID, r.Reason), func(tx *sql.Tx) error {
-			_, err := tx.Exec("UPDATE devices SET name=? WHERE id=?", d.Name, d.ID)
-			return err
-		})
-		if err != nil {
-			return nil, false, err
-		}
-		return []Device{d}, true, nil
 	default:
 		return s.changeDevice(ctx, f, ds, found, r)
 	}
