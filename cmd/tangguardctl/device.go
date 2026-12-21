@@ -19,7 +19,7 @@ import (
 type options struct {
 	socket, disk string
 	slot         *int
-	json         bool
+	json, wide   bool
 }
 
 type tangConfig struct {
@@ -147,20 +147,39 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 				Devices []storage.Device `json:"devices"`
 			}{1, res.Devices})
 		}
-		fmt.Fprintln(&text, "NAME\tENABLED\tPOLICY\tVERIFIED\tAUTHORIZATION\tPENDING\tDENIED IPS\tDEVICE ID\tDISABLE REASON")
+		table := tabwriter.NewWriter(&text, 0, 0, 2, ' ', 0)
+		fmt.Fprint(table, "NAME\tENABLED\tPOLICY\tVERIFIED\tAUTHORIZATION\tPENDING\tDENIED")
+		if o.wide {
+			fmt.Fprint(table, "\tALLOWED SOURCES\tDEVICE ID\tDISABLE REASON")
+		}
+		fmt.Fprintln(table)
 		for _, d := range res.Devices {
-			reason := "—"
-			if d.Reason != nil {
-				reason = *d.Reason
-			}
-			pending, denied := "—", "—"
+			pending, denied := "-", "-"
 			if a := d.Authorization; a != nil {
 				pending, denied = strconv.Itoa(a.PendingCount), strconv.Itoa(a.DeniedSources)
 				if a.DeviceWide {
 					denied = "ALL (legacy)"
 				}
 			}
-			fmt.Fprintf(&text, "%s\t%t\t%s\t%t\t%s\t%s\t%s\t%s\t%s\n", d.Name, d.Enabled, d.Policy, d.Healthy, authorizationLabel(d.Authorization), pending, denied, d.ID, reason)
+			policy := d.Policy
+			if policy == "" {
+				policy = "-"
+			}
+			fmt.Fprintf(table, "%s\t%t\t%s\t%t\t%s\t%s\t%s", d.Name, d.Enabled, policy, d.Healthy, authorizationLabel(d.Authorization), pending, denied)
+			if o.wide {
+				reason, sources := "-", "-"
+				if d.Reason != nil {
+					reason = *d.Reason
+				}
+				if len(d.Sources) > 0 {
+					sources = strings.Join(d.Sources, ", ")
+				}
+				fmt.Fprintf(table, "\t%s\t%s\t%s", sources, d.ID, reason)
+			}
+			fmt.Fprintln(table)
+		}
+		if err := table.Flush(); err != nil {
+			return err
 		}
 		for _, d := range res.Devices {
 			if d.Pending {
