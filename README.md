@@ -16,6 +16,9 @@ Check [Releases](https://github.com/tangguard/tangguard/releases) for a
 published prerelease. Use the installation guide from the matching tag;
 `main` may describe an image that is not yet available.
 
+[Verify a published image](docs/verification.md) from a trusted checkout
+with `./scripts/verify v0.1.0-alpha.2`. Use the printed digest to pin the image.
+
 Start with the [installation and disposable Clevis test](docs/alpha.md)
 for Podman Quadlet or Compose. Then follow the [volume binding and recovery checks](docs/alpha.md#evaluate-a-non-production-volume).
 Configuration, storage formats and upgrade procedures may change before stable release.

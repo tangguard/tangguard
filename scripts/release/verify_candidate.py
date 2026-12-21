@@ -18,7 +18,7 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import alpha
 import evidence
-from inventory import ARTIFACTS, check, verified_inventory
+from inventory import check, required_files, verified_inventory
 import sbom
 
 REPO = "tangguard/tangguard"
@@ -142,7 +142,8 @@ def application(root, revision, version):
 
 def verify_spdx(root, src):
     with tempfile.TemporaryDirectory(dir=root) as tmp:
-        files = {name: Path(tmp) / str(i) for i, name in enumerate(sorted(ARTIFACTS))}
+        manifest = json.loads((src / "redistribution.json").read_bytes())["image"]["digest"]
+        files = {name: Path(tmp) / str(i) for i, name in enumerate(sorted(required_files(manifest)))}
 
         def capture(stream, snapshot):
             with tarfile.open(fileobj=stream, mode="r|") as archive:
@@ -178,7 +179,6 @@ def verify(engine, runtime, run, root):
     ids = evidence.artifacts(metadata)
     (root / "run.json").write_bytes(alpha.encode(info))
     (root / "artifacts.json").write_bytes(alpha.encode(metadata))
-    print(f"Candidate {run}, {version}, {revision}, artifacts {ids}", flush=True)
     for item in metadata["artifacts"]:
         archive = root / (item["name"] + ".zip")
         with archive.open("xb") as out:
@@ -187,8 +187,15 @@ def verify(engine, runtime, run, root):
         unpack(archive, item, root / "candidate" / item["name"])
     digest, index = alpha.assemble(root / "candidate", root / "release", version, revision, run)
     attest(root, revision, run)
+    results = review(engine, runtime, root, revision, version, compare_native=mode != "build")
+    check(api("branches/main")["commit"]["sha"] == revision, "main has advanced")
+    check(evidence.artifacts(api(path + "/artifacts")) == ids, "artifact selection changed")
+    return dict(version=version, revision=revision, index=index, sha256sums=digest, run=run,
+                artifacts=ids, mode=mode, scans=results)
+
+
+def review(engine, runtime, root, revision, version, *, compare_native):
     application(root, revision, version)
-    print(f"Signed OCI index {index}; application sources match Git and go.sum.", flush=True)
     if not os.getenv("TANGGUARD_TRIVY_ARCHIVE"):
         arch = {"x86_64": "64bit", "aarch64": "ARM64"}[platform.machine()]
         url = f"https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-{arch}.tar.gz"
@@ -196,7 +203,6 @@ def verify(engine, runtime, run, root):
         subprocess.run(["curl", "-qfsSL", "--proto", "=https", "-o", root / "trivy.tar.gz", url], check=True)
     if subprocess.run([engine, "image", "inspect", sbom.BASE], stdout=subprocess.DEVNULL).returncode:
         subprocess.run([engine, "pull", sbom.BASE], check=True)
-    baseline = json.loads(Path(".github/alpha-baseline.json").read_bytes())
     results = {}
     for arch in ARCHES:
         src = root / "candidate" / ("linux-" + arch)
@@ -205,38 +211,9 @@ def verify(engine, runtime, run, root):
         private = root / ("review-" + arch)
         sbom.rescan(engine, runtime, src, private)
         report = private / "vulnerabilities.json"
-        if mode != "build":
+        if compare_native:
             evidence.scan(src, report, True)
         data = evidence.summary(json.loads(report.read_bytes()), json.loads((src / "redistribution.json").read_bytes()))
         results[arch] = data
-        old = baseline[arch]
-        changes = [k for k in ("findings", "packages") if old[k] != data[k]]
-        print(f"{arch}: {data['records']} records, {data['advisories']} IDs "
-              f"({data['advisories'] - old['advisories']:+d} vs {baseline['version']}); "
-              f"changed: {', '.join(changes) or 'none'}; fingerprint {data['fingerprint']}", flush=True)
     (root / "results.json").write_bytes(alpha.encode(results))
-    check(api("branches/main")["commit"]["sha"] == revision, "main has advanced")
-    check(evidence.artifacts(api(path + "/artifacts")) == ids, "artifact selection changed")
-    print(f"PASS: local verification of {run}. Review private findings and release scope.")
-    if mode == "release":
-        print("Only if you independently approve and accept SR-001, use this review comment:")
-        print(f"Verified SHA256SUMS: {digest}\nAccept SR-001")
-    else:
-        print(f"Audit only ({mode}); no approval. SHA256SUMS: {digest}")
-
-
-if __name__ == "__main__":
-    engine, runtime, run = sys.argv[1:]
-    check(re.fullmatch("[1-9][0-9]{0,19}", run), "expected a numeric run ID")
-    check(os.getuid() != 0 and not os.getenv("GITHUB_ACTIONS"), "use a local non-root review host")
-    check(not subprocess.check_output(["git", "status", "--porcelain"]), "use a clean trusted checkout")
-    os.umask(0o077)
-    root = Path(tempfile.mkdtemp(prefix=f"tangguard-review-{run}-", dir=Path.home()))
-    print(f"Private evidence: {root}", flush=True)
-    with (root / "verification.log").open("xb") as log:
-        os.dup2(log.fileno(), 2)
-        try:
-            verify(engine, runtime, run, root)
-        except Exception:
-            print("FAIL: see private verification.log. Do not approve.", flush=True)
-            raise
+    return results

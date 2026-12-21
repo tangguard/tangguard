@@ -83,6 +83,7 @@ bindings still use their original address; keep it reachable.
     $image@$digest
 
 [Installation, binding and recovery checks](https://github.com/$repo/blob/$tag/docs/alpha.md)
+· [Verify this release](https://github.com/$repo/blob/$tag/docs/verification.md)
 · [Accepted security risks](https://github.com/$repo/blob/$tag/docs/security/accepted-risks.md)
 · [Candidate verification](https://github.com/$repo/actions/runs/$CANDIDATE)
 

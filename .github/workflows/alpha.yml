@@ -284,7 +284,7 @@ jobs:
           cat >> "$GITHUB_STEP_SUMMARY" <<EOF
 
           **Owner review required** for artifact IDs \`$IDS\`. Check the digest above.
-          Independently verify candidate $CANDIDATE outside GitHub with trusted tooling.
+          Run \`./scripts/verify --candidate $CANDIDATE\` outside GitHub from a trusted checkout.
           Use the locally calculated SHA256SUMS line, followed on a new line by
           \`Accept SR-001\` only if you accept this risk for the verified candidate.
           Review any changed findings privately first. Never copy a digest from CI.

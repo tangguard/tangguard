@@ -317,9 +317,10 @@ remain separate.
    use the original build run ID from the workflow URL, including on resume:
 
    ```sh
-   ./scripts/dev verify-candidate "$RUN"
+   ./scripts/verify --candidate "$RUN"
    ```
 
+   See [verification](verification.md) for output and prerequisites.
    The command downloads both ZIPs, verifies their hashes, reassembles
    the signed assets and checks the hosted signer, workflow, invocation and
    source revision. It compares the exported application tree with local
@@ -399,7 +400,8 @@ remain separate.
    after promotion. It checks release attestations and downloads all assets,
    the GHCR source bundle and both runtime platforms without registry or
    download credentials. Failure requires investigation, not replacement.
-   For a separate local check, verify
+   For a separate local check, use `./scripts/verify "$TAG" --full`
+   from a trusted checkout. To inspect the release manually, verify
    `gh release verify v0.1.0-alpha.2`, download the assets, check
    `gh release verify-asset v0.1.0-alpha.2 SHA256SUMS` and
    `sha256sum --strict -c SHA256SUMS`. Use an unauthenticated client to

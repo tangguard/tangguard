@@ -30,10 +30,6 @@ if [ "$engine" = docker ]; then
     case "$cli_version" in [Pp]odman\ *) runtime=podman ;; esac
 fi
 target=${1:-check}
-if [ "$target" = verify-candidate ]; then
-    if [ "$#" != 2 ]; then echo "Usage: ./scripts/dev verify-candidate RUN_ID" >&2; exit 2; fi
-    exec python3 -IB scripts/release/verify_candidate.py "$engine" "$runtime" "$2"
-fi
 case "$target" in
     image|rebuild|runtime|runtime-check|runtime-inventory|runtime-sbom|runtime-scan|runtime-sources|source-archive|source-verify|shell|build|cross|test|test-race|worker-fixture|check|fmt|fmt-check|vet|lint|modules|vulncheck|secrets|clean) ;;
     *) echo "Unknown development target" >&2; exit 2 ;;

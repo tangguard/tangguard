@@ -13,7 +13,7 @@ import tarfile
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from inventory import check, verified_inventory
+from inventory import check, required_files, verified_inventory
 
 DOC = Path("usr/share/doc")
 COMMON = Path("usr/share/common-licenses")
@@ -158,7 +158,9 @@ class Notices:
     def finish(self, report):
         for name in REQUIRED:
             check(f"common-licenses/{name}" in self.files, f"missing common license: {name}")
-        check(set(APPLICATION.values()) <= self.files.keys(), "missing application notices")
+        required = required_files(report["image"]["digest"])
+        expected = {value for name, value in APPLICATION.items() if f"usr/share/doc/tangguard/{name}" in required}
+        check(expected <= self.files.keys(), "missing application notices")
         packages = [dict(p, notice=copyright_path(p)) for p in report["packages"]]
         check(all(p["notice"] in self.files for p in packages), "missing package notices")
         index = dict(
