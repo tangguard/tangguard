@@ -287,15 +287,25 @@ remain separate.
    start a fresh run after failures. Treat all public Actions downloads
    and logs as public disclosure: clear inputs and redistribution terms
    before dispatch. Each platform artifact contains its matching source.
-2. Both native runners build and test independently. Download the two
-   `linux-*` artifacts before expiry (one day). Budget roughly 1 GiB
+2. Both native runners build and test independently. The two
+   `linux-*` artifacts expire after seven days. Budget roughly 1 GiB
    of temporary Actions storage for both, plus headroom; check private
    Actions quotas and billing before starting. Raw vulnerability reports
-   stay on ephemeral runners. Only the digest enters the candidate.
+   stay on ephemeral runners. Only digests and aggregate counts leave them.
    Fresh native runners rescan the downloaded layouts and original SPDX
-   documents before signing. They publish only a findings fingerprint per
-   platform. Independently download the same artifacts into `candidate/`
-   as below. In a private workspace prepare the [scanner archive and base
+   documents before signing. A different fingerprint stops signing. A
+   read-only runner downloads both artifacts by ID with digest enforcement,
+   repeats assembly, verifies the hosted attestation and reconstructs the
+   notices from the OCI layers. Review its summary against the [reviewed
+   baseline](../.github/alpha-baseline.json). It compares Debian inventory
+   and normalized findings even if counts are unchanged. Update the baseline
+   by reviewed PR after publication using `packages`, `findings` and
+   `advisories` from each `aggregate.json`. Never commit raw findings.
+
+   For changed findings or dependencies, release tooling changes or other
+   concerns, independently download the same artifacts into `candidate/`
+   as below. This extra check outside GitHub is optional for routine alphas
+   with unchanged evidence. In a private workspace prepare the [scanner archive and base
    image](#experimental-runtime-spdx) for the **review host**, export
    `TANGGUARD_TRIVY_ARCHIVE` with that archive path, then run:
 
@@ -321,8 +331,8 @@ remain separate.
    against both candidate images. Confirm the release scope, controls and
    review dates with the maintainer. Record any new or revised decision
    before promotion; rebuild if the reviewed commit changes. Stop for overdue
-   reviews or unresolved material issues. Verify both
-   inventories and the approval hash locally from a clean checkout:
+   reviews or unresolved material issues. For local verification, check both
+   inventories and the approval hash from a clean checkout:
 
    ```sh
    gh run download "$RUN" --dir candidate --pattern 'linux-*'
@@ -351,7 +361,11 @@ remain separate.
    then publishes and retrieves the same files at `<version>-source` on
    GHCR before copying any runtime image. It checks anonymous index and
    platform retrieval by digest before advancing `alpha`. No `latest` tag.
-4. As an independent tester, verify
+4. The read-only `recipient` job runs `bash scripts/release/verify-public`
+   after promotion. It checks release attestations and downloads all assets,
+   the GHCR source bundle and both runtime platforms without registry or
+   download credentials. Failure requires investigation, not replacement.
+   For a separate local check, verify
    `gh release verify v0.1.0-alpha.2`, download the assets, check
    `gh release verify-asset v0.1.0-alpha.2 SHA256SUMS` and
    `sha256sum --strict -c SHA256SUMS`. Use an unauthenticated client to

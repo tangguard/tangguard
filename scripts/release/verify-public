@@ -1,0 +1,80 @@
+#!/bin/bash
+# Fresh recipient workspace. Only GitHub metadata and attestations use GH_TOKEN.
+set -euo pipefail
+repo=tangguard/tangguard
+image=ghcr.io/$repo
+tag=v${TG_VERSION:?}
+mkdir recipient
+cd recipient
+gh release verify "$tag" -R "$repo"
+gh api "repos/$repo/releases/tags/$tag" >release.json
+jq -e --arg sha "${GITHUB_SHA:?}" --arg tag "$tag" \
+    '.immutable and .prerelease and (.draft | not) and .target_commitish == $sha and .tag_name == $tag' release.json
+mkdir assets
+cd assets
+get() {
+    curl -q -fsSL --retry 4 --retry-all-errors --proto '=https' \
+        "https://github.com/$repo/releases/download/$tag/$1" -o "$1"
+}
+get SHA256SUMS
+test "$(sha256sum SHA256SUMS | cut -d' ' -f1)" = "${APPROVAL:?}"
+gh release verify-asset "$tag" SHA256SUMS -R "$repo"
+mapfile -t lines < SHA256SUMS
+for line in "${lines[@]}"; do
+    read -r hash file <<< "$line"
+    [[ $hash =~ ^[0-9a-f]{64}$ && $file =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]+$ && $file != SHA256SUMS ]]
+    get "$file"
+done
+sha256sum --strict -c SHA256SUMS
+jq -e '([.assets[].name]|sort) == ($ARGS.positional|map(ltrimstr("./"))|sort)' ../release.json --args ./*
+for file in SHA256SUMS oci-index.json; do
+    gh attestation verify "$file" --repo "$repo" --source-digest "$GITHUB_SHA" \
+        --signer-workflow "$repo/.github/workflows/alpha.yml" --deny-self-hosted-runners
+done
+cd ..
+digest=sha256:$(sha256sum assets/oci-index.json | cut -d' ' -f1)
+for ref in "$TG_VERSION" "sha-$GITHUB_SHA" alpha; do
+    skopeo inspect --no-creds --raw "docker://$image:$ref" | cmp - assets/oci-index.json
+done
+skopeo copy --src-no-creds --preserve-digests --all "docker://$image@$digest" oci:runtime:alpha
+skopeo copy --src-no-creds --preserve-digests "docker://$image:$TG_VERSION-source" dir:source
+python3 -IB - <<'PY'
+import hashlib, json, tarfile
+from pathlib import Path
+
+def verify(stream, expected):
+    if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+        raise SystemExit("public content mismatch")
+
+def blob(root, item):
+    algorithm, digest = item["digest"].split(":")
+    if algorithm != "sha256" or len(digest) != 64 or not digest.isalnum():
+        raise SystemExit("invalid digest")
+    path = root / digest
+    with path.open("rb") as stream:
+        verify(stream, digest)
+    return path
+
+root = Path("runtime/blobs/sha256")
+items = json.loads(Path("assets/oci-index.json").read_bytes())["manifests"]
+if sorted(i["platform"]["architecture"] for i in items) != ["amd64", "arm64"]:
+    raise SystemExit("unexpected platforms")
+for item in items:
+    manifest = json.loads(blob(root, item).read_bytes())
+    for desc in [manifest["config"], *manifest["layers"]]:
+        blob(root, desc)
+
+layer, = json.loads(Path("source/manifest.json").read_bytes())["layers"]
+expected = {"source/" + p.name: p for p in Path("assets").iterdir()}
+with tarfile.open(blob(Path("source"), layer), "r|*") as archive:
+    for entry in archive:
+        if entry.isdir() and entry.name == "source":
+            continue
+        if not entry.isfile() or entry.name not in expected:
+            raise SystemExit("unexpected source member")
+        with expected.pop(entry.name).open("rb") as local:
+            verify(archive.extractfile(entry), hashlib.file_digest(local, "sha256").hexdigest())
+if expected:
+    raise SystemExit("incomplete source bundle")
+print("Verified anonymous release assets, source bundle and both runtime platforms")
+PY
