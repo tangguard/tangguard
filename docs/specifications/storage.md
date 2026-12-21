@@ -6,7 +6,7 @@ Normative detail for [CFG-001, STATE-001 and CLI-001](operations.md). [RFC-004](
 
 | Authority | Contents |
 |---|---|
-| Read-only `/etc/tangguard/config.yaml` | Listeners, public origins, trust settings, resource limits and named policies |
+| Read-only `/etc/tangguard/config.yaml` | Listeners, backend origin, trust settings, resource limits and named policies |
 | Local `/var/lib/tangguard/state.db` | Instance and schema identity, revision, devices, sources, policy assignments and overrides, key inventories, backend identities and scopes, prohibitions, administrative audit records |
 | Private durable files | `devices/<id>/generations/<generation>/` containing native JWKs; separate private PKI directory |
 | `state.db` authorization records (planned) | Current pending interaction and delivery progress or bounded grant and remaining permits, per [ADR-0039](../decisions/0039-authorization-continuity.md) |
@@ -34,7 +34,7 @@ install_dir=$(mktemp -d)
 ./bin/tangguardctl storage check --offline "$install_dir"
 ```
 
-`init [DIRECTORY] [--host-directory PATH | --no-deployment] [--json]` defaults to the current directory. It accepts a new empty directory or a valid administrator-provided `config.yaml`. Existing configuration is never rewritten. The starter advertises localhost and provides `manual` and `unattended` policies. Review the public URL and port mapping before remote use.
+`init [DIRECTORY] [--host-directory PATH] [--public-url ORIGIN] [--json]` defaults to the current directory. It accepts a new empty directory or a valid administrator-provided `config.yaml`. Existing configuration is never rewritten. The starter provides `manual` and `unattended` policies. `--public-url` sets `TANGGUARD_PUBLIC_URL` in `instance.env` (default: the administrator's legacy origin if present, otherwise `http://127.0.0.1:9090`). For HTTPS supply YAML with trusted proxies. Review the [public URL](configuration.md#advertised-recovery-address) and port mapping before remote use. Both deployment options are incompatible with `--no-deployment`.
 
 On fresh initialization the CLI also creates `instance.env` with `TANGGUARD_INSTANCE_ID`, `compose.yaml`, `quadlet/{rootless,system}/tangguard.container` and an offline `README.md`. `--no-deployment` omits all five files for externally managed installations. `--json` changes output only. Compose uses relative paths. For Quadlets pass the absolute host installation path with `--host-directory` when mounted at a different location; otherwise the CLI uses the absolute initialization directory. Use a clean, non-root path containing only ASCII letters, digits, `/`, `.`, `_` and `-`. No service is activated. The CLI writes deployment files exclusively under the installation lock after commissioning storage. On failure inspect the directory, including any incomplete files, and verify the identity offline before proceeding.
 

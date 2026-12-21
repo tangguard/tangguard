@@ -3,6 +3,7 @@ package storage
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/tangguard/tangguard/internal/config"
 	"github.com/tangguard/tangguard/internal/sqlite"
@@ -13,8 +14,7 @@ version: 1
 recovery:
   # Listen inside the container. Generated deployments publish only on localhost.
   listen: ":9090"
-  # For remote clients change this URL AND the published port binding.
-  public_url: "http://127.0.0.1:9090"
+  # Set TANGGUARD_PUBLIC_URL in instance.env for Clevis binding instructions.
 policies:
   # Automatic recovery from permitted source networks.
   unattended:
@@ -64,7 +64,7 @@ func Init(root, pin string) (Info, bool, error) {
 // InitOptions keeps optional commissioning work under the installation lock.
 // Complete runs only for a newly initialized installation.
 type InitOptions struct {
-	Validate func(dir string) bool
+	Validate func(dir string, f config.File) error
 	Complete func(dir, id string) error
 	// Hint is a local diagnostic, never part of the stable error code.
 	Hint string
@@ -104,14 +104,11 @@ func (opts *InitOptions) Run(root, pin string) (Info, bool, error) {
 		opts.Hint = "Cannot inspect data/. Check directory access, UID mapping and the SELinux :Z mount label."
 		return Info{}, false, ErrUnsafe
 	}
+	writeStarter := false
 	if fresh {
 		// A configured pin means the operator expects an existing installation.
 		if pin != "" {
 			return Info{}, false, ErrPin
-		}
-		if opts.Validate != nil && !opts.Validate(dir) {
-			opts.Hint = "The path cannot be represented safely in a Quadlet. Use a simple absolute --host-directory or --no-deployment."
-			return Info{}, false, ErrUnsafe
 		}
 		entries, err := os.ReadDir(dir)
 		if err != nil {
@@ -124,22 +121,32 @@ func (opts *InitOptions) Run(root, pin string) (Info, bool, error) {
 				return Info{}, false, ErrUnsafe
 			}
 		}
-		if len(entries) == 0 {
-			if newFile(cfg, starter) != nil || syncPath(dir) != nil {
-				return Info{}, false, ErrWrite
-			}
+		writeStarter = len(entries) == 0
+	}
+	var f config.File
+	if writeStarter {
+		f, err = config.Load(strings.NewReader(starter))
+	} else {
+		fi, err = os.Lstat(cfg)
+		if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0022 != 0 {
+			return Info{}, false, ErrConfig
 		}
+		f, err = config.ReadFile(cfg)
 	}
-	fi, err = os.Lstat(cfg)
-	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0022 != 0 {
-		return Info{}, false, ErrConfig
-	}
-	if _, err := config.ReadFile(cfg); err != nil {
+	if err != nil {
 		return Info{}, false, ErrConfig
 	}
 	if !fresh {
 		info, err := Inspect(data, pin)
 		return info, false, err
+	}
+	if opts.Validate != nil {
+		if err := opts.Validate(dir, f); err != nil {
+			return Info{}, false, err
+		}
+	}
+	if writeStarter && (newFile(cfg, starter) != nil || syncPath(dir) != nil) {
+		return Info{}, false, ErrWrite
 	}
 	stage, err := os.MkdirTemp(dir, ".init-")
 	if err != nil {

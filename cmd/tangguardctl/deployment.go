@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/tangguard/tangguard/internal/config"
 	"github.com/tangguard/tangguard/internal/storage"
 	"github.com/tangguard/tangguard/internal/version"
 )
@@ -32,7 +33,7 @@ var startInstructions string
 //go:embed guide.tmpl
 var guide string
 
-func generateDeployment(dir, host, id string) error {
+func generateDeployment(dir, host, id, origin string) error {
 	if !validHost(host) {
 		return storage.ErrUnsafe
 	}
@@ -61,7 +62,7 @@ func generateDeployment(dir, host, id string) error {
 		{"compose.yaml", strings.Replace(compose, "@IMAGE@", image, 1)},
 		{"quadlet/rootless/tangguard.container", unit("UserNS=keep-id:uid=10001,gid=10001\nNetwork=pasta", "default", "")},
 		{"quadlet/system/tangguard.container", unit("Network=bridge", "multi-user", "RequiresMountsFor="+host+"\n")},
-		{"instance.env", storage.PinEnv + "=" + id + "\n"},
+		{"instance.env", storage.PinEnv + "=" + id + "\n" + config.PublicURLEnv + "=" + origin + "\n"},
 	} {
 		f, err := root.OpenFile(file.name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {

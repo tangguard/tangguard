@@ -72,6 +72,17 @@ func validOrigin(raw, scheme string) bool {
 	return true
 }
 
+const PublicURLEnv = "TANGGUARD_PUBLIC_URL"
+
+// CheckPublicURL validates an advertised origin, independently of the bind
+// address. HTTPS is only supported behind an explicitly trusted proxy.
+func (r Recovery) CheckPublicURL(origin string) error {
+	if !validOrigin(origin, "http") && !(len(r.TrustedProxies) > 0 && validOrigin(origin, "https")) {
+		return invalid(PublicURLEnv, "expected an HTTP origin or HTTPS with trusted proxies; omit the path and trailing slash")
+	}
+	return nil
+}
+
 func (f File) validateListeners() error {
 	r := f.Recovery
 	recovery, ok := bind(r.Listen)
@@ -87,7 +98,7 @@ func (f File) validateListeners() error {
 			return invalid("recovery.trusted_proxies", "cannot trust an entire address family")
 		}
 	}
-	if !validOrigin(r.PublicURL, "http") && !(r.TrustedProxies != nil && validOrigin(r.PublicURL, "https")) {
+	if r.PublicURL != "" && r.CheckPublicURL(r.PublicURL) != nil {
 		return invalid("recovery.public_url", "expected an HTTP origin or HTTPS with trusted proxies")
 	}
 	if f.Backend == nil {

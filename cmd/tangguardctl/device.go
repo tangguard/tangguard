@@ -283,6 +283,10 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 		}
 		var b *binding
 		var command string
+		var recoveryPath string
+		if d.Healthy && d.URL == "" {
+			recoveryPath = "/d/" + d.ID
+		}
 		if action == "create" || action == "binding" || action == "enable" {
 			b, command = makeBinding(d, o)
 		}
@@ -292,8 +296,9 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 				Changed bool `json:"changed"`
 				Ready   bool `json:"recovery_ready"`
 				storage.Device
-				Binding *binding `json:"binding"`
-			}{1, res.Changed, res.RecoveryReady, d, b})
+				Binding      *binding `json:"binding"`
+				RecoveryPath string   `json:"recovery_path,omitempty"`
+			}{1, res.Changed, res.RecoveryReady, d, b, recoveryPath})
 		}
 		fmt.Fprintf(&text, "Name: %s\nDevice ID: %s\nEnabled: %t\nPolicy: %s\nAllowed sources: %s\nCreated: %s\nGeneration: %s\nInventory verified: %t\nChanged: %t\n", d.Name, d.ID, d.Enabled, d.Policy, strings.Join(d.Sources, ", "), d.Created, d.Generation, d.Healthy, res.Changed)
 		if d.DisabledAt != nil {
@@ -323,7 +328,15 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 		}
 		maintenanceText(&text, d, true)
 		if d.Healthy {
-			fmt.Fprintf(&text, "Tang URL: %s\nSigning thumbprint (SHA-256): %s\nExchange thumbprint (SHA-256): %s\n", d.URL, d.Signing, d.Exchange)
+			if recoveryPath != "" {
+				fmt.Fprintln(&text, "Recovery path:", recoveryPath)
+				if d.Enabled && (action == "create" || action == "enable" || action == "binding") {
+					fmt.Fprintf(&text, "To generate Clevis instructions, set %s in instance.env, restart the service with the new environment, then run:\n  tangguardctl device binding %s\n", config.PublicURLEnv, d.Name)
+				}
+			} else {
+				fmt.Fprintln(&text, "Tang URL:", d.URL)
+			}
+			fmt.Fprintf(&text, "Signing thumbprint (SHA-256): %s\nExchange thumbprint (SHA-256): %s\n", d.Signing, d.Exchange)
 		}
 		if b != nil {
 			if !res.RecoveryReady {

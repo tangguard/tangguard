@@ -4,7 +4,8 @@ Start one service
 
 From the installation directory on the host, review config.yaml and choose
 ONE method matching how you initialized it. The generated definitions use
-instance.env and publish only 127.0.0.1:9090. Keep this directory in place.
+instance.env and publish only 127.0.0.1:9090. Review TANGGUARD_PUBLIC_URL
+in instance.env before binding clients. Keep this directory in place.
 See README.md for logs, device registration, decisions and backups.
 
 Rootless Podman (as the installing user, with pasta and user systemd):

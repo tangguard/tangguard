@@ -4,9 +4,14 @@ Experimental only. Keep the instance ID from commissioning separately.
 Never use an installation in a temporary directory for persistent recovery.
 Keep the host clock synchronized. Stop on any error.
 @START@
-Expect "Recovery ready: true". The starter uses localhost for disposable
-testing. Before enrolling remote clients, review the advertised public_url,
-port publication, firewall and the source addresses seen by the server.
+The starter uses localhost for disposable testing. For remote clients set
+`TANGGUARD_PUBLIC_URL` in `instance.env` to the origin they can reach, e.g.
+`http://tang.example.com:9090` without a trailing slash. HTTPS requires
+trusted proxies in config.yaml. Separately review the published port,
+firewall and the source addresses seen by the server. Restart the Quadlet
+or run `docker compose up -d --force-recreate` after environment changes.
+An empty URL disables binding instructions, not recovery. Changes never
+rewrite URLs on clients. Keep their original addresses reachable.
 Keep recovery off untrusted networks. Never rely on TangGuard alone:
 test independent passphrase recovery, backups and console access first.
 

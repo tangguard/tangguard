@@ -21,8 +21,11 @@ Rootful Podman or Docker Compose (as root, use engine=docker for Compose):
     -v "$PWD:/install:Z" -w /install @IMAGE_REF@ init --host-directory "$PWD" &&
   chown -h root:root . instance.env compose.yaml README.md quadlet quadlet/* quadlet/*/tangguard.container
 
-Save the printed instance ID separately. Review config.yaml and follow the
-startup instructions printed by init or saved in README.md.
+Save the printed instance ID separately. The default binding URL is local
+to this host. To advertise another origin, append --public-url http://HOST:9090
+to init or edit TANGGUARD_PUBLIC_URL in instance.env before starting.
+Review config.yaml and follow the startup instructions printed by init or
+saved in README.md. Port publication is separate and defaults to localhost.
 
 Experimental use only, not production. Before binding a non-production
 volume, verify independent passphrase recovery, backups and console access.

@@ -1,7 +1,6 @@
 version: 1
 recovery:
   listen: "127.0.0.1:9090"
-  public_url: "https://tang.example.com"
   trusted_proxies:
     - "127.0.0.1/32"
 admin:

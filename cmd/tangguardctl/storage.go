@@ -36,7 +36,7 @@ func checkInitSocket(socket, pin string) (string, error) {
 
 func storageCommand(args []string, out, diag io.Writer) int {
 	action := args[0]
-	var root, socket, host string
+	var root, socket, host, origin string
 	var jsonOutput, offline, minimal bool
 	for i := 1; i < len(args); i++ {
 		arg := args[i]
@@ -44,7 +44,10 @@ func storageCommand(args []string, out, diag io.Writer) int {
 		case action == "init" && arg == "--host-directory" && host == "" && !minimal && i+1 < len(args) && filepath.IsAbs(args[i+1]):
 			i++
 			host = args[i]
-		case action == "init" && arg == "--no-deployment" && !minimal && host == "":
+		case action == "init" && arg == "--public-url" && origin == "" && !minimal && i+1 < len(args) && args[i+1] != "" && args[i+1][0] != '-':
+			i++
+			origin = args[i]
+		case action == "init" && arg == "--no-deployment" && !minimal && host == "" && origin == "":
 			minimal = true
 		case arg == "--json" && !jsonOutput:
 			jsonOutput = true
@@ -74,12 +77,28 @@ func storageCommand(args []string, out, diag io.Writer) int {
 				fmt.Fprintln(diag, "Use --host-directory with a clean absolute host path (letters, digits, /, _, - and .), or --no-deployment.")
 				return 2
 			}
-			setup.Validate = func(dir string) bool { return host != "" || validHost(dir) }
-			setup.Complete = func(dir, id string) error {
+			setup.Validate = func(dir string, f config.File) error {
 				if host == "" {
-					return generateDeployment(dir, dir, id)
+					host = dir
 				}
-				return generateDeployment(dir, host, id)
+				if !validHost(host) {
+					setup.Hint = "Use a simple absolute --host-directory for Quadlet paths or --no-deployment."
+					return storage.ErrUnsafe
+				}
+				if origin == "" {
+					origin = f.Recovery.PublicURL
+				}
+				if origin == "" {
+					origin = "http://127.0.0.1:9090"
+				}
+				if err := f.Recovery.CheckPublicURL(origin); err != nil {
+					setup.Hint = "Invalid --public-url. Use an HTTP origin without a path or trailing slash. HTTPS requires trusted_proxies in config.yaml."
+					return storage.ErrConfig
+				}
+				return nil
+			}
+			setup.Complete = func(dir, id string) error {
+				return generateDeployment(dir, host, id, origin)
 			}
 		}
 		if root == "" {

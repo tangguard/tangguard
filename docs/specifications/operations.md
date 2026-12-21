@@ -28,7 +28,6 @@ See the [v1 configuration contract](configuration.md) for field definitions, com
 version: 1
 recovery:
   listen: ":9090"
-  public_url: "http://tang.example.com:9090"
 admin:
   socket: /run/tangguard/admin.sock
 policies:
@@ -53,12 +52,11 @@ policies:
       # Optional: absolute_lifetime: 1h
 ```
 
-For **optional HTTPS recovery**, replace only the recovery section. This example assumes a same-network-namespace proxy and a private loopback origin:
+For **optional HTTPS recovery**, set `TANGGUARD_PUBLIC_URL=https://tang.example.com` in `instance.env` and replace only the recovery section. This example assumes a same-network-namespace proxy and a private loopback origin:
 
 ```yaml
 recovery:
   listen: "127.0.0.1:9090"
-  public_url: "https://tang.example.com"
   trusted_proxies: ["127.0.0.1/32"]
 ```
 

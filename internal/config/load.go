@@ -29,6 +29,24 @@ func ReadFile(path string) (File, error) {
 	return Load(in)
 }
 
+// ReadDeployment applies the one deployment-specific origin override after
+// strict file validation. Offline config validate remains file-only.
+func ReadDeployment(path string) (File, error) {
+	f, err := ReadFile(path)
+	if err != nil {
+		return File{}, err
+	}
+	if origin, set := os.LookupEnv(PublicURLEnv); set {
+		if origin != "" {
+			if err := f.Recovery.CheckPublicURL(origin); err != nil {
+				return File{}, err
+			}
+		}
+		f.Recovery.PublicURL = origin
+	}
+	return f, nil
+}
+
 var (
 	directive = regexp.MustCompile(`(^|[\r\n\x{85}\x{2028}\x{2029}])%`)
 	decimal   = regexp.MustCompile(`^(0|[1-9][0-9]*)$`)
@@ -69,6 +87,14 @@ func Load(in io.Reader) (File, error) {
 		return File{}, err
 	}
 	f := Defaults()
+	// Keep the recovery mapping explicit; only a missing listener within it
+	// defaults to :9090. An explicitly empty listen address remains invalid.
+	for i := 0; i < len(root.Content); i += 2 {
+		if root.Content[i].Value == "recovery" && root.Content[i+1].Kind == yaml.MappingNode {
+			f.Recovery.Listen = ":9090"
+			break
+		}
+	}
 	if err := root.Load(&f, yaml.WithKnownFields(), yaml.WithUniqueKeys(false)); err != nil {
 		return File{}, yamlError(err, "unknown field or invalid field type")
 	}
@@ -97,6 +123,10 @@ func checkNode(n *yaml.Node, field string, depth int) error {
 	}
 	if n.Kind == yaml.ScalarNode {
 		switch field {
+		case "public_url":
+			if n.Value == "" {
+				return invalid(field, "expected a nonempty origin")
+			}
 		case "version", "max_recoveries":
 			if n.Style == 0 && decimal.MatchString(n.Value) {
 				return nil

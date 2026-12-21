@@ -2,6 +2,8 @@ package config
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -16,6 +18,36 @@ func TestLoad(t *testing.T) {
 		f, err := Load(strings.NewReader(input))
 		if err != nil || f.Admin.Socket != "/run/tangguard/admin.sock" || f.Logging.Format != "json" || f.Logging.Level != "info" {
 			t.Fatal(err)
+		}
+	}
+}
+
+func TestDeploymentOrigin(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	for _, tc := range []struct {
+		recovery, origin string
+		valid            bool
+	}{
+		{`{}`, "", true},
+		{`{}`, "http://[2001:db8::1]:9090", true},
+		{`{}`, "http://private/", false},
+		{`{}`, "https://private", false},
+		{`{trusted_proxies: ["127.0.0.1/32"]}`, "https://example.org", true},
+		{`{public_url: "http://old.example"}`, "http://new.example", true},
+		{`{public_url: "http://old.example"}`, "", true},
+	} {
+		t.Setenv(PublicURLEnv, tc.origin)
+		raw := strings.Replace(minimal, `{listen: ":9090", public_url: "http://example.org"}`, tc.recovery, 1)
+		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		f, err := ReadDeployment(path)
+		if tc.valid {
+			if err != nil || f.Recovery.PublicURL != tc.origin || f.Recovery.Listen != ":9090" {
+				t.Fatal(tc, f.Recovery, err)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), PublicURLEnv) || strings.Contains(err.Error(), "private") {
+			t.Fatal(tc, err)
 		}
 	}
 }
@@ -44,6 +76,8 @@ func TestStrictYAML(t *testing.T) {
 		"null field":      minimal + "backend: null\n",
 		"deep":            minimal + "extra: " + strings.Repeat("[", 2000) + strings.Repeat("]", 2000),
 		"empty proxies":   strings.Replace(minimal, "listen:", "trusted_proxies: [], listen:", 1),
+		"empty listener":  strings.Replace(minimal, ":9090", "", 1),
+		"empty origin":    strings.Replace(minimal, "http://example.org", "", 1),
 		"malformed":       minimal + "private: [",
 	} {
 		t.Run(name, func(t *testing.T) {

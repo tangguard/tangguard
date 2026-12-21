@@ -136,6 +136,9 @@ podman run --rm --network=none --userns=keep-id:uid=10001,gid=10001 \
   -v "$PWD:/install:Z" -w /install localhost/tangguard:dev init --host-directory "$PWD"
 ```
 
+Append `--public-url http://tang.example.com:9090` to `init` to customize the
+advertised origin, or edit `TANGGUARD_PUBLIC_URL` in `instance.env` later.
+Port publishing and trusted proxies are separate. See [advertised recovery address](specifications/configuration.md#advertised-recovery-address).
 Save the printed instance ID separately. Review `config.yaml` and the generated
 `README.md`. The Quadlets and Compose file use `instance.env`. Choose only one
 deployment. To manage these files yourself, use `init --no-deployment` instead

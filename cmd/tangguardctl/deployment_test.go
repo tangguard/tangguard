@@ -34,7 +34,7 @@ func TestFreshDeployment(t *testing.T) {
 		return string(b)
 	}
 	info, err := storage.Inspect(filepath.Join(root, "data"), "")
-	if err != nil || read("instance.env") != storage.PinEnv+"="+info.InstanceID+"\n" {
+	if err != nil || read("instance.env") != storage.PinEnv+"="+info.InstanceID+"\nTANGGUARD_PUBLIC_URL=http://127.0.0.1:9090\n" {
 		t.Fatal("wrong deployment identity", err)
 	}
 	cfg, err := config.ReadFile(filepath.Join(root, "config.yaml"))
@@ -69,6 +69,33 @@ func TestFreshDeployment(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(root, "instance.env")); !os.IsNotExist(err) {
 		t.Fatal("init must not recreate a missing pin")
+	}
+}
+
+func TestInitPublicURL(t *testing.T) {
+	t.Setenv(storage.PinEnv, "")
+	root := t.TempDir()
+	for _, origin := range []string{"http://user@example.com", "http://example.org\nOTHER=1", "https://example.org"} {
+		var out, diag bytes.Buffer
+		if run([]string{"init", root, "--public-url", origin, "--json"}, &out, &diag) != 1 ||
+			out.String() != "{\"schema_version\":1,\"error\":\"invalid_configuration\"}\n" || diag.Len() != 0 {
+			t.Fatal(out.String(), diag.String())
+		}
+		if files, err := os.ReadDir(root); err != nil || len(files) != 0 {
+			t.Fatal("invalid origin wrote files", files, err)
+		}
+	}
+	var out, diag bytes.Buffer
+	if run([]string{"init", root, "--public-url", "http://example.org:9090"}, &out, &diag) != 0 {
+		t.Fatal(diag.String())
+	}
+	env, err := os.ReadFile(filepath.Join(root, "instance.env"))
+	if err != nil || !bytes.Contains(env, []byte("TANGGUARD_PUBLIC_URL=http://example.org:9090\n")) {
+		t.Fatal("wrong deployment origin", err)
+	}
+	f, err := config.ReadFile(filepath.Join(root, "config.yaml"))
+	if err != nil || f.Recovery.PublicURL != "" {
+		t.Fatal("origin leaked into policy", err)
 	}
 }
 
