@@ -3,7 +3,7 @@ Description=TangGuard alpha (disposable loopback test)
 
 [Container]
 ContainerName=tangguard
-Image=ghcr.io/tangguard/tangguard:0.1.0-alpha.1
+Image=ghcr.io/tangguard/tangguard:0.1.0-alpha.2
 UserNS=keep-id:uid=10001,gid=10001
 Network=pasta
 PublishPort=127.0.0.1:9090:9090

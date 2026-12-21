@@ -1,6 +1,6 @@
 services:
   tangguard:
-    image: ghcr.io/tangguard/tangguard:0.1.0-alpha.1
+    image: ghcr.io/tangguard/tangguard:0.1.0-alpha.2
     container_name: tangguard
     read_only: true
     cap_drop: [ALL]

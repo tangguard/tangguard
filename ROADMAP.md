@@ -21,8 +21,9 @@ may return 404. Standalone server work is tracked in [server issues](https://git
 | Target | Exit evidence |
 |---|---|
 | `v0.1.0-alpha.1` · M3 | A local CLI decision authorizes one later matching Clevis retry through the confined worker, including across restart. |
-| `v0.1.0-alpha.2` · M4–M5 | An enrolled backend and the standalone Python client interoperate over authenticated WSS, including reconnect and revocation. |
-| `v0.1.0-alpha.3` · M6 | A Home Assistant phone decision completes or denies recovery; stale actions fail and all frontends converge. |
+| `v0.1.0-alpha.2` · standalone UAT | Operators can initialize, start, administer and test local approval without a source checkout. |
+| `v0.1.0-alpha.3` · M4–M5 | An enrolled backend and the standalone Python client interoperate over authenticated WSS, including reconnect and revocation. |
+| `v0.1.0-alpha.4` · M6 | A Home Assistant phone decision completes or denies recovery; stale actions fail and all frontends converge. |
 | `v1.0.0-beta.1` · M7 | Feature complete. Rehearse key rotation, updates, backup, restore, outages and manual recovery with disposable fixtures. |
 | `v1.0.0-rc.1` · M8 | Qualify the integrated release and freeze exact artifacts for independent security review. |
 | `v1.0.0-rc.2` or later | Fix material findings, retest and obtain review sign-off before any separately authorized operator pilot. Reopen review for material changes. |
@@ -112,6 +113,14 @@ After owner approval, verify [public protections and reporting](https://github.c
 and [publish verified source and images](https://github.com/tangguard/tangguard/issues/107).
 Keep deployment qualification, independent security review and a separate
 pilot decision mandatory before stable v1.
+
+## Alpha 2 — standalone operator UAT
+
+[Qualify fresh installations](https://github.com/tangguard/tangguard/issues/130)
+with generated deployment files, local CLI help and host shell integration.
+Verify protected retries and unattended source restrictions. Reassess
+release-specific risks and [promotion continuity](https://github.com/tangguard/tangguard/issues/122).
+This round does not qualify upgrades from Alpha 1.
 
 ## M4 — Protocol
 

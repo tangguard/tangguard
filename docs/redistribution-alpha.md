@@ -1,7 +1,7 @@
-# Alpha 1 redistribution assessment
+# Alpha 2 redistribution assessment
 
 This assessment covers the standalone Linux AMD64 and ARM64 images for
-`0.1.0-alpha.1`. It records the distribution choices, not approval of a
+`0.1.0-alpha.2`. It records the distribution choices, not approval of a
 particular build. Use the [release checks](release.md#server-alpha-operator-runbook)
 to verify the exact candidate. Reassess changes to versions, linkage, build
 inputs, notices or distribution channels before publishing.
@@ -30,6 +30,7 @@ release before using any files. For the selected `linux-<arch>`:
 | Component | Terms and treatment |
 |---|---|
 | TangGuard | Apache-2.0 for original work, not the whole image. Retain the license, attribution and change notices. |
+| CLI additions | [Cobra and pflag](research/cli-cobra.md) link only into `tangguardctl`. Include Cobra's Apache-2.0 text and pflag's BSD-3-Clause license, attribution and disclaimer in both platforms' notices. Preserve the upstream archives with licenses, including the unlinked Windows-only mousetrap module, in the offline application sources. |
 | Go binaries | Preserve Go's BSD license and patent grant, the MIT go-sqlite3 wrapper license, and go-yaml's Apache-2.0 license, NOTICE and MIT text for the libyaml ports. The service uses Debian's shared SQLite library; the public-domain dedication for SQLite core does not cover every packaging file. |
 | Tang 15 | GPL-3.0-or-later. Distribute the Debian executable separately within the image, with its source and packaging. The worker exchanges Tang HTTP over standard streams, without linking Tang into the Go service. Revisit the [aggregate assessment](research/RFC-010.md#process-boundary) if this changes. |
 | Tang libraries | Keep JOSE and OpenSSL Apache-2.0 terms, actual http-parser and Jansson permission texts, zlib notices and the BSD-3-Clause option for zstd where offered. Keep file-specific terms. |

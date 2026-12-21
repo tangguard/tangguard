@@ -21,7 +21,7 @@ through the private channel above.
 Reports are welcome against `main` and the newest published server alpha.
 Fixes target `main` and a subsequent release; older alphas receive no
 backports. This is a volunteer project with no guaranteed response time.
-No alpha is supported for production. Alpha 1 permits experimental use of
+No alpha is supported for production. Published standalone alphas target experimental use of
 the standalone server with [non-production encrypted volumes](docs/alpha.md#evaluate-a-non-production-volume).
 Keep a separately tested passphrase, current backups and console access.
 Key rotation is unavailable. The [standalone review and recovery trials](docs/research/TG-018.md)

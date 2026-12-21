@@ -47,3 +47,12 @@ Reopen the decision if exposure, controls or advisory guidance change.
 When a supported fix is available, prioritize the update, rebuild and
 repeat native scans and recovery tests on both architectures before
 retiring this entry.
+
+**Alpha 2 reassessment · 2026-12-21.** Debian still lists trixie-security
+`2.41-12+deb13u6` as vulnerable, with no supported trixie fix. Both native
+pins still select it. The launcher, worker and recovery request handling
+are unchanged since Alpha 1. The residual crash, memory corruption and
+device-key exposure risks above remain. Alpha 1's decision does not apply
+to Alpha 2. Require fresh native scans and a separate, explicit owner
+decision in the [Alpha 2 release record](https://github.com/tangguard/tangguard/issues/130)
+before publication. Recheck for a fix or changed evidence at promotion.
