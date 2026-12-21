@@ -1,0 +1,13 @@
+{
+  "version": "0.1.0-alpha.2",
+  "amd64": {
+    "advisories": 112,
+    "findings": "a2dfe9aa5f1740df43600f4f574379ef474019f4bb1ed3507d6ba0bebe38a92a",
+    "packages": "56994ca7f3185a9c53fc52366e73deb3207b7594b59767fc04fba54e582284a1"
+  },
+  "arm64": {
+    "advisories": 112,
+    "findings": "a2dfe9aa5f1740df43600f4f574379ef474019f4bb1ed3507d6ba0bebe38a92a",
+    "packages": "43aeed302350f4f9c1ba990c55c93c066d6a6d536b95a912f533bb0573b4f997"
+  }
+}

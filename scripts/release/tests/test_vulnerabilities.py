@@ -14,9 +14,20 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import vulnerabilities as scan
+import evidence
 
 
 class ScanTests(unittest.TestCase):
+    def test_artifact_selection(self):
+        def artifact(arch, ident):
+            return dict(name="linux-" + arch, id=ident, expired=False, digest="sha256:" + "a"*64)
+
+        a, b = artifact("amd64", 21), artifact("arm64", 31)
+        self.assertEqual(evidence.artifacts(dict(total_count=2, artifacts=[b, a])), "21,31")
+        for pair in ([a, a], [a, dict(b, expired=True)], [a, dict(b, digest=None)], [a]):
+            with self.assertRaises((ValueError, TypeError)):
+                evidence.artifacts(dict(total_count=2, artifacts=pair))
+
     def test_database_clock(self):
         now = datetime(2026, 12, 18, 3, tzinfo=timezone.utc)
         stamp = "2026-12-16T03:00:00.000000000Z"
@@ -102,6 +113,20 @@ class ScanTests(unittest.TestCase):
             ],
         )
         direct = copy.deepcopy(report)
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp)
+            (src / "redistribution.json").write_text('{"packages":[]}')
+            private = src / "private"
+            private.write_text(json.dumps(report))
+            evidence.scan(src, private, False)
+            evidence.scan(src, private, True)
+            public = (src / "aggregate.json").read_text()
+            self.assertNotIn("sample", public)
+            self.assertNotIn("HIGH", public)
+            # The count is unchanged but the advisory changed.
+            private.write_text(json.dumps(report).replace('"test"', '"replacement"'))
+            with self.assertRaisesRegex(ValueError, "rescan differ"):
+                evidence.scan(src, private, True)
         fingerprint = scan.fingerprint(report, "current")
         report["Results"].reverse()
         self.assertEqual(scan.fingerprint(report, "current"), fingerprint)
