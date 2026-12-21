@@ -152,9 +152,6 @@ func checkNode(n *yaml.Node, field string, depth int) error {
 				return err
 			}
 			seen[key.Value] = true
-			if depth == 1 && field == "recovery" && key.Value == "public_url" {
-				return invalid("recovery.public_url", "no longer supported; remove this key and set TANGGUARD_PUBLIC_URL in instance.env or the daemon environment instead")
-			}
 			if err := checkNode(n.Content[i+1], key.Value, depth+1); err != nil {
 				return err
 			}

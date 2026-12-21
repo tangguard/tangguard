@@ -134,7 +134,6 @@ func (opts *InitOptions) Run(root, pin string) (Info, bool, error) {
 		f, err = config.ReadFile(cfg)
 	}
 	if err != nil {
-		opts.Hint = err.Error()
 		return Info{}, false, ErrConfig
 	}
 	if !fresh {

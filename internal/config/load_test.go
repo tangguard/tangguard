@@ -33,8 +33,6 @@ func TestDeploymentOrigin(t *testing.T) {
 		{`{}`, "http://private/", false},
 		{`{}`, "https://private", false},
 		{`{trusted_proxies: ["127.0.0.1/32"]}`, "https://example.org", true},
-		{`{public_url: "http://private"}`, "http://new.example", false},
-		{`{public_url: "http://private"}`, "", false},
 	} {
 		t.Setenv(PublicURLEnv, tc.origin)
 		raw := strings.Replace(minimal, `{listen: ":9090"}`, tc.recovery, 1)
@@ -60,6 +58,7 @@ func TestStrictYAML(t *testing.T) {
 		"empty second document": minimal + "---\n",
 		"unknown":               minimal + "private-field: private-content\n",
 		"unknown nested":        strings.Replace(minimal, "mode: none", "mode: none, private: true", 1),
+		"unknown recovery key":  strings.Replace(minimal, "listen:", `public_url: "http://private", listen:`, 1),
 		"removed denial timer":  strings.Replace(minimal, "mode: none", "mode: required, backend: home, denial_cooldown: 12h", 1),
 		"device":                minimal + "devices: {}\n", "backend registration": minimal + "backends: {}\n",
 		"directive":       "%YAML 1.1\n---\n" + minimal,
