@@ -24,7 +24,11 @@ func TestFreshDeployment(t *testing.T) {
 		t.Helper()
 		path := filepath.Join(root, name)
 		fi, err := os.Lstat(path)
-		if err != nil || fi.Mode() != 0600 {
+		want := os.FileMode(0600)
+		if name == "shell/tangguardctl-podman" || name == "shell/tangguardctl-docker" {
+			want = 0700
+		}
+		if err != nil || fi.Mode() != want {
 			t.Fatalf("unsafe or missing %s: %v", name, err)
 		}
 		b, err := os.ReadFile(path)

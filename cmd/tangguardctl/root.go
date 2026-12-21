@@ -28,10 +28,10 @@ func run(args []string, out, diag io.Writer) int {
 	completion, _, _ := root.Find([]string{"completion"})
 	completion.RunE = showHelp
 	completion.Long += `
-For containers, install the matching wrapper from the installation's shell/
-directory as tangguardctl on your host PATH. See "Shell integration" in
-README.md. Load the saved script once per session; Tab queries the running
-container for current command and flag names, not device data.`
+For containers, link the wrapper and completion script from shell/ on a
+rootless host. For rootful use, install reviewed, root-owned copies instead.
+See "Shell integration" in the installation README.md. Tab queries the
+running container for current command and flag names, not device data.`
 	strictFlags(root)
 	return execute(root, args, out, diag)
 }

@@ -98,12 +98,21 @@ for flavor in rootless system; do
     grep -Fxq 'EnvironmentFile=/srv/tangguard/instance.env' "$lab/$flavor"
 done
 run "${install[@]}" --entrypoint cat "$image" compose.yaml >"$lab/compose.yaml"
-# Point the generated host wrapper only at this disposable container.
-run "${install[@]}" --entrypoint cat "$image" "shell/tangguardctl-$runtime" |
-    sed "s/ tangguard tangguardctl / $name tangguardctl /g" >"$lab/tangguardctl"
+# Test rootless links and rootful copies outside the installation directory.
+if [[ $runtime == podman ]]; then
+    wrapper="$lab/install/shell/tangguardctl-podman"
+    test -x "$wrapper"
+    ln -sT "$wrapper" "$lab/tangguardctl"
+    ln -sT "$lab/install/shell/tangguardctl.bash" "$lab/tangguardctl.bash"
+else
+    wrapper="$lab/tangguardctl"
+    run "${install[@]}" --entrypoint cat "$image" shell/tangguardctl-docker >"$wrapper"
+    chmod 700 "$wrapper"
+    run "${install[@]}" --entrypoint cat "$image" shell/tangguardctl.bash >"$lab/tangguardctl.bash"
+fi
+# Replace the target after linking; only address this disposable container.
+sed -i "s/ tangguard tangguardctl / $name tangguardctl /g" "$wrapper"
 test "$(grep -Fc " $name tangguardctl " "$lab/tangguardctl")" = 2
-chmod 700 "$lab/tangguardctl"
-run "${install[@]}" --entrypoint cat "$image" shell/tangguardctl.bash >"$lab/tangguardctl.bash"
 bash -n "$lab/tangguardctl.bash"
 grep -Fq "image: $reference" "$lab/compose.yaml"
 if [[ $runtime == docker ]]; then

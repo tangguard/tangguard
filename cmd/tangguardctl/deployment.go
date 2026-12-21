@@ -43,12 +43,15 @@ fi
 exec @ENGINE@ exec tangguard tangguardctl "$@"
 `
 
-type deploymentFile struct{ name, text string }
+type deploymentFile struct {
+	name, text string
+	mode       os.FileMode
+}
 
 func shellFiles() ([]deploymentFile, error) {
 	files := []deploymentFile{
-		{"shell/tangguardctl-podman", strings.ReplaceAll(hostWrapper, "@ENGINE@", "podman")},
-		{"shell/tangguardctl-docker", strings.ReplaceAll(hostWrapper, "@ENGINE@", "docker")},
+		{"shell/tangguardctl-podman", strings.ReplaceAll(hostWrapper, "@ENGINE@", "podman"), 0700},
+		{"shell/tangguardctl-docker", strings.ReplaceAll(hostWrapper, "@ENGINE@", "docker"), 0700},
 	}
 	cmd := newRoot()
 	for _, script := range []struct {
@@ -64,7 +67,7 @@ func shellFiles() ([]deploymentFile, error) {
 		if err := script.write(&text); err != nil {
 			return nil, storage.ErrWrite
 		}
-		files = append(files, deploymentFile{"shell/tangguardctl." + script.ext, text.String()})
+		files = append(files, deploymentFile{"shell/tangguardctl." + script.ext, text.String(), 0600})
 	}
 	return files, nil
 }
@@ -98,14 +101,14 @@ func generateDeployment(dir, host, id, origin string) error {
 		}
 	}
 	files = append(files, []deploymentFile{
-		{"README.md", strings.Replace(guide, "@START@", startInstructions, 1)},
-		{"compose.yaml", strings.Replace(compose, "@IMAGE@", image, 1)},
-		{"quadlet/rootless/tangguard.container", unit("UserNS=keep-id:uid=10001,gid=10001\nNetwork=pasta", "default", "")},
-		{"quadlet/system/tangguard.container", unit("Network=bridge", "multi-user", "RequiresMountsFor="+host+"\n")},
-		{"instance.env", storage.PinEnv + "=" + id + "\n" + config.PublicURLEnv + "=" + origin + "\n"},
+		{"README.md", strings.Replace(guide, "@START@", startInstructions, 1), 0600},
+		{"compose.yaml", strings.Replace(compose, "@IMAGE@", image, 1), 0600},
+		{"quadlet/rootless/tangguard.container", unit("UserNS=keep-id:uid=10001,gid=10001\nNetwork=pasta", "default", ""), 0600},
+		{"quadlet/system/tangguard.container", unit("Network=bridge", "multi-user", "RequiresMountsFor="+host+"\n"), 0600},
+		{"instance.env", storage.PinEnv + "=" + id + "\n" + config.PublicURLEnv + "=" + origin + "\n", 0600},
 	}...)
 	for _, file := range files {
-		f, err := root.OpenFile(file.name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		f, err := root.OpenFile(file.name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, file.mode)
 		if err != nil {
 			return storage.ErrWrite
 		}

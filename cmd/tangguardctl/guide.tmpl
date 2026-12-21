@@ -33,43 +33,63 @@ unattended policy skips approval. Existing custom policies may differ.
 
 ## Shell integration
 
-Optional: run `tangguardctl` from any directory on the Linux host. From this
-installation directory, as the user managing the container (root for system
-Podman or rootful Docker), install **one** wrapper. These examples assume
-the generated container name `tangguard` and no existing local CLI or alias.
+Run `tangguardctl` from any directory on the Linux host. Start in this
+installation directory. Choose **one** setup below. Both assume the generated
+container name `tangguard`, no existing wrapper or alias, and Bash with
+`bash-completion` installed. For other shells, skip the Bash script step.
 
-    # Podman
+### Rootless Podman
+
+As the installing user, link to files you own. Keep the installation in
+place. For rootless Docker, substitute `tangguardctl-docker` in the first link.
+
+    mkdir -p "$HOME/.local/bin"
+    ln -sT "$PWD/shell/tangguardctl-podman" "$HOME/.local/bin/tangguardctl"
+
+    completions="${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions"
+    mkdir -p "$completions"
+    ln -sT "$PWD/shell/tangguardctl.bash" "$completions/tangguardctl"
+
+### System Podman or rootful Docker Compose
+
+In a root shell, use root-owned copies, not links to files the service
+account can change. For Docker, substitute `tangguardctl-docker` below.
+Review the installed copies before running or sourcing them.
+
     install -Dm700 shell/tangguardctl-podman "$HOME/.local/bin/tangguardctl"
 
-    # Docker Compose (uses docker exec, no Compose working directory needed)
-    install -Dm700 shell/tangguardctl-docker "$HOME/.local/bin/tangguardctl"
+    completions="${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions"
+    install -Dm600 shell/tangguardctl.bash "$completions/tangguardctl"
 
-Put `$HOME/.local/bin` on your PATH. In Bash or Zsh, for example:
+### Try it
+
+Put `$HOME/.local/bin` on your PATH. In Bash:
 
     export PATH="$HOME/.local/bin:$PATH"
+    source "$completions/tangguardctl"
     tangguardctl status
     tangguardctl device list --json
 
 The wrapper uses a terminal for interactive commands and skips it for pipes
 and completion. Paths passed to the CLI refer to the container, not the host.
-For Bash with bash-completion installed, load the saved script now and
-install it for future sessions:
+Try typing `tangguardctl device cr` and pressing Tab.
 
-    source shell/tangguardctl.bash
-    install -Dm600 shell/tangguardctl.bash "${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions/tangguardctl"
+### Other shells
 
-Try typing `tangguardctl device cr` and pressing Tab. For other shells:
+Create destination directories first. Link the following files using absolute
+paths for rootless use, or install reviewed root-owned copies for rootful use:
 
-* Zsh: copy `shell/tangguardctl.zsh` to `~/.zfunc/_tangguardctl` and add
+* Zsh: `shell/tangguardctl.zsh` to `~/.zfunc/_tangguardctl` and add
   `fpath=(~/.zfunc $fpath)` before `autoload -Uz compinit; compinit` in `~/.zshrc`.
-* Fish: copy `shell/tangguardctl.fish` to `~/.config/fish/completions/tangguardctl.fish`.
-* PowerShell: copy `shell/tangguardctl.ps1` to `~/.config/powershell/tangguardctl.ps1`
+* Fish: `shell/tangguardctl.fish` to `~/.config/fish/completions/tangguardctl.fish`.
+* PowerShell: `shell/tangguardctl.ps1` to `~/.config/powershell/tangguardctl.ps1`
   and add `. "$HOME/.config/powershell/tangguardctl.ps1"` to `$PROFILE`.
 
-Create destination directories first. The saved scripts query the running
+The saved scripts query the running
 CLI on Tab, not at shell startup. New commands and flags appear automatically.
-If a release changes completion support, regenerate the installed script
-with `tangguardctl completion bash` (or `zsh`, `fish`, `powershell`) and
+If a release changes completion support, use `tangguardctl completion bash`
+(or `zsh`, `fish`, `powershell`) to generate a replacement. Update the
+target under `shell/` for linked files or replace the reviewed copy, then
 reload your shell. Repeating `init` does not update these files.
 
 ## Service, backups and upgrades

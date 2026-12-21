@@ -23,17 +23,33 @@ goes to stderr with exit 2. Operational errors exit 1.
 
 ## Optional shell completion
 
-Fresh `init` deployments include a `shell/` directory. From the installation
-directory, install **one** wrapper as the account that manages the container.
-Use your normal account for rootless Podman or a root shell for system
-Podman or rootful Docker. Skip this step if you already use a native CLI.
+Fresh `init` deployments include `shell/` with executable wrappers (0700)
+and completion scripts (0600). From the host installation directory, choose
+**one** setup. Skip the wrapper if you already use a native CLI. Examples
+use Bash with `bash-completion`; for other shells skip the Bash script step.
+
+**Rootless:** as the installing user, symlink files you own. Keep the
+installation path stable. Replace `tangguardctl-podman` with
+`tangguardctl-docker` for Docker.
 
 ```bash
-# Podman
+mkdir -p "$HOME/.local/bin"
+ln -sT "$PWD/shell/tangguardctl-podman" "$HOME/.local/bin/tangguardctl"
+
+completions="${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions"
+mkdir -p "$completions"
+ln -sT "$PWD/shell/tangguardctl.bash" "$completions/tangguardctl"
+```
+
+**Rootful:** in a root shell, install root-owned copies instead of linking
+to service-writable files. Use `tangguardctl-docker` for Docker Compose.
+Review the copies before executing or sourcing them.
+
+```bash
 install -Dm700 shell/tangguardctl-podman "$HOME/.local/bin/tangguardctl"
 
-# OR Docker Compose
-install -Dm700 shell/tangguardctl-docker "$HOME/.local/bin/tangguardctl"
+completions="${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions"
+install -Dm600 shell/tangguardctl.bash "$completions/tangguardctl"
 ```
 
 Ensure `$HOME/.local/bin` is on your PATH and remove any competing alias.
@@ -43,18 +59,17 @@ terminal only when both stdin and stdout are terminals. This lets interactive
 confirmations work without mixing terminal output into pipelines or completion.
 File paths are inside the container. Run `tangguardctl status` to check the target.
 
-Choose the setup for your shell:
+In Bash, run `source "$completions/tangguardctl"` for this session. For
+other shells create the destination directory, then use an absolute symlink
+for rootless installations or a reviewed root-owned copy for rootful ones:
 
-* **Bash** with `bash-completion`: `source shell/tangguardctl.bash` for this
-  session. For automatic loading, run
-  `install -Dm600 shell/tangguardctl.bash "${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions/tangguardctl"`.
-* **Zsh:** `install -Dm600 shell/tangguardctl.zsh "$HOME/.zfunc/_tangguardctl"`.
+* **Zsh:** `shell/tangguardctl.zsh` → `~/.zfunc/_tangguardctl`.
   Put `fpath=("$HOME/.zfunc" $fpath)` before `autoload -Uz compinit; compinit`
   in `~/.zshrc`.
-* **Fish:** `install -Dm600 shell/tangguardctl.fish "$HOME/.config/fish/completions/tangguardctl.fish"`
+* **Fish:** `shell/tangguardctl.fish` → `~/.config/fish/completions/tangguardctl.fish`
   (adjust for a custom `XDG_CONFIG_HOME`).
-* **PowerShell on Linux:** create `~/.config/powershell` if needed, copy
-  `shell/tangguardctl.ps1` there and add `. "$HOME/.config/powershell/tangguardctl.ps1"`
+* **PowerShell on Linux:** `shell/tangguardctl.ps1` → `~/.config/powershell/tangguardctl.ps1`.
+  Add `. "$HOME/.config/powershell/tangguardctl.ps1"`
   to `$PROFILE`.
 
 Try `tangguardctl device cr` followed by Tab. The scripts ask the current CLI
@@ -62,7 +77,8 @@ for command and flag names, never the daemon for device data. With a wrapper
 the container must be running. New commands and flags need no script refresh.
 If the completion protocol or shell integration changes, regenerate the script
 with `tangguardctl completion SHELL` (`bash`, `zsh`, `fish` or `powershell`),
-install the updated output and restart the shell. Do not rerun `init`.
+replace the target in `shell/` or the reviewed root-owned copy, and restart
+the shell. Neither image replacement nor repeated `init` updates these files.
 
 ## Start and check the server
 
