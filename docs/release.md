@@ -302,10 +302,14 @@ remain separate.
    by reviewed PR after publication using `packages`, `findings` and
    `advisories` from each `aggregate.json`. Never commit raw findings.
 
-   For changed findings or dependencies, release tooling changes or other
-   concerns, independently download the same artifacts into `candidate/`
-   as below. This extra check outside GitHub is optional for routine alphas
-   with unchanged evidence. In a private workspace prepare the [scanner archive and base
+   **Independent local verification is mandatory for every publication.**
+   Separate hosted runners check consistency within GitHub's trust boundary.
+   Use previously reviewed tooling outside that boundary. Independently
+   download both artifacts into `candidate/` as below. Verify the artifact
+   IDs and ZIP hashes, compare the reconstructed digest and index to both
+   signed subjects and check the hosted signer, workflow, run and revision.
+   Never execute code from a candidate to verify itself.
+   In a private workspace prepare the [scanner archive and base
    image](#experimental-runtime-spdx) for the **review host**, export
    `TANGGUARD_TRIVY_ARCHIVE` with that archive path, then run:
 

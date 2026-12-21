@@ -61,7 +61,7 @@ def verify_notices(src):
 def report():
     baseline = json.loads(Path(".github/alpha-baseline.json").read_bytes())
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
-        print("## Independent candidate verification\n", file=out)
+        print("## Hosted candidate consistency checks\n", file=out)
         print("Native recovery, offline rebuilds, OCI/SPDX rescans, sources and notices passed.\n", file=out)
         print(f"Compared with `{baseline['version']}`. A changed set requires private review.\n", file=out)
         print("| Platform | Records | Advisory IDs (delta) | Findings | Debian packages |", file=out)
@@ -75,7 +75,8 @@ def report():
             changes = ["same" if data[k] == old[k] else "changed" for k in ("findings", "packages")]
             print(f"| {arch} | {int(data['records'])} | {count} ({count-old['advisories']:+d}) | "
                   f"{changes[0]} | {changes[1]} |", file=out)
-        print("\nReview [SR-001 and release-specific decisions]"
+        print("\nIndependent local verification is mandatory before publication. "
+              "Review [SR-001 and release-specific decisions]"
               "(https://github.com/tangguard/tangguard/blob/"
               f"{os.environ['GITHUB_SHA']}/docs/security/accepted-risks.md). "
               "Prior acceptance does not carry forward. Verify immutable releases remain enforced. "
