@@ -15,6 +15,24 @@ Omit `--file` to read `/etc/tangguard/config.yaml`. Exit 0 means file checks pas
 
 `tangguard` runs the same preflight on the file selected by `TANGGUARD_CONFIG` (default `/etc/tangguard/config.yaml`) before verifying pinned storage and starting local administration. The in-memory `File.ValidateSnapshot` API requires an explicit registration snapshot, including for a new empty installation. `tangguardctl config check` asks the daemon to validate its configured file against the stored registrations without activating it. Automated deployment must not interpret a valid file as an activation decision.
 
+## Advertised recovery address
+
+Set `TANGGUARD_PUBLIC_URL=http://tang.example.com:9090` in the daemon environment
+(`instance.env` for generated deployments). This is the origin **clients** use.
+It does not publish ports, control authorization or change existing Clevis bindings.
+Never infer it from HTTP headers. HTTPS requires `recovery.trusted_proxies`.
+After editing the environment restart the Quadlet or recreate the Compose
+container. Keep the old address reachable until all clients have moved.
+
+With no origin, registrations, decisions and recovery still work. The CLI
+reports the device path but cannot generate a binding. An empty variable
+has the same effect as an unset one. Startup and online `config check`
+validate the daemon environment; offline `config validate` checks only YAML.
+
+**Breaking change since Alpha 1:** Remove `recovery.public_url` from YAML.
+To keep generating the same binding instructions, set `TANGGUARD_PUBLIC_URL`
+to its previous value. The old key is rejected even when the variable is set.
+
 ## What goes in the file
 
 Distribute `/etc/tangguard/config.yaml` read-only. Render one complete document per server. No imports, environment expansion, secrets, device lists, backend registrations, source grants or policy inheritance between named policies. Paths for private state and PKI belong to the [storage layout](storage.md). Worker and listener resource controls require separate specification before becoming accepted keys.
@@ -31,7 +49,7 @@ Use plain decimal integers without signs or leading zeroes for counts and versio
 | Path | Rule |
 |---|---|
 | `version` | Required integer `1`. Reject unsupported versions before activation. |
-| `recovery.listen`, `recovery.public_url` | Required HTTP origin listener and advertised `http` or `https` origin. HTTPS requires proxy mode. |
+| `recovery.listen` | Required `recovery` mapping. The HTTP listener defaults to `:9090` if `listen` is omitted. |
 | `recovery.trusted_proxies` | Omit for direct TCP peer matching. A nonempty CIDR list explicitly enables proxy mode. Never trust a whole address family. Apply [NET-002](devices.md) even for loopback. |
 | `admin.socket` | Default `/run/tangguard/admin.sock`. Absolute, clean Unix socket path below `/run/tangguard/` (at most 107 bytes on Linux); reject traversal, empty segments and NUL. Verify private ownership and permissions before serving. |
 | `logging.format`, `logging.level` | Defaults `json`, `info`. Also allow `text` and levels `debug`, `warn`, `error`; identical redaction at every level. |

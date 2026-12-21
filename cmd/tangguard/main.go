@@ -26,6 +26,7 @@ Start the daemon without arguments.
 
 Environment:
   TANGGUARD_INSTANCE_ID  Required installation ID recorded at initialization
+  TANGGUARD_PUBLIC_URL   Optional advertised HTTP(S) origin for Clevis bindings
   TANGGUARD_CONFIG       Configuration file (default ` + config.DefaultPath + `)
   TANGGUARD_DATA_DIR     Private data directory (default ` + storage.DefaultDir + `)`
 
@@ -65,7 +66,7 @@ func startup(path, data string, stderr io.Writer) int {
 		}
 		return 1
 	}
-	f, err := config.ReadFile(path)
+	f, err := config.ReadDeployment(path)
 	if err != nil {
 		slog.New(slog.NewJSONHandler(stderr, nil)).Error("configuration rejected", "reason", err.Error())
 		return 1

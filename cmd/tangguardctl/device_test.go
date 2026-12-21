@@ -24,6 +24,29 @@ import (
 	"github.com/tangguard/tangguard/internal/worker"
 )
 
+func TestRejectedSourceHints(t *testing.T) {
+	for _, tc := range []struct {
+		sources string
+		want    string
+	}{
+		{"192.168.0.2", "192.168.0.2/32"},
+		{"192.168.0.2/24", "192.168.0.2/32 for just this host, or 192.168.0.0/24"},
+		{"2001:db8::1", "2001:db8::1/128"},
+		{"2001:db8::1/64", "2001:db8::/64"},
+		{"::ffff:192.0.2.1/128", "native IPv4"},
+		{"::/0", "all IPv6"},
+		{"0.0.0.0/1 128.0.0.0/1", "all IPv4"},
+		{"192.0.2.0/24 192.0.2.1/32", "overlap"},
+		{"bad\x1b[31m", "Use an IPv4 or IPv6 CIDR"},
+		{"192.168.0.0/24", ""},
+	} {
+		hint := sourceHint(storage.Request{Action: "create", Sources: strings.Fields(tc.sources)})
+		if !strings.Contains(hint, tc.want) || strings.Contains(hint, "\x1b") || (tc.want == "" && hint != "") {
+			t.Errorf("%s: %q", tc.sources, hint)
+		}
+	}
+}
+
 func TestRequestCommands(t *testing.T) {
 	for _, args := range []string{
 		"requests list", "requests list --json", "requests list nas --socket /run/test.sock",

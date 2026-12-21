@@ -380,7 +380,9 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 	var found *Device
 	for i := range ds {
 		d := &ds[i]
-		d.URL = f.Recovery.PublicURL + "/d/" + d.ID
+		if f.Recovery.PublicURL != "" {
+			d.URL = f.Recovery.PublicURL + "/d/" + d.ID
+		}
 		if r.Action == "list" || d.Name == r.Name {
 			d.Healthy = !d.Pending && s.healthy(*d)
 			if r.Action == "list" || r.Action == "inspect" {
@@ -479,7 +481,9 @@ func (s *Store) provision(ctx context.Context, f config.File, r Request, ds []De
 		Policy: r.Policy, Sources: r.Sources, Generation: "1",
 		Created: time.Now().UTC().Format(time.RFC3339Nano),
 	}
-	d.URL = f.Recovery.PublicURL + "/d/" + d.ID
+	if f.Recovery.PublicURL != "" {
+		d.URL = f.Recovery.PublicURL + "/d/" + d.ID
+	}
 	var reused bool
 	if err := s.conn.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM administrative_events WHERE resource_type='device' AND resource_id=?)", d.ID).Scan(&reused); err != nil || reused {
 		return nil, false, ErrInvalid

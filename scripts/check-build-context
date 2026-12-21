@@ -9,6 +9,7 @@ trap 'rm -rf "$lab"' EXIT
 included=(
     Containerfile Makefile LICENSE go.mod go.sum
     cmd/new/main.go internal/new/nested/package/source.go
+    cmd/tangguardctl/{compose,quadlet,start,guide}.tmpl
     launcher/worker.c scripts/check-linkage third_party/go-yaml/LICENSE-MIT
     containers/entrypoint.sh containers/getting-started.txt
 )

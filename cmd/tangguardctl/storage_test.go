@@ -5,11 +5,26 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/tangguard/tangguard/internal/admin"
 	"github.com/tangguard/tangguard/internal/storage"
 )
+
+func TestInitSocketMustBeAbsentForOfflineDefault(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "admin.sock")
+	if _, err := checkInitSocket(path, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("missing", path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := checkInitSocket(path, ""); err != admin.ErrUnavailable {
+		t.Fatalf("unsafe socket must not permit initialization: %v", err)
+	}
+}
 
 func TestStorageCLI(t *testing.T) {
 	root := t.TempDir()

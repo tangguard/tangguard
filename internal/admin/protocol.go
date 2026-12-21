@@ -88,7 +88,7 @@ func (h handler) validConfig(path string) bool {
 	if err != nil || !fi.Mode().IsRegular() {
 		return false
 	}
-	f, err := config.ReadFile(path)
+	f, err := config.ReadDeployment(path)
 	if err != nil {
 		return false
 	}

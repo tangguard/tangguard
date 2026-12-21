@@ -12,7 +12,7 @@ func ptr[T any](v T) *T { return &v }
 func example() File {
 	f := Defaults()
 	f.Version = 1
-	f.Recovery.Listener = Listener{":9090", "http://tang.example.com:9090"}
+	f.Recovery.Listen = ":9090"
 	f.Policies = map[string]Policy{
 		"automation": {Approval: Approval{Mode: "none"}},
 		"protected":  {Approval: Approval{Mode: "required", Backend: ptr("home")}},
@@ -22,7 +22,7 @@ func example() File {
 
 func TestFile(t *testing.T) {
 	f := example()
-	f.Recovery = Recovery{Listener{"127.0.0.1:9090", "https://[2001:db8::1]"}, []string{"127.0.0.1/32"}}
+	f.Recovery = Recovery{"127.0.0.1:9090", "https://[2001:db8::1]", []string{"127.0.0.1/32"}}
 	f.Backend = &Listener{"[::1]:9443", "wss://approval.example.com:9443"}
 	if err := f.Validate(); err != nil {
 		t.Fatal(err)

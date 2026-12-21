@@ -8,7 +8,7 @@ Draft v1. MUST indicates an acceptance requirement. SHOULD deviations need a rec
 
 ## Local provisioning
 
-Use the running [local administration service](administration.md). Review `recovery.public_url` first. The standalone server supports unattended and [locally approved](administration.md#local-recovery-decisions) HTTP recovery. For experimental non-production bindings follow the [Alpha 1 recovery checks](../alpha.md#evaluate-a-non-production-volume). Development tests use disposable fixtures only.
+Use the running [local administration service](administration.md). Review [TANGGUARD_PUBLIC_URL](configuration.md#advertised-recovery-address) first. The standalone server supports unattended and [locally approved](administration.md#local-recovery-decisions) HTTP recovery. For experimental non-production bindings follow the [Alpha 1 recovery checks](../alpha.md#evaluate-a-non-production-volume). Development tests use disposable fixtures only.
 
 ```sh
 tangguardctl device create homeserver --policy unattended --allow-source 192.0.2.15/32
@@ -21,9 +21,11 @@ tangguardctl device binding nas --luks-device /dev/example --luks-slot 1 --json
 
 Names are case-sensitive, 1–63 ASCII letters, digits, dots, underscores or hyphens starting with a letter or digit. Rename preserves the random 128-bit ID, URL suffix and keys. Limit 1024 devices and 32 repeatable `--allow-source` CIDRs per device. Enabled creation requires an effective assignment. The daemon supports restricted unattended recovery assignments; neither unrestricted consent nor approval backend enrollment is available yet. `create --disabled` takes no policy or sources and provisions keys without recovery.
 
+Use `192.168.0.2/32` for a single IPv4 host or `2001:db8::2/128` for a single IPv6 host. To allow an entire subnet, specify its network address (`192.168.0.0/24`, not `192.168.0.2/24`). The CLI never widens the range automatically. Do not overlap ranges. Unattended recovery rejects coverage of all IPv4 or all IPv6 addresses, even across multiple ranges. A policy requiring approval can accept those ranges. Human errors suggest corrections; JSON retains the server error code.
+
 Creation rejects duplicates. `--if-not-exists` accepts only an identical healthy registration (same state, current disable reason, policy and normalized source set) and reports `changed: false`. Audit-only comments do not affect matching. A mismatch returns `device_conflict`. After interrupted output inspect before retrying. Back up the installation after changes. `storage check` reports degraded inventories, including unpublished trees. Never move an unregistered tree into service.
 
-`create`, `enable` and `binding` display a client command for healthy enabled devices. Transfer it through a trusted channel. The client must reach the server from an allowed source. Retain a tested manual recovery passphrase. Binding does not configure early networking or the initramfs.
+`create`, `enable` and `binding` display a client command for healthy enabled devices with an advertised origin. Without one, the single-device response gives the relative path (`recovery_path` in JSON), an empty `url` and null `binding`. After setting the origin and restarting, retrieve instructions with `tangguardctl device binding NAME`. Transfer them through a trusted channel. The client must reach the server from an allowed source. Retain a tested manual recovery passphrase. Binding does not configure early networking or the initramfs.
 
 `--json` includes `binding.pin` (`tang`), `config` (`url`, `thp`), `device`, `slot`, shell-escaped `command` and shell-free `argv` under `binding`. Use `argv` with `ansible.builtin.command` and `expand_argument_vars: false`; manage privilege, credentials and client-side idempotency independently. No trust bypass or credentials are included. `--luks-device` accepts a clean `/dev/` path using letters, digits and `_+./:-`; `--luks-slot` accepts 0–31. These only format output locally. Without a device, text shows `/dev/DEVICE` and JSON returns null device, command and argv. Disabled creation returns null binding. Retrieval rejects disabled or unhealthy registrations (`device_disabled`, `invalid_key_inventory`).
 

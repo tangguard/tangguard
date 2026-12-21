@@ -29,6 +29,22 @@ func ReadFile(path string) (File, error) {
 	return Load(in)
 }
 
+// ReadDeployment reads the optional advertised origin after
+// strict file validation. Offline config validate remains file-only.
+func ReadDeployment(path string) (File, error) {
+	f, err := ReadFile(path)
+	if err != nil {
+		return File{}, err
+	}
+	f.Recovery.PublicURL = os.Getenv(PublicURLEnv)
+	if f.Recovery.PublicURL != "" {
+		if err := f.Recovery.CheckPublicURL(f.Recovery.PublicURL); err != nil {
+			return File{}, err
+		}
+	}
+	return f, nil
+}
+
 var (
 	directive = regexp.MustCompile(`(^|[\r\n\x{85}\x{2028}\x{2029}])%`)
 	decimal   = regexp.MustCompile(`^(0|[1-9][0-9]*)$`)
@@ -69,6 +85,14 @@ func Load(in io.Reader) (File, error) {
 		return File{}, err
 	}
 	f := Defaults()
+	// Keep the recovery mapping explicit; only a missing listener within it
+	// defaults to :9090. An explicitly empty listen address remains invalid.
+	for i := 0; i < len(root.Content); i += 2 {
+		if root.Content[i].Value == "recovery" && root.Content[i+1].Kind == yaml.MappingNode {
+			f.Recovery.Listen = ":9090"
+			break
+		}
+	}
 	if err := root.Load(&f, yaml.WithKnownFields(), yaml.WithUniqueKeys(false)); err != nil {
 		return File{}, yamlError(err, "unknown field or invalid field type")
 	}

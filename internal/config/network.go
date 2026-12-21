@@ -72,6 +72,17 @@ func validOrigin(raw, scheme string) bool {
 	return true
 }
 
+const PublicURLEnv = "TANGGUARD_PUBLIC_URL"
+
+// CheckPublicURL validates an advertised origin, independently of the bind
+// address. HTTPS is only supported behind an explicitly trusted proxy.
+func (r Recovery) CheckPublicURL(origin string) error {
+	if !validOrigin(origin, "http") && !(len(r.TrustedProxies) > 0 && validOrigin(origin, "https")) {
+		return invalid(PublicURLEnv, "expected an HTTP origin or HTTPS with trusted proxies; omit the path and trailing slash")
+	}
+	return nil
+}
+
 func (f File) validateListeners() error {
 	r := f.Recovery
 	recovery, ok := bind(r.Listen)
@@ -87,8 +98,10 @@ func (f File) validateListeners() error {
 			return invalid("recovery.trusted_proxies", "cannot trust an entire address family")
 		}
 	}
-	if !validOrigin(r.PublicURL, "http") && !(r.TrustedProxies != nil && validOrigin(r.PublicURL, "https")) {
-		return invalid("recovery.public_url", "expected an HTTP origin or HTTPS with trusted proxies")
+	if r.PublicURL != "" {
+		if err := r.CheckPublicURL(r.PublicURL); err != nil {
+			return err
+		}
 	}
 	if f.Backend == nil {
 		return nil
@@ -113,6 +126,13 @@ const (
 	IPv4 Families = 1 << iota
 	IPv6
 )
+
+// SourceCoverage reports the address families fully covered by a valid
+// source set. It does not determine whether a policy permits that coverage.
+func SourceCoverage(values []string) (Families, error) {
+	_, all, err := sources("sources", values)
+	return all, err
+}
 
 // Sorting lets us reject overlaps and detect contiguous coverage from zero
 // through the last address in each family, without enumerating addresses.

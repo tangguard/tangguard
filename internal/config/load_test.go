@@ -2,12 +2,14 @@ package config
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 const minimal = `version: 1
-recovery: {listen: ":9090", public_url: "http://example.org"}
+recovery: {listen: ":9090"}
 policies: {automation: {approval: {mode: none}}}
 `
 
@@ -20,6 +22,34 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestDeploymentOrigin(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	for _, tc := range []struct {
+		recovery, origin string
+		valid            bool
+	}{
+		{`{}`, "", true},
+		{`{}`, "http://[2001:db8::1]:9090", true},
+		{`{}`, "http://private/", false},
+		{`{}`, "https://private", false},
+		{`{trusted_proxies: ["127.0.0.1/32"]}`, "https://example.org", true},
+	} {
+		t.Setenv(PublicURLEnv, tc.origin)
+		raw := strings.Replace(minimal, `{listen: ":9090"}`, tc.recovery, 1)
+		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		f, err := ReadDeployment(path)
+		if tc.valid {
+			if err != nil || f.Recovery.PublicURL != tc.origin || f.Recovery.Listen != ":9090" {
+				t.Fatal(tc, f.Recovery, err)
+			}
+		} else if err == nil || !strings.Contains(err.Error(), PublicURLEnv) || strings.Contains(err.Error(), "private") {
+			t.Fatal(tc, err)
+		}
+	}
+}
+
 func TestStrictYAML(t *testing.T) {
 	for name, input := range map[string]string{
 		"empty": "", "null": "null", "bad utf8": minimal + "#\xff", "nul": minimal + "\x00",
@@ -28,6 +58,7 @@ func TestStrictYAML(t *testing.T) {
 		"empty second document": minimal + "---\n",
 		"unknown":               minimal + "private-field: private-content\n",
 		"unknown nested":        strings.Replace(minimal, "mode: none", "mode: none, private: true", 1),
+		"unknown recovery key":  strings.Replace(minimal, "listen:", `public_url: "http://private", listen:`, 1),
 		"removed denial timer":  strings.Replace(minimal, "mode: none", "mode: required, backend: home, denial_cooldown: 12h", 1),
 		"device":                minimal + "devices: {}\n", "backend registration": minimal + "backends: {}\n",
 		"directive":       "%YAML 1.1\n---\n" + minimal,
@@ -44,6 +75,7 @@ func TestStrictYAML(t *testing.T) {
 		"null field":      minimal + "backend: null\n",
 		"deep":            minimal + "extra: " + strings.Repeat("[", 2000) + strings.Repeat("]", 2000),
 		"empty proxies":   strings.Replace(minimal, "listen:", "trusted_proxies: [], listen:", 1),
+		"empty listener":  strings.Replace(minimal, ":9090", "", 1),
 		"malformed":       minimal + "private: [",
 	} {
 		t.Run(name, func(t *testing.T) {

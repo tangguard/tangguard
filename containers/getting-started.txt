@@ -4,15 +4,28 @@ No configuration or installation data was found. Nothing was initialized.
 If you already have an installation, check your configuration and data
 mounts and the TANGGUARD_INSTANCE_ID setting before starting again.
 
-For a new installation with rootless Podman, use a dedicated directory:
+For a NEW installation choose ONE method. Stop on any error.
 
-  mkdir -m 700 tangguard && cd tangguard
-  podman run --rm --userns=keep-id:uid=10001,gid=10001 \
-    -v "$PWD:$PWD:Z" -w "$PWD" @IMAGE_REF@ init
+Rootless Podman (recommended):
 
-Save the printed instance ID separately and review config.yaml.
-Mount config.yaml read-only at /etc/tangguard/config.yaml and data/ writable
-at /var/lib/tangguard. Set TANGGUARD_INSTANCE_ID to the saved ID.
+  mkdir -m 700 "$HOME/tangguard" && cd "$HOME/tangguard" &&
+  podman run --rm --network=none --userns=keep-id:uid=10001,gid=10001 \
+    -v "$PWD:/install:Z" -w /install @IMAGE_REF@ init --host-directory "$PWD"
+
+Rootful Podman or Docker Compose (as root, use engine=docker for Compose):
+
+  engine=podman
+  mkdir -m 700 /srv/tangguard && cd /srv/tangguard &&
+  chown 10001:10001 . &&
+  "$engine" run --rm --network=none \
+    -v "$PWD:/install:Z" -w /install @IMAGE_REF@ init --host-directory "$PWD" &&
+  chown -h root:root . instance.env compose.yaml README.md quadlet quadlet/* quadlet/*/tangguard.container
+
+Save the printed instance ID separately. The default binding URL is local
+to this host. To advertise another origin, append --public-url http://HOST:9090
+to init or edit TANGGUARD_PUBLIC_URL in instance.env before starting.
+Review config.yaml and follow the startup instructions printed by init or
+saved in README.md. Port publication is separate and defaults to localhost.
 
 Experimental use only, not production. Before binding a non-production
 volume, verify independent passphrase recovery, backups and console access.

@@ -15,13 +15,40 @@ import (
 	"github.com/tangguard/tangguard/internal/storage"
 )
 
+// A bare init inside the service container must not mistake its working
+// directory for an installation. Only an absent socket permits offline init.
+func checkInitSocket(socket, pin string) (string, error) {
+	if _, err := os.Lstat(socket); os.IsNotExist(err) {
+		return "", nil
+	}
+	reply, err := admin.Query(socket, admin.Status)
+	if err != nil {
+		if err == admin.ErrHealth {
+			return "TangGuard is running but reports unhealthy storage. Check the service logs before proceeding.", err
+		}
+		return "Cannot verify the local admin socket. Check tangguardctl status and the service logs before initializing.", err
+	}
+	if pin != "" && reply.Storage.InstanceID != pin {
+		return "The running server does not match TANGGUARD_INSTANCE_ID. Check the container and saved instance ID.", storage.ErrPin
+	}
+	return "TangGuard is already running. Nothing was initialized.\nRun `tangguardctl status` to check the server or `tangguardctl device list` to see registered devices.", storage.ErrLocked
+}
+
 func storageCommand(args []string, out, diag io.Writer) int {
 	action := args[0]
-	var root, socket string
-	var jsonOutput, offline bool
+	var root, socket, host, origin string
+	var jsonOutput, offline, minimal bool
 	for i := 1; i < len(args); i++ {
 		arg := args[i]
 		switch {
+		case action == "init" && arg == "--host-directory" && host == "" && !minimal && i+1 < len(args) && filepath.IsAbs(args[i+1]):
+			i++
+			host = args[i]
+		case action == "init" && arg == "--public-url" && origin == "" && !minimal && i+1 < len(args) && args[i+1] != "" && args[i+1][0] != '-':
+			i++
+			origin = args[i]
+		case action == "init" && arg == "--no-deployment" && !minimal && host == "" && origin == "":
+			minimal = true
 		case arg == "--json" && !jsonOutput:
 			jsonOutput = true
 		case arg == "--offline" && !offline && socket == "" && (action == "inspect" || action == "check"):
@@ -43,11 +70,41 @@ func storageCommand(args []string, out, diag io.Writer) int {
 	var info storage.Info
 	var changed bool
 	var err error
+	var setup storage.InitOptions
 	if action == "init" {
+		if !minimal {
+			if host != "" && !validHost(host) {
+				fmt.Fprintln(diag, "Use --host-directory with a clean absolute host path (letters, digits, /, _, - and .), or --no-deployment.")
+				return 2
+			}
+			setup.Validate = func(dir string, f config.File) error {
+				if host == "" {
+					host = dir
+				}
+				if !validHost(host) {
+					setup.Hint = "Use a simple absolute --host-directory for Quadlet paths or --no-deployment."
+					return storage.ErrUnsafe
+				}
+				if origin == "" {
+					origin = "http://127.0.0.1:9090"
+				}
+				if err := f.Recovery.CheckPublicURL(origin); err != nil {
+					setup.Hint = "Invalid --public-url. Use an HTTP origin without a path or trailing slash. HTTPS requires trusted_proxies in config.yaml."
+					return storage.ErrConfig
+				}
+				return nil
+			}
+			setup.Complete = func(dir, id string) error {
+				return generateDeployment(dir, host, id, origin)
+			}
+		}
 		if root == "" {
+			setup.Hint, err = checkInitSocket(config.Defaults().Admin.Socket, pin)
 			root = "."
 		}
-		info, changed, err = storage.Init(root, pin)
+		if err == nil {
+			info, changed, err = setup.Run(root, pin)
+		}
 	} else if offline {
 		data := storage.DefaultDir
 		if root != "" {
@@ -75,7 +132,14 @@ func storageCommand(args []string, out, diag io.Writer) int {
 				fmt.Fprintln(diag, "cannot write output")
 			}
 		} else {
-			fmt.Fprintln(diag, "TangGuard:", err)
+			if action == "init" {
+				fmt.Fprintf(diag, "%s (%s)\n", initHint(err, setup.Hint), err)
+				if info.InstanceID != "" {
+					fmt.Fprintf(diag, "Storage was initialized. Save instance ID %s separately. Deployment files may be incomplete; inspect before starting. Repeating init will not replace files.\n", info.InstanceID)
+				}
+			} else {
+				fmt.Fprintln(diag, "TangGuard:", err)
+			}
 		}
 		return 1
 	}
@@ -99,11 +163,19 @@ func storageCommand(args []string, out, diag io.Writer) int {
 			SQLite  string `json:"sqlite_version"`
 			Pinned  bool   `json:"identity_pinned"`
 		}{1, info, changed, engine, pinned})
+	} else if action == "init" {
+		message := "Existing installation unchanged."
+		if changed {
+			message = "TangGuard initialized successfully."
+		}
+		_, err = fmt.Fprintf(out, "%s\n\nInstance ID: %s\nSave this ID separately. Review config.yaml before registering devices.\n", message, info.InstanceID)
+		if err == nil && changed && !minimal {
+			_, err = fmt.Fprint(out, startInstructions)
+		} else if err == nil {
+			_, err = fmt.Fprintf(out, "Set %s=%s in your service definition.\n", storage.PinEnv, info.InstanceID)
+		}
 	} else {
 		_, err = fmt.Fprintf(out, "Instance ID: %s\nInitialized: %s\nDatabase schema: %d\nRevision: %d\nSQLite: %s\nChanged: %t\nIdentity pin checked: %t\n", info.InstanceID, info.CreatedAt, info.Schema, info.Revision, engine, changed, pinned)
-		if err == nil && action == "init" {
-			_, err = fmt.Fprintf(out, "Review config.yaml and set %s=%s in the service definition.\n", storage.PinEnv, info.InstanceID)
-		}
 	}
 	if err != nil {
 		fmt.Fprintln(diag, "cannot write output")

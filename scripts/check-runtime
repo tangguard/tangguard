@@ -37,7 +37,9 @@ reject "$image"
 grep -q 'Welcome to TangGuard' "$lab/error"
 reference=$image
 if [[ -n ${TG_VERSION:-} ]]; then reference=ghcr.io/tangguard/tangguard:$TG_VERSION; fi
-grep -Fq -- "-w \"\$PWD\" $reference init" "$lab/error"
+test "$(grep -Fc -- "-v \"\$PWD:/install:Z\" -w /install $reference init --host-directory \"\$PWD\"" "$lab/error")" = 2
+grep -Fq -- 'podman run --rm --network=none --userns=keep-id:uid=10001,gid=10001' "$lab/error"
+grep -Fq -- '"$engine" run --rm --network=none' "$lab/error"
 if grep -Fq '@IMAGE_REF@' "$lab/error"; then exit 1; fi
 run "$image" --help | grep 'Usage: tangguardctl'
 arch=$("$engine" image inspect --format '{{.Architecture}}' "$image")
@@ -80,22 +82,39 @@ for key,version in pins.items():
     if target in (arch,"all") and installed.get(package)!=version:
         sys.exit(f"Review {key}: expected {version}, got {installed.get(package)}")
 PY
-pin=$(run "${install[@]}" "$image" init --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["instance_id"])')
-run "${install[@]}" --entrypoint cat "$image" config.yaml |
-    sed 's|http://tang.example.com:9090|http://127.0.0.1:9090|' >"$lab/config.yaml"
-echo '  manual: {approval: {mode: required}}' >>"$lab/config.yaml"
+run "${install[@]}" "$image" init --host-directory /srv/tangguard >"$lab/init"
+grep -Fq 'systemctl --user start tangguard.service' "$lab/init"
+grep -Fq 'docker compose up -d' "$lab/init"
+pin=$(sed -n 's/^Instance ID: //p' "$lab/init")
+test -n "$pin"
+run "${install[@]}" --entrypoint cat "$image" instance.env >"$lab/instance.env"
+grep -Fxq "TANGGUARD_INSTANCE_ID=$pin" "$lab/instance.env"
+grep -Fxq 'TANGGUARD_PUBLIC_URL=http://127.0.0.1:9090' "$lab/instance.env"
+for flavor in rootless system; do
+    run "${install[@]}" --entrypoint cat "$image" "quadlet/$flavor/tangguard.container" >"$lab/$flavor"
+    grep -Fxq "Image=$reference" "$lab/$flavor"
+    grep -Fxq 'EnvironmentFile=/srv/tangguard/instance.env' "$lab/$flavor"
+done
+run "${install[@]}" --entrypoint cat "$image" compose.yaml >"$lab/compose.yaml"
+grep -Fq "image: $reference" "$lab/compose.yaml"
+if [[ $runtime == docker ]]; then
+    "$engine" compose -f "$lab/compose.yaml" config --quiet
+fi
+run "${install[@]}" --entrypoint cat "$image" config.yaml >"$lab/config.yaml"
 chmod 0444 "$lab/config.yaml"
 state+=(-v "$lab/config.yaml:/etc/tangguard/config.yaml:ro,Z")
 reject "${state[@]}" "$image"
 grep -q invalid_instance_pin "$lab/error"
 reject "${state[@]}" -e TANGGUARD_INSTANCE_ID=00000000-0000-4000-8000-000000000000 "$image"
 grep -q invalid_instance_pin "$lab/error"
+reject "${state[@]}" -e TANGGUARD_INSTANCE_ID="$pin" -e TANGGUARD_PUBLIC_URL=https://example.org "$image"
+grep -q TANGGUARD_PUBLIC_URL "$lab/error"
 reject "${state[@]}" -e TANGGUARD_INSTANCE_ID="$pin" --tmpfs /usr/libexec:ro,noexec,size=1m "$image"
 grep -q 'confined Tang recovery preflight failed' "$lab/error"
 inside() { "$engine" exec "$name" "$@"; }
 start() {
     "$engine" run -d --name "$name" "${common[@]}" "${state[@]}" \
-        --cpus=1 --memory=256m -e TANGGUARD_INSTANCE_ID="$pin" "$image" >/dev/null
+        --cpus=1 --memory=256m --env-file "$lab/instance.env" "$image" >/dev/null
     for _ in {1..50}; do
         if inside tangguardctl status --json >"$lab/status" 2>/dev/null; then break; fi
         sleep .1
@@ -111,6 +130,28 @@ stop() {
 }
 interop() { python3 -I scripts/clevis-interop.py "$engine" "$name" "$lab" "$1"; }
 start
+code=0
+inside tangguardctl init >"$lab/out" 2>"$lab/error" || code=$?
+test "$code" = 1 && test ! -s "$lab/out" || exit 1
+grep -Fq 'TangGuard is already running' "$lab/error"
+grep -Fq 'tangguardctl status' "$lab/error"
+code=0
+inside tangguardctl init --json >"$lab/out" 2>"$lab/error" || code=$?
+test "$code" = 1 && test ! -s "$lab/error" || exit 1
+grep -Fxq '{"schema_version":1,"error":"storage_busy"}' "$lab/out"
+reject_source() {
+    local code=0
+    inside tangguardctl device create test --policy unattended --allow-source "$1" >"$lab/out" 2>"$lab/error" || code=$?
+    test "$code" = 1 && test ! -s "$lab/out" || exit 1
+    grep -Fq "$2" "$lab/error"
+    code=0
+    inside tangguardctl device create test --policy unattended --allow-source "$1" --json >"$lab/out" 2>"$lab/error" || code=$?
+    test "$code" = 1 && test ! -s "$lab/error" || exit 1
+    grep -Fxq "{\"schema_version\":1,\"error\":\"$3\"}" "$lab/out"
+}
+reject_source 0.0.0.0/0 'all IPv4' invalid_configuration
+reject_source 192.168.0.2 '192.168.0.2/32' invalid_device_request
+reject_source 192.168.0.2/24 '192.168.0.0/24' invalid_configuration
 inside tangguardctl storage check
 # shellcheck disable=SC2016 # Expanded inside the image.
 inside sh -ec '
@@ -172,6 +213,17 @@ start
 interop restart
 interop manual-resume
 stop
+cp "$lab/instance.env" "$lab/saved.env"
+printf 'TANGGUARD_INSTANCE_ID=%s\n' "$pin" >"$lab/instance.env"
+start
+inside tangguardctl device binding alpha --json | python3 -c '
+import json,sys
+d=json.load(sys.stdin)
+assert d["binding"] is None and not d["url"] and d["recovery_path"] == "/d/"+d["device_id"]'
+inside tangguardctl device binding alpha | grep -q TANGGUARD_PUBLIC_URL
+interop enabled
+stop
+mv "$lab/saved.env" "$lab/instance.env"
 # Damage only the disposable first registration's exchange key, while stopped.
 for fault in missing corrupt; do
     # shellcheck disable=SC2016
