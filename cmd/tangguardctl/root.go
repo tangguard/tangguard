@@ -27,6 +27,11 @@ func run(args []string, out, diag io.Writer) int {
 	// instead of reporting success and printing help.
 	completion, _, _ := root.Find([]string{"completion"})
 	completion.RunE = showHelp
+	completion.Long += `
+For containers, install the matching wrapper from the installation's shell/
+directory as tangguardctl on your host PATH. See "Shell integration" in
+README.md. Load the saved script once per session; Tab queries the running
+container for current command and flag names, not device data.`
 	strictFlags(root)
 	return execute(root, args, out, diag)
 }
@@ -216,7 +221,8 @@ func newStorageCommand(action, name, short string) *cobra.Command {
 		cmd.Long = `Initialize an empty directory or one containing only config.yaml.
 The default is the current directory after checking for a running server.
 Save the instance ID separately. Existing installations are not rewritten.
-Generated Compose and Quadlet files publish only on localhost.`
+Generated Compose and Quadlet files publish only on localhost.
+See README.md for optional host wrappers and shell completion scripts.`
 		cmd.Example = `  tangguardctl init
   tangguardctl init /install --host-directory /srv/tangguard
   tangguardctl init /srv/tangguard --public-url http://tang.example.com:9090

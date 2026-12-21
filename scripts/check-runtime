@@ -98,6 +98,13 @@ for flavor in rootless system; do
     grep -Fxq 'EnvironmentFile=/srv/tangguard/instance.env' "$lab/$flavor"
 done
 run "${install[@]}" --entrypoint cat "$image" compose.yaml >"$lab/compose.yaml"
+# Point the generated host wrapper only at this disposable container.
+run "${install[@]}" --entrypoint cat "$image" "shell/tangguardctl-$runtime" |
+    sed "s/ tangguard tangguardctl / $name tangguardctl /g" >"$lab/tangguardctl"
+test "$(grep -Fc " $name tangguardctl " "$lab/tangguardctl")" = 2
+chmod 700 "$lab/tangguardctl"
+run "${install[@]}" --entrypoint cat "$image" shell/tangguardctl.bash >"$lab/tangguardctl.bash"
+bash -n "$lab/tangguardctl.bash"
 grep -Fq "image: $reference" "$lab/compose.yaml"
 if [[ $runtime == docker ]]; then
     "$engine" compose -f "$lab/compose.yaml" config --quiet
@@ -132,6 +139,20 @@ stop() {
 }
 interop() { python3 -I scripts/clevis-interop.py "$engine" "$name" "$lab" "$1"; }
 start
+"$lab/tangguardctl" status --json | python3 -c 'import json,sys; assert json.load(sys.stdin)["instance_id"] == sys.argv[1]' "$pin"
+"$lab/tangguardctl" __completeNoDesc device cr | grep -Fxq create
+if [[ -r /usr/share/bash-completion/bash_completion ]]; then
+    PATH="$lab:$PATH" bash --noprofile --norc -c '
+        source /usr/share/bash-completion/bash_completion
+        source "$1"
+        COMP_WORDS=(tangguardctl device cr)
+        COMP_CWORD=2
+        COMP_LINE="tangguardctl device cr"
+        COMP_POINT=${#COMP_LINE}
+        __start_tangguardctl 2>/dev/null
+        [[ ${COMPREPLY[0]} == create* ]]
+    ' bash "$lab/tangguardctl.bash"
+fi
 code=0
 inside tangguardctl init >"$lab/out" 2>"$lab/error" || code=$?
 test "$code" = 1 && test ! -s "$lab/out" || exit 1
