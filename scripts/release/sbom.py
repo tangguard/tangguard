@@ -88,20 +88,20 @@ def scan(command, tmp, kind="image", vulnerabilities=False):
     )
 
 
-def modules(binary):
+def modules(binary, source=Path(".")):
     # Inspect only; never run the application or download a toolchain.
     text = subprocess.check_output(
         ["go", "version", "-m", binary],
         text=True,
         env=dict(os.environ, GOTOOLCHAIN="local", GOENV="off"),
     )
-    mod = Path("go.mod").read_text()
+    mod = (source / "go.mod").read_text()
     version = re.search(r"^go (\S+)$", mod, re.M)[1]
     check(text.splitlines()[0].endswith(": go" + version), "Go version mismatch")
     root = re.search(r"^module (\S+)$", mod, re.M)[1]
     check(f"\tmod\t{root}\t" in text and "\t=>\t" not in text, "unexpected Go module")
     deps = [(root, None, None), ("stdlib", "v" + version, None)]
-    sums = Path("go.sum").read_text().splitlines()
+    sums = (source / "go.sum").read_text().splitlines()
     for line in text.splitlines():
         if line.startswith("\tdep\t"):
             _, name, ver, sha = line.split()
