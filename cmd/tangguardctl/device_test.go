@@ -24,6 +24,16 @@ import (
 	"github.com/tangguard/tangguard/internal/worker"
 )
 
+func parseDevice(args []string) (r storage.Request, o options, ok bool) {
+	cmd := newDeviceCommand(func(req storage.Request, opts options, _, _ io.Writer) int {
+		r, o, ok = req, opts, true
+		return 0
+	}, nil)
+	strictFlags(cmd)
+	execute(cmd, args, io.Discard, io.Discard)
+	return
+}
+
 func TestRejectedSourceHints(t *testing.T) {
 	for _, tc := range []struct {
 		sources string

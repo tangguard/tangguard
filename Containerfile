@@ -26,7 +26,8 @@ RUN GOBIN=/usr/local/bin go install honnef.co/go/tools/cmd/staticcheck@v0.8.2 \
  && GOBIN=/usr/local/bin go install github.com/zricethezav/gitleaks/v8@v8.30.1 \
  && go clean -cache -modcache
 COPY go.mod go.sum /opt/inputs/
-RUN cd /opt/inputs && go mod download && go mod verify \
+# Cache .info files for metadata-only modules checked by the offline allowlist.
+RUN cd /opt/inputs && go mod download && go mod verify && go list -m all \
  && cp -R "$(go env GOMODCACHE)/cache/download" /opt/modules \
  && go clean -modcache
 ENV TANGGUARD_MODULE_PROXY=file:///opt/modules

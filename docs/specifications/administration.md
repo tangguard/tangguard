@@ -2,6 +2,86 @@
 
 [ADR-0036](../decisions/0036-local-administration.md) · CLI-001 · STATE-001
 
+## Find a command
+
+Use `tangguardctl --help` to start, then open a command group or append
+`--help` (or `-h`) at any level. Help needs no configuration, socket or
+storage access. For example, inside a running Podman container:
+
+```sh
+podman exec tangguard tangguardctl device
+podman exec tangguard tangguardctl device create --help
+podman exec tangguard tangguardctl help device requests approve
+```
+
+With Docker Compose replace `podman exec` with `docker compose exec`.
+For a one-shot container pass the command directly after the image name,
+for example `podman run --rm --network=none "$image" init --help`.
+Use exact command names and separate flag values with a space. Repeat
+`--allow-source` for multiple CIDRs. Help goes to stdout; invalid usage
+goes to stderr with exit 2. Operational errors exit 1.
+
+## Optional shell completion
+
+Fresh `init` deployments include `shell/` with executable wrappers (0700)
+and completion scripts (0600). From the host installation directory, choose
+**one** setup. Skip the wrapper if you already use a native CLI. Examples
+use Bash with `bash-completion`; for other shells skip the Bash script step.
+
+**Rootless:** as the installing user, symlink files you own. Keep the
+installation path stable. Replace `tangguardctl-podman` with
+`tangguardctl-docker` for Docker.
+
+```bash
+mkdir -p "$HOME/.local/bin"
+ln -sT "$PWD/shell/tangguardctl-podman" "$HOME/.local/bin/tangguardctl"
+
+completions="${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions"
+mkdir -p "$completions"
+ln -sT "$PWD/shell/tangguardctl.bash" "$completions/tangguardctl"
+```
+
+**Rootful:** in a root shell, install root-owned copies instead of linking
+to service-writable files. Use `tangguardctl-docker` for Docker Compose.
+Review the copies before executing or sourcing them.
+
+```bash
+install -Dm700 shell/tangguardctl-podman "$HOME/.local/bin/tangguardctl"
+
+completions="${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions"
+install -Dm600 shell/tangguardctl.bash "$completions/tangguardctl"
+```
+
+Ensure `$HOME/.local/bin` is on your PATH and remove any competing alias.
+Both wrappers use `exec` against the generated container name `tangguard`
+from any working directory. They pass arguments unchanged and allocate a
+terminal only when both stdin and stdout are terminals. This lets interactive
+confirmations work without mixing terminal output into pipelines or completion.
+File paths are inside the container. Run `tangguardctl status` to check the target.
+
+In Bash, run `source "$completions/tangguardctl"` for this session. For
+other shells create the destination directory, then use an absolute symlink
+for rootless installations or a reviewed root-owned copy for rootful ones:
+
+* **Zsh:** `shell/tangguardctl.zsh` → `~/.zfunc/_tangguardctl`.
+  Put `fpath=("$HOME/.zfunc" $fpath)` before `autoload -Uz compinit; compinit`
+  in `~/.zshrc`.
+* **Fish:** `shell/tangguardctl.fish` → `~/.config/fish/completions/tangguardctl.fish`
+  (adjust for a custom `XDG_CONFIG_HOME`).
+* **PowerShell on Linux:** `shell/tangguardctl.ps1` → `~/.config/powershell/tangguardctl.ps1`.
+  Add `. "$HOME/.config/powershell/tangguardctl.ps1"`
+  to `$PROFILE`.
+
+Try `tangguardctl device cr` followed by Tab. The scripts ask the current CLI
+for command and flag names, never the daemon for device data. With a wrapper
+the container must be running. New commands and flags need no script refresh.
+If the completion protocol or shell integration changes, regenerate the script
+with `tangguardctl completion SHELL` (`bash`, `zsh`, `fish` or `powershell`),
+replace the target in `shell/` or the reviewed root-owned copy, and restart
+the shell. Neither image replacement nor repeated `init` updates these files.
+
+## Start and check the server
+
 Start the daemon with the independently recorded `TANGGUARD_INSTANCE_ID`, read-only YAML and private writable data directory. It holds the instance lock until shutdown. Prepare `/run/tangguard` as the service UID, mode 0700 (e.g. systemd `RuntimeDirectory=tangguard` and `RuntimeDirectoryMode=0700`). Keep ancestor directories trusted. A custom `admin.socket` requires the same private parent under `/run/tangguard`. Use `--socket /absolute/path` on the CLI for non-default paths.
 
 Start `tangguard` without arguments. Configure bootstrap settings only through

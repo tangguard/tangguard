@@ -21,10 +21,13 @@ For each admission add a record here or link a version-controlled record in the 
 - Approved upstream owner, channel, supported range, exact pin/lock location, authenticity checks, license and redistribution obligations.
 - Direct and transitive inventory reference including linked or bundled code, required regression tests, replacement strategy and approval link. Track exact resolved versions in the build inventory rather than copying every lock entry here.
 
-### Proposed: tangguardctl command parsing and help
+### tangguardctl command parsing and help — approved
 
-[Cobra review](research/cli-cobra.md) · [Administrator decision requested in #126](https://github.com/tangguard/tangguard/issues/126).
-Tier 2, CLI only. This review does not admit any dependency.
+[Administrator approval](https://github.com/tangguard/tangguard/issues/126#issuecomment-7905516750), 2026-12-21.
+Tier 2, CLI only: Cobra v1.10.2 and pflag v1.1.0. See the [review](research/cli-cobra.md)
+for the approved graph, provenance, scope and update conditions. Pins and
+checksums are in `go.mod` and `go.sum`. The [scope amendment](https://github.com/tangguard/tangguard/issues/126#issuecomment-7906409326)
+permits bundled shell completion for commands and flags. Check binary scope with `scripts/check-linkage`.
 
 ### TG-004D Trivy — experimental alpha evidence
 

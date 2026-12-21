@@ -10,6 +10,8 @@ define notices
 	cp LICENSE $(1)/LICENSE
 	cp "$$(go env GOROOT)/LICENSE" $(1)/LICENSE-Go
 	cp "$$(go env GOROOT)/PATENTS" $(1)/PATENTS-Go
+	install -m 0644 "$$(go list -m -f '{{.Dir}}' github.com/spf13/cobra)/LICENSE.txt" $(1)/LICENSE-cobra
+	install -m 0644 "$$(go list -m -f '{{.Dir}}' github.com/spf13/pflag)/LICENSE" $(1)/LICENSE-pflag
 	sqlite_dir=$$(go list -m -f '{{.Dir}}' github.com/mattn/go-sqlite3) && \
 		install -m 0644 "$$sqlite_dir/LICENSE" $(1)/LICENSE-go-sqlite3
 	mkdir -p $(1)/go-yaml
@@ -85,7 +87,14 @@ modules:
 	go mod download
 	go mod verify
 	go mod tidy -diff
-	test "$$(go list -m all)" = "$$(printf '%s\n' github.com/tangguard/tangguard 'github.com/mattn/go-sqlite3 v1.14.55' 'go.yaml.in/yaml/v4 v4.0.0')"
+	test "$$(go list -m all)" = "$$(printf '%s\n' github.com/tangguard/tangguard \
+		'github.com/cpuguy83/go-md2man/v2 v2.0.6' \
+		'github.com/inconshreveable/mousetrap v1.1.0' \
+		'github.com/mattn/go-sqlite3 v1.14.55' \
+		'github.com/russross/blackfriday/v2 v2.1.0' \
+		'github.com/spf13/cobra v1.10.2' 'github.com/spf13/pflag v1.1.0' \
+		'go.yaml.in/yaml/v3 v3.0.4' 'go.yaml.in/yaml/v4 v4.0.0' \
+		'gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405')"
 
 secrets:
 	gitleaks dir --redact --no-banner .

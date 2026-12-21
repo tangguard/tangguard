@@ -24,7 +24,11 @@ func TestFreshDeployment(t *testing.T) {
 		t.Helper()
 		path := filepath.Join(root, name)
 		fi, err := os.Lstat(path)
-		if err != nil || fi.Mode() != 0600 {
+		want := os.FileMode(0600)
+		if name == "shell/tangguardctl-podman" || name == "shell/tangguardctl-docker" {
+			want = 0700
+		}
+		if err != nil || fi.Mode() != want {
 			t.Fatalf("unsafe or missing %s: %v", name, err)
 		}
 		b, err := os.ReadFile(path)
@@ -56,6 +60,24 @@ func TestFreshDeployment(t *testing.T) {
 		!strings.Contains(read("README.md"), startInstructions) || !strings.Contains(out.String(), startInstructions) {
 		t.Fatal("missing startup instructions or identity")
 	}
+	if fi, err := os.Stat(filepath.Join(root, "shell")); err != nil || fi.Mode().Perm() != 0700 {
+		t.Fatal("missing or unsafe shell directory", err)
+	}
+	for shell, ext := range map[string]string{"bash": "bash", "zsh": "zsh", "fish": "fish", "powershell": "ps1"} {
+		var script bytes.Buffer
+		if run([]string{"completion", shell}, &script, &diag) != 0 || script.Len() == 0 ||
+			read("shell/tangguardctl."+ext) != script.String() {
+			t.Fatalf("generated %s script differs from CLI output: %s", shell, diag.String())
+		}
+	}
+	for _, engine := range []string{"podman", "docker"} {
+		if !strings.Contains(read("shell/tangguardctl-"+engine), engine+` exec tangguard tangguardctl "$@"`) {
+			t.Fatal("missing non-interactive wrapper for", engine)
+		}
+	}
+	if err := os.Remove(filepath.Join(root, "shell/tangguardctl.bash")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(root, "compose.yaml"), []byte("managed"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -69,6 +91,9 @@ func TestFreshDeployment(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(root, "instance.env")); !os.IsNotExist(err) {
 		t.Fatal("init must not recreate a missing pin")
+	}
+	if _, err := os.Lstat(filepath.Join(root, "shell/tangguardctl.bash")); !os.IsNotExist(err) {
+		t.Fatal("init must not recreate removed shell files")
 	}
 }
 

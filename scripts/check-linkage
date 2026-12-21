@@ -6,4 +6,9 @@ for binary in "$1/tangguard" "$1/tangguardctl"; do
     echo "Checking system SQLite linkage: $binary"
     readelf -d "$binary" | grep -E 'NEEDED.*\[libsqlite3\.so\.0\]'
     readelf --dyn-syms --wide "$binary" | grep -E 'UND +sqlite3_libversion$'
+    modules=$(go version -m "$binary" | awk '$1 == "dep" && $2 ~ /^github.com\/(spf13|inconshreveable)\// {print $2}')
+    case "$binary" in
+        */tangguardctl) test "$modules" = "$(printf '%s\n' github.com/spf13/cobra github.com/spf13/pflag)" ;;
+        *) test -z "$modules" ;;
+    esac
 done

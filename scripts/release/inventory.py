@@ -25,6 +25,8 @@ ARTIFACTS = {
             "LICENSE-Go",
             "PATENTS-Go",
             "LICENSE-go-sqlite3",
+            "LICENSE-cobra",
+            "LICENSE-pflag",
             "go-yaml/LICENSE",
             "go-yaml/LICENSE-MIT",
             "go-yaml/NOTICE",

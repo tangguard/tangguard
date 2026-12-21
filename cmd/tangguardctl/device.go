@@ -7,9 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
-	"os"
-	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -23,102 +20,6 @@ type options struct {
 	socket, disk string
 	slot         *int
 	json         bool
-}
-
-var diskPath = regexp.MustCompile(`^/dev/[a-zA-Z0-9_+./:-]+$`)
-
-func parseDevice(args []string) (storage.Request, options, bool) {
-	r := storage.Request{Action: args[0], Pin: os.Getenv(storage.PinEnv)}
-	o := options{socket: config.Defaults().Admin.Socket}
-	args = args[1:]
-	if strings.Contains(r.Action, ".") {
-		return r, o, false
-	}
-	if r.Action == "source" || r.Action == "policy" || r.Action == "keys" || r.Action == "denials" || r.Action == "requests" {
-		if len(args) == 0 {
-			return r, o, false
-		}
-		r.Action += "." + args[0]
-		args = args[1:]
-	}
-	if r.Action != "list" && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		r.Name, args = args[0], args[1:]
-	}
-	if (r.Action == "requests.approve" || r.Action == "requests.deny") && len(args) > 0 {
-		r.RequestID, args = args[0], args[1:]
-	}
-	if r.Action == "rename" && len(args) > 0 {
-		r.NewName, args = args[0], args[1:]
-	}
-	if r.Action == "source.add" || r.Action == "source.remove" {
-		if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-			return r, o, false
-		}
-		r.Sources = []string{args[0]}
-		args = args[1:]
-	}
-	seen := map[string]bool{}
-	for len(args) > 0 {
-		opt := args[0]
-		args = args[1:]
-		if seen[opt] && opt != "--allow-source" {
-			return r, o, false
-		}
-		seen[opt] = true
-		switch opt {
-		case "--all":
-			r.All = true
-		case "--json":
-			o.json = true
-		case "--disabled", "--if-not-exists":
-			if r.Action != "create" {
-				return r, o, false
-			}
-			if opt == "--disabled" {
-				r.Disabled = true
-			} else {
-				r.IfAbsent = true
-			}
-		default:
-			if len(args) == 0 || args[0] == "" || strings.HasPrefix(args[0], "--") {
-				return r, o, false
-			}
-			v := args[0]
-			args = args[1:]
-			switch opt {
-			case "--source":
-				r.Source = v
-			case "--reason":
-				r.Reason = &v
-			case "--socket":
-				if !filepath.IsAbs(v) {
-					return r, o, false
-				}
-				o.socket = v
-			case "--policy":
-				r.Policy = v
-			case "--allow-source":
-				r.Sources = append(r.Sources, v)
-			case "--luks-device":
-				if !diskPath.MatchString(v) || filepath.Clean(v) != v || v == "/dev/DEVICE" {
-					return r, o, false
-				}
-				o.disk = v
-			case "--luks-slot":
-				n, err := strconv.Atoi(v)
-				if err != nil || n < 0 || n > 31 || strconv.Itoa(n) != v {
-					return r, o, false
-				}
-				o.slot = &n
-			default:
-				return r, o, false
-			}
-		}
-	}
-	if (o.disk != "" || o.slot != nil) && (r.Disabled || (r.Action != "binding" && r.Action != "create" && r.Action != "enable")) {
-		return r, o, false
-	}
-	return r, o, r.Valid()
 }
 
 type tangConfig struct {
@@ -160,15 +61,7 @@ func makeBinding(d storage.Device, o options) (*binding, string) {
 	return b, command
 }
 
-func deviceCommand(args []string, out, diag io.Writer) int {
-	if args[0] == "purge" {
-		return purgeCommand(args[1:], out, diag)
-	}
-	r, o, ok := parseDevice(args)
-	if !ok {
-		fmt.Fprintln(diag, usage)
-		return 2
-	}
+func deviceCommand(r storage.Request, o options, out, diag io.Writer) int {
 	res, err := admin.DeviceQuery(o.socket, r)
 	if err != nil {
 		if !o.json && (err == storage.ErrConfig || err == storage.ErrRequest) {

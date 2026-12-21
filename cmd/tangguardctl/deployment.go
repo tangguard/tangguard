@@ -4,6 +4,7 @@ package main
 
 import (
 	_ "embed"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -33,6 +34,44 @@ var startInstructions string
 //go:embed guide.tmpl
 var guide string
 
+// Both generated deployments name the container tangguard. Keep the host
+// wrapper independent of the installation path and the current directory.
+const hostWrapper = `#!/bin/sh
+if [ -t 0 ] && [ -t 1 ]; then
+    exec @ENGINE@ exec -it tangguard tangguardctl "$@"
+fi
+exec @ENGINE@ exec tangguard tangguardctl "$@"
+`
+
+type deploymentFile struct {
+	name, text string
+	mode       os.FileMode
+}
+
+func shellFiles() ([]deploymentFile, error) {
+	files := []deploymentFile{
+		{"shell/tangguardctl-podman", strings.ReplaceAll(hostWrapper, "@ENGINE@", "podman"), 0700},
+		{"shell/tangguardctl-docker", strings.ReplaceAll(hostWrapper, "@ENGINE@", "docker"), 0700},
+	}
+	cmd := newRoot()
+	for _, script := range []struct {
+		ext   string
+		write func(io.Writer) error
+	}{
+		{"bash", func(w io.Writer) error { return cmd.GenBashCompletionV2(w, true) }},
+		{"zsh", cmd.GenZshCompletion},
+		{"fish", func(w io.Writer) error { return cmd.GenFishCompletion(w, true) }},
+		{"ps1", cmd.GenPowerShellCompletionWithDesc},
+	} {
+		var text strings.Builder
+		if err := script.write(&text); err != nil {
+			return nil, storage.ErrWrite
+		}
+		files = append(files, deploymentFile{"shell/tangguardctl." + script.ext, text.String(), 0600})
+	}
+	return files, nil
+}
+
 func generateDeployment(dir, host, id, origin string) error {
 	if !validHost(host) {
 		return storage.ErrUnsafe
@@ -52,19 +91,24 @@ func generateDeployment(dir, host, id, origin string) error {
 	defer root.Close()
 	// Only called on a fresh install under its directory lock. Never merge
 	// with a pre-existing directory tree or truncate a destination.
-	for _, path := range []string{"quadlet", "quadlet/rootless", "quadlet/system"} {
+	files, err := shellFiles()
+	if err != nil {
+		return err
+	}
+	for _, path := range []string{"shell", "quadlet", "quadlet/rootless", "quadlet/system"} {
 		if root.Mkdir(path, 0700) != nil {
 			return storage.ErrWrite
 		}
 	}
-	for _, file := range []struct{ name, text string }{
-		{"README.md", strings.Replace(guide, "@START@", startInstructions, 1)},
-		{"compose.yaml", strings.Replace(compose, "@IMAGE@", image, 1)},
-		{"quadlet/rootless/tangguard.container", unit("UserNS=keep-id:uid=10001,gid=10001\nNetwork=pasta", "default", "")},
-		{"quadlet/system/tangguard.container", unit("Network=bridge", "multi-user", "RequiresMountsFor="+host+"\n")},
-		{"instance.env", storage.PinEnv + "=" + id + "\n" + config.PublicURLEnv + "=" + origin + "\n"},
-	} {
-		f, err := root.OpenFile(file.name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	files = append(files, []deploymentFile{
+		{"README.md", strings.Replace(guide, "@START@", startInstructions, 1), 0600},
+		{"compose.yaml", strings.Replace(compose, "@IMAGE@", image, 1), 0600},
+		{"quadlet/rootless/tangguard.container", unit("UserNS=keep-id:uid=10001,gid=10001\nNetwork=pasta", "default", ""), 0600},
+		{"quadlet/system/tangguard.container", unit("Network=bridge", "multi-user", "RequiresMountsFor="+host+"\n"), 0600},
+		{"instance.env", storage.PinEnv + "=" + id + "\n" + config.PublicURLEnv + "=" + origin + "\n", 0600},
+	}...)
+	for _, file := range files {
+		f, err := root.OpenFile(file.name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, file.mode)
 		if err != nil {
 			return storage.ErrWrite
 		}
@@ -77,7 +121,7 @@ func generateDeployment(dir, host, id, origin string) error {
 			return storage.ErrWrite
 		}
 	}
-	for _, path := range []string{"quadlet/rootless", "quadlet/system", "quadlet", "."} {
+	for _, path := range []string{"shell", "quadlet/rootless", "quadlet/system", "quadlet", "."} {
 		d, err := root.Open(path)
 		if err != nil {
 			return storage.ErrUncertain
