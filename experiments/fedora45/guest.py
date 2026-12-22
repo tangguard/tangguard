@@ -65,14 +65,22 @@ class Proxy(http.server.BaseHTTPRequestHandler):
             conn.request("GET", self.path)
         res = conn.getresponse()
         data = res.read()
+        conn.close()
+        # Match the worker contract and emit only local constants. Pending
+        # decisions and other errors have no representation or media type.
+        media = "application/jwk+json" if self.command == "POST" else "application/jose+json"
+        expected = [media] if res.status == 200 else []
+        if res.headers.get_all("Content-Type", []) != expected or (res.status != 200 and data):
+            self.send_error(502)
+            return
         if mode == "short" and self.command == "POST" and res.status == 200:
             time.sleep(16)
         self.send_response(res.status)
-        self.send_header("Content-Type", res.getheader("Content-Type", ""))
+        if res.status == 200:
+            self.send_header("Content-Type", media)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
-        conn.close()
         if self.command == "GET":
             print("GET", res.status)
         if self.command == "POST":
