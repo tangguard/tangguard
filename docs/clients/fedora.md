@@ -226,16 +226,28 @@ and `sudo systemctl daemon-reload`. Resolve errors before rebooting.
 
 ## 6. Client: prepare early boot
 
-For encrypted root, check `sudo grubby --info=ALL` for the existing
-`rd.luks.uuid=luks-ROOT_UUID` and any other required devices. Keep them.
-If an expected root selector is missing, verify how the existing system
-selects root before adding any selectors. Adding just a data selector
-can exclude root. For **two early volumes only**, with root already
-selected, add the missing data selector if needed:
+**`grubby` replaces existing `rd.luks.uuid` arguments.** Passing only the
+data UUID can remove the root UUID and prevent boot. For root-only or
+mixed boot with root already selected, leave the UUID arguments alone.
+
+Before changing early volumes, run `sudo grubby --info=ALL` and record
+every `rd.luks.uuid` in each entry. If the expected root UUID is missing,
+first determine how the system selects root. Use `--update-kernel=ALL`
+only if every entry should have the same set of early volumes.
+
+For **two early volumes**, supply root and data together. Replace both
+placeholders with the bare LUKS UUIDs from step 1. For more volumes,
+include one `rd.luks.uuid=luks-UUID` per required device in the same
+`--args` string.
 
 ```sh
-sudo grubby --update-kernel=ALL --args="rd.luks.uuid=luks-DATA_UUID"
+sudo grubby --update-kernel=ALL \
+  --args="rd.luks.uuid=luks-ROOT_UUID rd.luks.uuid=luks-DATA_UUID"
+sudo grubby --info=ALL
 ```
+
+Compare each entry with your record. **Do not reboot** if root or any
+other required UUID is missing. Restore the complete set together.
 
 If early networking is missing, add:
 
@@ -244,9 +256,7 @@ sudo grubby --update-kernel=ALL --args="rd.neednet=1"
 ```
 
 These changes persist across the installed boot entries. Check the
-result with `sudo grubby --info=ALL`, especially that **both** selectors
-remain for two early volumes. If an existing selector disappeared,
-restore the recorded arguments before rebooting. Fedora's packaged `hostonly_cmdline=no`
+final arguments with `sudo grubby --info=ALL`. Fedora's packaged `hostonly_cmdline=no`
 can prevent Clevis from adding networking. On one wired interface with
 DHCP and an IPv4 literal, `rd.neednet=1` alone worked. The HTTPS lab
 also used `ip=dhcp nameserver=10.0.2.2`; use your own reachable resolver
@@ -310,10 +320,28 @@ early images after trust changes. Renewing a leaf for the same name
 under the same trusted CA worked without rebinding. Changing the server's
 advertised URL does not rewrite existing tokens.
 
-To remove automatic recovery, first prove offline unlock again and
-back up the header. On the **client** set `dev` again as in step 1,
-verify `sudo cryptsetup luksUUID "$dev"` and identify the exact Clevis slot
-for this URL; never guess or use the passphrase slot:
+### Move data from early to late unlock
+
+Keep the Clevis binding and configure the mixed setup in step 5.
+Record `sudo grubby --info=ALL` again. **Only if root is now the sole
+early LUKS volume for every entry**, replace the two UUIDs with root alone:
+
+```sh
+sudo grubby --update-kernel=ALL --args="rd.luks.uuid=luks-ROOT_UUID"
+sudo grubby --info=ALL
+```
+
+If other early volumes remain, include them alongside root as in step 6.
+Before rebooting, verify every entry retains all required UUIDs and
+omits only the volume moved to late unlock. Rebuild the affected images
+as in step 6 and repeat the boot checks in step 7.
+
+### Remove a Clevis binding
+
+First prove offline unlock again and back up the header. On the **client**
+set `dev` again as in step 1, verify `sudo cryptsetup luksUUID "$dev"`
+and identify the exact Clevis slot for this URL; never guess or use the
+passphrase slot:
 
 ```sh
 sudo clevis luks list -d "$dev"
@@ -324,8 +352,9 @@ sudo cryptsetup open --test-passphrase "$dev"
 ```
 
 Repeat for every affected device. Restore previous crypttab, fstab and
-boot settings, retaining all required unlock selectors. Only if added
-solely for this setup, remove `rd.neednet=1` with
+boot settings, retaining all required unlock selectors. Removing a binding
+alone does not change which volumes must open early.
+Only if added solely for this setup, remove `rd.neednet=1` with
 `sudo grubby --update-kernel=ALL --remove-args="rd.neednet=1"`.
 Restore prior unit enablement and remove only dedicated trust files no
 other service needs. Run `sudo update-ca-trust` after removing an anchor,

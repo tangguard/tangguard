@@ -117,7 +117,11 @@ after the grant expires needs new approval even with unused permits.
 Check the Alpha 2 policy or schema 8 volume count in step 2.
 
 For two early volumes check both `rd.luks.uuid` entries and the image
-contents. For late data check `_netdev` on **both** the mapping and
+contents. If root disappeared after adding data with `grubby`, restore
+**all** required UUIDs in one invocation as shown in [step 6](fedora.md#6-client-prepare-early-boot).
+Check `sudo grubby --info=ALL` before rebooting.
+
+For late data check `_netdev` on **both** the mapping and
 mount, the matching mapper name and the installed watcher:
 
 ```sh
