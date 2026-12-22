@@ -48,7 +48,6 @@ policies:
       backend: home
       inactivity_timeout: 120s
       grant_lifetime: 120s
-      max_recoveries: 1
       # Optional: absolute_lifetime: 1h
 ```
 
@@ -78,8 +77,8 @@ The first command performs [file preflight](configuration.md#offline-validation)
 
 ```text
 tangguardctl config validate
-tangguardctl device create automation --policy unattended --allow-source 2001:db8::10/128
-tangguardctl device create laptop --policy protected --allow-source 2001:db8:20::/64
+tangguardctl device create automation --volumes 1 --policy unattended --allow-source 2001:db8::10/128
+tangguardctl device create laptop --volumes 1 --policy protected --allow-source 2001:db8:20::/64
 tangguardctl device list
 tangguardctl device inspect laptop
 tangguardctl device inspect laptop --json

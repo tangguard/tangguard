@@ -12,7 +12,7 @@ import (
 
 const (
 	applicationID = 0x54474c31 // TGL1
-	Schema        = 7
+	Schema        = 8
 	instanceSQL   = `CREATE TABLE instance (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
  id TEXT NOT NULL,
@@ -104,16 +104,20 @@ func verify(conn *sql.Conn, pin string) (Info, error) {
 				return Info{}, ErrInvalid
 			}
 		}
-		if info.Schema == 7 {
+		summaries := summariesV7
+		if info.Schema >= 7 {
 			objects++
-			definition = interactionsSQL
+			definition = interactionsV7
+			if info.Schema >= 8 {
+				definition, summaries = interactionsSQL, summariesSQL
+			}
 			if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql=?", reviewsSQL).Scan(&count) != nil || count != 1 || !validReviews(conn) {
 				return Info{}, ErrInvalid
 			}
 		} else if !validLegacyTargets(conn) {
 			return Info{}, ErrInvalid
 		}
-		if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql IN (?,?)", definition, summariesSQL).Scan(&count) != nil || count != 2 || !validSummaries(conn) {
+		if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql IN (?,?)", definition, summaries).Scan(&count) != nil || count != 2 || !validSummaries(conn) {
 			return Info{}, ErrInvalid
 		}
 	}
@@ -127,6 +131,8 @@ func verify(conn *sql.Conn, pin string) (Info, error) {
 		definition := devicesSQL
 		if info.Schema == 2 {
 			definition = devicesV2
+		} else if info.Schema < 8 {
+			definition = devicesV7
 		}
 		objects += 2 // WITHOUT ROWID table and unique name index
 		if row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND sql=?", definition).Scan(&count) != nil || count != 1 ||

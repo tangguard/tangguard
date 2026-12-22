@@ -69,6 +69,11 @@ volume, verify independent passphrase recovery, current backups and console acce
 Never rely on TangGuard alone. Key rotation is unavailable. Configuration,
 storage formats and upgrade procedures may change.
 
+Upgrading from Alpha 2: back up first and remove \`max_recoveries\` from YAML.
+Schema 8 sets existing devices to one volume. Review multi-volume devices
+with \`tangguardctl device list\` and adjust with \`device set NAME --volumes N\`.
+New registrations require \`--volumes\` (1–255).
+
 Standalone source-restricted Tang recovery with local CLI approval and denial.
 External backends and Home Assistant are not included. Linux AMD64 and ARM64.
 For fresh UAT installations, run the image without arguments for setup.

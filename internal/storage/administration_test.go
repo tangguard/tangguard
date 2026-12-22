@@ -10,7 +10,7 @@ import (
 
 func TestAtomicDeviceSet(t *testing.T) {
 	s, f := setupDevices(t)
-	ds, _, err := s.Devices(t.Context(), f, Request{Action: "create", Name: "old", Disabled: true})
+	ds, _, err := s.Devices(t.Context(), f, Request{Action: "create", Volumes: 1, Name: "old", Disabled: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestCommissionAndDisable(t *testing.T) {
 		return ds[0]
 	}
 	initial := "Awaiting installation"
-	d := apply(Request{Action: "create", Disabled: true, Reason: &initial}, true, nil)
+	d := apply(Request{Action: "create", Volumes: 1, Disabled: true, Reason: &initial}, true, nil)
 	if d.DisabledAt == nil || *d.DisabledAt != d.Created {
 		t.Fatal("missing initial timestamp")
 	}
@@ -131,7 +131,7 @@ func TestDeviceAuditComments(t *testing.T) {
 		}
 		return ds[0]
 	}
-	create := Request{Action: "create", Name: "nas", Policy: "unattended", Sources: []string{"192.0.2.1/32"}}
+	create := Request{Action: "create", Volumes: 1, Name: "nas", Policy: "unattended", Sources: []string{"192.0.2.1/32"}}
 	d := call(create, "Initial setup", true)
 	create.IfAbsent = true
 	call(create, "Ignored retry", false)
@@ -166,7 +166,7 @@ func TestDeviceAuditComments(t *testing.T) {
 
 func TestUpgradeWithRegistrations(t *testing.T) {
 	s, f := setupDevices(t)
-	for _, r := range []Request{{Action: "create", Name: "a", Disabled: true}, {Action: "create", Name: "b", Policy: "unattended", Sources: []string{"192.0.2.1/32"}}} {
+	for _, r := range []Request{{Action: "create", Volumes: 1, Name: "a", Disabled: true}, {Action: "create", Volumes: 1, Name: "b", Policy: "unattended", Sources: []string{"192.0.2.1/32"}}} {
 		if _, _, err := s.Devices(t.Context(), f, r); err != nil {
 			t.Fatal(err)
 		}

@@ -93,20 +93,18 @@ func TestStrictYAML(t *testing.T) {
 }
 
 func TestYAMLPolicyTypes(t *testing.T) {
-	const protected = "mode: required, backend: home, max_recoveries: 2, grant_lifetime: 1m"
+	const protected = "mode: required, backend: home, grant_lifetime: 1m"
 	raw := strings.Replace(minimal, "mode: none", protected, 1)
 	f, err := Load(strings.NewReader(raw))
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, err := f.Policies["automation"].Approval.resolve("approval")
-	if err != nil || got.MaxRecoveries != 2 || got.Grant.Seconds() != 60 || got.Inactivity.Seconds() != 120 {
+	if err != nil || got.Grant.Seconds() != 60 || got.Inactivity.Seconds() != 120 {
 		t.Fatal(got, err)
 	}
-	for _, bad := range []string{`"2"`, `02`, `+2`, `2.0`, `null`, `false`, `18446744073709551618`} {
-		if _, err := Load(strings.NewReader(strings.Replace(raw, "recoveries: 2", "recoveries: "+bad, 1))); err == nil {
-			t.Error(bad)
-		}
+	if _, err := Load(strings.NewReader(strings.Replace(raw, protected, protected+", max_recoveries: 2", 1))); err == nil {
+		t.Fatal("accepted obsolete approval field")
 	}
 	for _, bad := range []string{`"true"`, `TRUE`, `yes`, `0`, `null`} {
 		rotation := "key_rotation: {enabled: " + bad + "}, approval:"

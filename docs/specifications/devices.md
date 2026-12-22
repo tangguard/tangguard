@@ -11,8 +11,8 @@ Draft v1. MUST indicates an acceptance requirement. SHOULD deviations need a rec
 Use the running [local administration service](administration.md). Review [TANGGUARD_PUBLIC_URL](configuration.md#advertised-recovery-address) first. The standalone server supports unattended and [locally approved](administration.md#local-recovery-decisions) HTTP recovery. For experimental non-production bindings follow the [alpha recovery checks](../alpha.md#evaluate-a-non-production-volume). Development tests use disposable fixtures only.
 
 ```sh
-tangguardctl device create homeserver --policy unattended --allow-source 192.0.2.15/32
-tangguardctl device create laptop --disabled
+tangguardctl device create homeserver --volumes 2 --policy unattended --allow-source 192.0.2.15/32
+tangguardctl device create laptop --volumes 1 --disabled
 tangguardctl device list
 tangguardctl device inspect homeserver
 tangguardctl device set homeserver --name nas
@@ -31,12 +31,24 @@ Creation rejects duplicates. `--if-not-exists` accepts only an identical healthy
 
 ## Ongoing administration
 
+Declare `--volumes 1` through `--volumes 255` at creation, including for
+disabled and unattended registrations. `--if-not-exists` also compares this
+count. Change it with `tangguardctl device set nas --volumes 8`. The list,
+inspection and JSON output include `volumes`. A change cancels pending
+requests and revokes grants but preserves source denials, keys and bindings.
+
+For protected devices, each approval allows one forward per configured
+volume within the same grant lifetime. A retry can spend another permit
+for the same volume. Permits used do not confirm distinct unlocks or boot
+completion. Increasing the count does not extend the deadline or raise
+worker limits. Unattended recovery does not use a grant budget.
+
 `device list` shows registration health, pending requests and the count of
 denied sources. `device list --wide` adds all allowed IPv4 and IPv6 ranges,
 device IDs and disable reasons. `--json` always returns the complete list.
 
 ```sh
-tangguardctl device create workstation --disabled --reason "Awaiting installation"
+tangguardctl device create workstation --volumes 1 --disabled --reason "Awaiting installation"
 tangguardctl device source add workstation 192.0.2.15/32
 tangguardctl device set workstation --policy unattended
 tangguardctl device set workstation --enabled true --reason "Installation verified"

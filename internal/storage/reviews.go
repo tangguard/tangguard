@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"strings"
 
 	auth "github.com/tangguard/tangguard/internal/authorization"
 )
@@ -19,7 +20,7 @@ const reviewsSQL = `CREATE TABLE device_reviews (
  CHECK(notice IS NOT NULL OR attempts=0)
 ) STRICT, WITHOUT ROWID`
 
-const interactionsSQL = `CREATE TABLE interactions (
+const interactionsV7 = `CREATE TABLE interactions (
  device_id TEXT NOT NULL REFERENCES device_reviews(device_id),
  scope TEXT NOT NULL DEFAULT '',` + targetFields + `
  PRIMARY KEY(device_id,interaction_id),
@@ -29,11 +30,20 @@ const interactionsSQL = `CREATE TABLE interactions (
     OR (phase<>'pending' AND decision_at IS NOT NULL AND actor IS NOT NULL))
 ) STRICT, WITHOUT ROWID`
 
+// Preserve the exact DDL of older installations for schema verification.
+var (
+	interactionsSQL = strings.Replace(interactionsV7, "permits BETWEEN 1 AND 10", "permits BETWEEN 1 AND 255", 1)
+	summariesSQL    = strings.Replace(summariesV7, "spent BETWEEN 0 AND 10", "spent BETWEEN 0 AND 255", 1)
+)
+
 func upgradeReviews(tx *sql.Tx, from int) error {
-	stmts := []string{reviewsSQL}
+	stmts := []string{"ALTER TABLE devices ADD COLUMN " + volumeColumn}
+	if from < 7 {
+		stmts = append(stmts, reviewsSQL)
+	}
 	if from < 5 {
 		stmts = append(stmts, interactionsSQL, summariesSQL)
-	} else {
+	} else if from < 7 {
 		scope := "scope"
 		if from == 5 {
 			scope = `CASE WHEN phase='denied' THEN '*' ELSE '' END`
@@ -47,8 +57,15 @@ func upgradeReviews(tx *sql.Tx, from int) error {
 			FROM old_interactions GROUP BY device_id`,
 			`INSERT INTO interactions (scope,`+targetColumns+`) SELECT `+scope+`,`+targetColumns+` FROM old_interactions`,
 			"DROP TABLE old_interactions")
+	} else {
+		stmts = append(stmts, "ALTER TABLE interactions RENAME TO old_interactions", interactionsSQL,
+			"INSERT INTO interactions SELECT * FROM old_interactions", "DROP TABLE old_interactions")
 	}
-	for _, stmt := range append(stmts, "PRAGMA user_version=7") {
+	if from >= 5 {
+		stmts = append(stmts, "ALTER TABLE interaction_summaries RENAME TO old_summaries", summariesSQL,
+			"INSERT INTO interaction_summaries SELECT * FROM old_summaries", "DROP TABLE old_summaries")
+	}
+	for _, stmt := range append(stmts, "PRAGMA user_version=8") {
 		if _, err := tx.Exec(stmt); err != nil {
 			return err
 		}

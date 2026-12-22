@@ -121,7 +121,7 @@ func checkNode(n *yaml.Node, field string, depth int) error {
 	}
 	if n.Kind == yaml.ScalarNode {
 		switch field {
-		case "version", "max_recoveries":
+		case "version":
 			if n.Style == 0 && decimal.MatchString(n.Value) {
 				return nil
 			}

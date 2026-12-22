@@ -13,12 +13,11 @@ type Policy struct {
 
 // Pointers distinguish omission from an explicitly empty or zero value.
 type Approval struct {
-	Mode          string  `yaml:"mode"`
-	Backend       *string `yaml:"backend"`
-	Inactivity    *string `yaml:"inactivity_timeout"`
-	Absolute      *string `yaml:"absolute_lifetime"`
-	Grant         *string `yaml:"grant_lifetime"`
-	MaxRecoveries *int    `yaml:"max_recoveries"`
+	Mode       string  `yaml:"mode"`
+	Backend    *string `yaml:"backend"`
+	Inactivity *string `yaml:"inactivity_timeout"`
+	Absolute   *string `yaml:"absolute_lifetime"`
+	Grant      *string `yaml:"grant_lifetime"`
 }
 
 type Rotation struct {
@@ -99,14 +98,7 @@ func (a Approval) resolve(field string) (Timing, error) {
 	if grant > maxGrant {
 		return Timing{}, invalid(field+".grant_lifetime", "maximum is 120 seconds")
 	}
-	count := 1
-	if a.MaxRecoveries != nil {
-		count = *a.MaxRecoveries
-	}
-	if count < 1 || count > 10 {
-		return Timing{}, invalid(field+".max_recoveries", "expected 1 through 10")
-	}
-	defaults := Timing{Inactivity: 120 * time.Second, Grant: grant, MaxRecoveries: count}
+	defaults := Timing{Inactivity: 120 * time.Second, Grant: grant, MaxRecoveries: 1}
 	return defaults.apply(field, Overrides{a.Inactivity, a.Absolute})
 }
 

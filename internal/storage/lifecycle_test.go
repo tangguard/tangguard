@@ -39,7 +39,7 @@ func TestAuthorizationLifecycle(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, _, err = s.Devices(t.Context(), f, Request{Action: "create", Name: "fixture", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
+		_, _, err = s.Devices(t.Context(), f, Request{Action: "create", Volumes: 1, Name: "fixture", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
 		if err != nil || s.Close() != nil {
 			t.Fatal("create fixture", err)
 		}

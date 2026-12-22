@@ -12,7 +12,7 @@ import (
 func TestOpenGeneration(t *testing.T) {
 	s, f := setupDevices(t)
 	ctx := t.Context()
-	ds, _, err := s.Devices(ctx, f, Request{Action: "create", Name: "nas", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
+	ds, _, err := s.Devices(ctx, f, Request{Action: "create", Volumes: 1, Name: "nas", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
 	if err != nil {
 		t.Fatal(err)
 	}

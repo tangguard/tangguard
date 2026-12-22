@@ -10,7 +10,7 @@ const dropAuthorization = "DROP TABLE interactions; DROP TABLE device_reviews; D
 func TestUpgradeSchemaFour(t *testing.T) {
 	s, f, d, _ := purgeFixture(t)
 	ctx := t.Context()
-	if _, err := s.conn.ExecContext(ctx, dropAuthorization+"PRAGMA user_version=4"); err != nil {
+	if _, err := s.conn.ExecContext(ctx, dropAuthorization+"ALTER TABLE devices DROP COLUMN volumes; PRAGMA user_version=4"); err != nil {
 		t.Fatal(err)
 	}
 	want := s.Info()
@@ -41,7 +41,7 @@ func TestUpgradeResumesSchemaFourPurge(t *testing.T) {
 	if err := s.beginPurge(&d, 3, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.conn.ExecContext(t.Context(), dropAuthorization+"PRAGMA user_version=4"); err != nil {
+	if _, err := s.conn.ExecContext(t.Context(), dropAuthorization+"ALTER TABLE devices DROP COLUMN volumes; PRAGMA user_version=4"); err != nil {
 		t.Fatal(err)
 	}
 	before := s.Info()
@@ -65,7 +65,7 @@ func TestUpgradeResumesSchemaFourPurge(t *testing.T) {
 func TestInteractionValidation(t *testing.T) {
 	s, f := setupDevices(t)
 	ctx := t.Context()
-	ds, _, err := s.Devices(ctx, f, Request{Action: "create", Name: "fixture", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
+	ds, _, err := s.Devices(ctx, f, Request{Action: "create", Volumes: 1, Name: "fixture", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestInteractionValidation(t *testing.T) {
 	if _, err := s.conn.ExecContext(ctx, insert, args...); err == nil {
 		t.Fatal("duplicate target ID")
 	}
-	for _, change := range []string{"spent=1", "phase='denied'", "device_id='unknown'", "permits=11", "grant_ns=120000000001"} {
+	for _, change := range []string{"spent=1", "phase='denied'", "device_id='unknown'", "permits=256", "grant_ns=120000000001"} {
 		if _, err := s.conn.ExecContext(ctx, "UPDATE interactions SET "+change); err == nil {
 			t.Fatal("accepted", change)
 		}

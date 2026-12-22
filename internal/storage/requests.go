@@ -34,6 +34,8 @@ func requestID(version uint64, r auth.Record) string {
 }
 
 type RecoveryRequest struct {
+	Volumes   int        `json:"volumes"`
+	Spent     int        `json:"spent"`
 	ID        string     `json:"id"`
 	Source    string     `json:"source"`
 	Status    auth.Phase `json:"status"`
@@ -43,7 +45,8 @@ type RecoveryRequest struct {
 }
 
 func requestView(id string, r auth.Record) RecoveryRequest {
-	return RecoveryRequest{ID: id, Source: r.Target.Source.String(), Status: r.Phase, Expires: decisionTime(r.Until), Remaining: r.Remaining(), Actor: r.Actor}
+	return RecoveryRequest{ID: id, Source: r.Target.Source.String(), Status: r.Phase, Expires: decisionTime(r.Until),
+		Volumes: r.Policy.Timing.MaxRecoveries, Spent: r.Spent, Remaining: r.Remaining(), Actor: r.Actor}
 }
 
 // Unsupported positive work must not be promoted by a migration or

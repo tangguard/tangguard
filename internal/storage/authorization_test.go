@@ -24,7 +24,7 @@ type authorizationLab struct {
 func newAuthorizationLab(t *testing.T) *authorizationLab {
 	t.Helper()
 	s, f := setupDevices(t)
-	ds, _, err := s.Devices(t.Context(), f, Request{Action: "create", Name: "fixture", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
+	ds, _, err := s.Devices(t.Context(), f, Request{Action: "create", Volumes: 1, Name: "fixture", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,6 +132,25 @@ func (l *authorizationLab) disk() auth.Record {
 		l.t.Fatal(err)
 	}
 	return r
+}
+
+func TestMaximumPermitBudget(t *testing.T) {
+	l := newAuthorizationLab(t)
+	l.env.Policy.Timing.MaxRecoveries = 255
+	start := l.pending()
+	l.do(auth.Approve)
+	for range 254 {
+		l.do(auth.Debit)
+	}
+	if r := l.disk(); r.Spent != 254 || r.Remaining() != 1 {
+		t.Fatal(r)
+	}
+	l.do(auth.Debit)
+	l.restart()
+	s, ok, err := l.a.Latest(l.d.ID, "home")
+	if err != nil || !ok || s.ID != start.ID || s.Outcome != "consumed" || s.Spent != 255 {
+		t.Fatal(s, err)
+	}
 }
 
 func TestSQLAuthorizationRestart(t *testing.T) {
@@ -362,7 +381,7 @@ func TestCheckpointMixedExpiry(t *testing.T) {
 
 func TestSQLBatchRollback(t *testing.T) {
 	l := newAuthorizationLab(t)
-	ds, _, err := l.s.Devices(t.Context(), l.f, Request{Action: "create", Name: "second", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
+	ds, _, err := l.s.Devices(t.Context(), l.f, Request{Action: "create", Volumes: 1, Name: "second", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
 	if err != nil {
 		t.Fatal(err)
 	}

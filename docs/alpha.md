@@ -235,6 +235,15 @@ Keep an independent record of the expected UUID and image digest. Follow
 the [restore and fencing rules](deployment/backup-and-restore.md); never
 start two copies. Do not initialize over missing or damaged state.
 
+**Upgrading from Alpha 2 to schema 8:** After backing up, remove
+`max_recoveries` from YAML before starting the new image. Startup sets all
+existing registrations to one volume. Review `ctl device list` and use
+`ctl device set laptop --volumes 2` for a two-volume client. No rebinding
+is required. New registrations require `--volumes` even when disabled;
+the examples above target the published Alpha 2 image. To roll back, stop
+the new service and restore the coordinated pre-upgrade backup and old image
+following the fencing rules above.
+
 For a later test release, verify and pull its exact image, change `Image=`
 or `image:`, then reload systemd and start the unit or run `docker compose
 up -d`. Check `ctl status`, `ctl version` and the same ciphertext after

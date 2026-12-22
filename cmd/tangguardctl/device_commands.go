@@ -53,7 +53,7 @@ func newDeviceCommand(runDevice deviceRunner, runPurge purgeRunner) *cobra.Comma
 		cmd.Example = "  " + cmd.CommandPath() + example
 		r := storage.Request{Action: action}
 		var o options
-		var reason, slot, enabled string
+		var reason, slot, enabled, volumes string
 		jsonFlag(cmd, &o.json)
 		socketFlag(cmd, &o.socket)
 		f := cmd.Flags()
@@ -67,6 +67,7 @@ func newDeviceCommand(runDevice deviceRunner, runPurge purgeRunner) *cobra.Comma
 			f.StringVar(&slot, "luks-slot", "", "Client keyslot `NUMBER` from 0 to 31 for binding instructions")
 		}
 		if action == "create" || action == "set" {
+			f.StringVar(&volumes, "volumes", "", "Expected encrypted volumes (`1–255`); one recovery permit per volume per approval")
 			f.StringVar(&r.Policy, "policy", "", "Use policy `NAME` from config.yaml")
 			f.StringArrayVar(&r.Sources, "allow-source", nil, "Allow source `CIDR` (repeat for up to 32 networks)")
 		}
@@ -87,6 +88,13 @@ func newDeviceCommand(runDevice deviceRunner, runPurge purgeRunner) *cobra.Comma
 		}
 		cmd.RunE = func(c *cobra.Command, args []string) error {
 			r.Pin = os.Getenv(storage.PinEnv)
+			if volumes != "" {
+				n, err := strconv.Atoi(volumes)
+				if err != nil || n < 1 || n > 255 || strconv.Itoa(n) != volumes {
+					return errUsage
+				}
+				r.Volumes = n
+			}
 			if len(args) > 0 {
 				r.Name = args[0]
 			}
@@ -133,28 +141,30 @@ func newDeviceCommand(runDevice deviceRunner, runPurge purgeRunner) *cobra.Comma
 
 	create := add(device, "create NAME", "Register a device with independent Tang keys", "", 1)
 	create.Long = `Register a device with independent signing and exchange keys.
-Supply --policy and at least one --allow-source, or use --disabled alone.
+Always supply --volumes. Also supply --policy and at least one --allow-source,
+or use --disabled to stage the registration.
 The examples use the starter policies. Set TANGGUARD_PUBLIC_URL on the
 server to generate Clevis instructions.
 
 ` + sourceHelp
 	create.Example = `  # Require approval for a single host
-  tangguardctl device create laptop --policy manual --allow-source 192.168.0.2/32
+  tangguardctl device create laptop --volumes 1 --policy manual --allow-source 192.168.0.2/32
 
   # Allow unattended recovery from a trusted subnet
-  tangguardctl device create nas --policy unattended --allow-source 192.168.0.0/24
+  tangguardctl device create nas --volumes 1 --policy unattended --allow-source 192.168.0.0/24
 
   # Allow two networks
-  tangguardctl device create desktop --policy manual \
+  tangguardctl device create desktop --volumes 1 --policy manual \
     --allow-source 192.168.0.0/24 --allow-source 10.0.0.0/24
 
   # Prepare keys without enabling recovery
-  tangguardctl device create spare --disabled`
+  tangguardctl device create spare --volumes 1 --disabled`
 	list := add(device, "list", "List devices, health and recovery state", " --wide", 0)
 	list.Long = list.Short + ". DENIED counts blocked sources. Use --wide to see allowed networks."
 	add(device, "inspect NAME", "Show device details and recovery state", " laptop", 1)
 	set := add(device, "set NAME", "Update device properties atomically", "", 1)
 	set.Long = `Update one or more properties together. Omitted properties are preserved.
+Changing --volumes cancels pending requests and revokes unused permits.
 Supplying --allow-source replaces the entire list. Disabling cancels recovery,
 revokes permits and clears denials. Binding options require --enabled true.
 

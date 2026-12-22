@@ -2,7 +2,8 @@
 
 Accepted · 2026-12-16 · Supersedes only the timing defaults in [ADR-0025](0025-recovery-request-lifecycle.md) and the separate timing profile in [ADR-0026](0026-independent-bindings.md).
 
-[ADR-0040](0040-reversible-decisions.md) replaces the 12-hour denial below. Pending and grant timing remain unchanged.
+[ADR-0040](0040-reversible-decisions.md) replaces the 12-hour denial below.
+[ADR-0043](0043-device-volumes.md) replaces the forward count. Pending and grant timing remain unchanged.
 
 ## Context
 

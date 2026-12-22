@@ -20,7 +20,7 @@ func localFixture(t *testing.T) (*Store, config.File, Device, worker.Prepared) {
 	if err := s.Prepare(f); err != nil {
 		t.Fatal(err)
 	}
-	ds, _, err := s.Devices(t.Context(), f, Request{Action: "create", Name: "nas", Policy: "manual", Sources: []string{"192.0.2.0/24"}})
+	ds, _, err := s.Devices(t.Context(), f, Request{Action: "create", Volumes: 1, Name: "nas", Policy: "manual", Sources: []string{"192.0.2.0/24"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,6 +35,86 @@ func localFixture(t *testing.T) (*Store, config.File, Device, worker.Prepared) {
 		t.Fatal(err)
 	}
 	return s, f, d, post
+}
+
+func TestVolumeChangeAndMigration(t *testing.T) {
+	for _, migrate := range []bool{false, true} {
+		s, f, d, p := localFixture(t)
+		ctx := t.Context()
+		query := func(r Request) []Device {
+			t.Helper()
+			r.Name = d.Name
+			ds, _, err := s.Devices(ctx, f, r)
+			if err != nil {
+				t.Fatal(r.Action, err)
+			}
+			return ds
+		}
+		count := 255
+		if migrate {
+			count = 2
+		}
+		query(Request{Action: "set", Volumes: count})
+		ip := netip.MustParseAddr("192.0.2.1")
+		for _, action := range []string{"requests.deny", "requests.approve"} {
+			if _, err := s.admit(ctx, f, d.ID, ip, p); err != ErrDenied {
+				t.Fatal(err)
+			}
+			for _, r := range query(Request{Action: "requests.list"})[0].Requests {
+				if r.Source == ip.String() {
+					if r.Volumes != count {
+						t.Fatal(r)
+					}
+					query(Request{Action: action, RequestID: r.ID})
+				}
+			}
+			if action == "requests.deny" {
+				ip = ip.Next()
+			}
+		}
+		lease, err := s.admit(ctx, f, d.ID, ip, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.workers.release(lease)
+		query(Request{Action: "set", Volumes: count})
+		grant := s.authorization.devices[d.ID].primary().Current
+		if grant.Spent != 1 || grant.Remaining() != count-1 {
+			t.Fatal("incorrect grant after idempotent update", grant)
+		}
+		if migrate {
+			for _, stmt := range []string{"ALTER TABLE devices DROP COLUMN volumes",
+				"ALTER TABLE interactions RENAME TO fixture", interactionsV7,
+				"INSERT INTO interactions SELECT * FROM fixture", "DROP TABLE fixture",
+				"DROP TABLE interaction_summaries", summariesV7, "PRAGMA user_version=7"} {
+				if _, err := s.conn.ExecContext(ctx, stmt); err != nil {
+					t.Fatal(err)
+				}
+			}
+			dir, pin := s.dir, s.Info().InstanceID
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
+			s, err = Open(dir, pin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			if err := s.Prepare(f); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			query(Request{Action: "set", Volumes: 1})
+		}
+		got := query(Request{Action: "inspect"})[0]
+		if got.Volumes != 1 || got.ID != d.ID || got.Signing != d.Signing || got.Exchange != d.Exchange ||
+			got.Authorization.DeniedSources != 1 || got.Authorization.Remaining != 0 {
+			t.Fatal("changed identity, denial or permit budget", got)
+		}
+		if _, err := s.admit(ctx, f, d.ID, ip, p); err != ErrDenied {
+			t.Fatal("old grant survived", err)
+		}
+	}
 }
 
 func TestLocalRequestSelection(t *testing.T) {

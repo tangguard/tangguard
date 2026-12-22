@@ -125,8 +125,8 @@ tangguardctl device requests deny laptop A7K2M9W4RQ --reason "Unexpected boot"
 ```
 
 Decisions take effect immediately without a confirmation prompt. A pending
-POST gets 403. Approval permits a **later** matching retry (default one
-forward within 120 seconds). Clients doing a one-shot decrypt must retry.
+POST gets 403. Approval permits **later** matching retries, up to the device's
+volume count within the grant lifetime. Clients doing a one-shot decrypt must retry.
 Denial persists for this device and exact IP across keys. Clients sharing
 an IP can share a grant or denial. Review the source before deciding.
 
@@ -139,7 +139,7 @@ IDs are ten case-insensitive characters. Routine retries and restart preserve
 them; changed membership, a decision or permit use invalidates them. List
 again after a conflict. Decision output shows the **new** ID. `--json`
 returns `schema_version: 1` and `requests` with device, ID, source, status,
-remaining permits and applicable UTC expiry and actor. Filter by device
+`volumes`, `spent`, `remaining` and applicable UTC expiry and actor. Filter by device
 if the fleet exceeds 16,384 rows. Both decisions accept `--reason`; all
 three commands support `--socket`.
 
