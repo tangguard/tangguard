@@ -1,0 +1,65 @@
+#!/bin/bash
+# Provision only in a QEMU guest. No fixture secrets in the measured boots.
+set -eu
+[[ $$ == 1 ]]
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+mkdir -p /proc /sys /dev /run /tmp
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+grep -qw 'fedoralab.provision=1' /proc/cmdline
+ln -s /proc/self/fd /dev/fd
+ln -s /proc/self/fd/0 /dev/stdin
+ln -s /proc/self/fd/1 /dev/stdout
+for m in virtio_pci virtio_blk virtio_net dm_crypt ext4; do modprobe "$m"; done
+for _ in {1..50}; do
+    [[ -e /sys/block/vdc/serial && -e /sys/class/net/eth0 ]] && break
+    sleep .1
+done
+for disk in vda vdb vdc; do
+    [[ $(cat "/sys/block/$disk/serial") == "LAB-$disk-DISPOSABLE" ]]
+done
+[[ $(cat /sys/block/vda/size) == 1572864 && $(cat /sys/block/vdb/size) == 196608 ]]
+[[ $(cat /sys/block/vdc/ro) == 1 ]]
+ip link set lo up
+ip link set eth0 up
+ip addr add 10.0.2.15/24 dev eth0
+ip -6 addr add fec0::15/64 dev eth0 nodad
+echo 'nameserver 10.0.2.2' >/etc/resolv.conf
+mkdir -p /run/cryptsetup /mnt /dev/mapper
+export DM_DISABLE_UDEV=1
+for disk in vdb vda; do
+    echo "LAB provisioning $disk"
+    dev=/dev/$disk
+    if [[ $disk == vdb || ! -e /plain ]]; then
+        cryptsetup luksFormat --type luks2 --batch-mode --uuid "$(cat "/$disk")" \
+            --pbkdf pbkdf2 --pbkdf-force-iterations 1000 "$dev" /fixture-key
+        clevis luks bind -k /fixture-key -d "$dev" tang "$(cat "/binding-$disk")"
+        cryptsetup open --disable-keyring --key-file /fixture-key "$dev" fixture
+        dev=/dev/mapper/fixture
+    fi
+    mkfs.ext4 -q "$dev"
+    mount -t ext4 "$dev" /mnt
+    if [[ $disk == vdb ]]; then
+        echo DATA >/mnt/marker
+    else
+        tar -xf /dev/vdc -C /mnt
+        mkdir -p /mnt/{dev,proc,sys,run,tmp,data,root,home,boot}
+        ln -s /proc/self/mounts /mnt/etc/mtab
+        tr -d '-' </vda >/mnt/etc/machine-id
+        echo >>/mnt/etc/machine-id
+        echo ROOT >/mnt/marker
+        cp /crypttab /mnt/etc/crypttab
+        cp /fstab /mnt/etc/fstab
+        cp /verify /mnt/usr/bin/lab-verify
+        cp /verify.service /mnt/etc/systemd/system/
+        printf '[Unit]\nRequires=multi-user.target verify.service\n' >/mnt/etc/systemd/system/default.target
+        if [[ -e /probe ]]; then cp /probe /mnt/probe; fi
+    fi
+    sync
+    umount /mnt
+    if [[ $dev == /dev/mapper/fixture ]]; then cryptsetup close fixture; fi
+done
+echo 'LAB PREPARED'
+exec /success
