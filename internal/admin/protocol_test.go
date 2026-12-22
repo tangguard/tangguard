@@ -125,7 +125,7 @@ func TestDaemonLifecycle(t *testing.T) {
 	})
 	for range cap(results) {
 		go func() {
-			_, err := DeviceQuery(sock, storage.Request{Action: "create", Name: "test", Disabled: true, IfAbsent: true})
+			_, err := DeviceQuery(sock, storage.Request{Action: "create", Volumes: 1, Name: "test", Disabled: true, IfAbsent: true})
 			results <- err
 		}()
 	}

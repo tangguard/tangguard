@@ -90,8 +90,7 @@
           "type": "string",
           "pattern": "^([1-9][0-9]?s|1[01][0-9]s|120s|[12]m)$",
           "default": "120s"
-        },
-        "max_recoveries": { "type": "integer", "minimum": 1, "maximum": 10, "default": 1 }
+        }
       }
     },
     "rotation": {

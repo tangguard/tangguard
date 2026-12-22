@@ -39,6 +39,7 @@ reference=$image
 if [[ -n ${TG_VERSION:-} ]]; then reference=ghcr.io/tangguard/tangguard:$TG_VERSION; fi
 test "$(grep -Fc -- "-v \"\$PWD:/install:Z\" -w /install $reference init --host-directory \"\$PWD\"" "$lab/error")" = 2
 grep -Fq -- 'podman run --rm --network=none --userns=keep-id:uid=10001,gid=10001' "$lab/error"
+# shellcheck disable=SC2016 # Match the literal variable in the printed example.
 grep -Fq -- '"$engine" run --rm --network=none' "$lab/error"
 if grep -Fq '@IMAGE_REF@' "$lab/error"; then exit 1; fi
 run "$image" --help | grep -F 'tangguardctl [command]'
@@ -173,11 +174,11 @@ test "$code" = 1 && test ! -s "$lab/error" || exit 1
 grep -Fxq '{"schema_version":1,"error":"storage_busy"}' "$lab/out"
 reject_source() {
     local code=0
-    inside tangguardctl device create test --policy unattended --allow-source "$1" >"$lab/out" 2>"$lab/error" || code=$?
+    inside tangguardctl device create test --volumes 1 --policy unattended --allow-source "$1" >"$lab/out" 2>"$lab/error" || code=$?
     test "$code" = 1 && test ! -s "$lab/out" || exit 1
     grep -Fq "$2" "$lab/error"
     code=0
-    inside tangguardctl device create test --policy unattended --allow-source "$1" --json >"$lab/out" 2>"$lab/error" || code=$?
+    inside tangguardctl device create test --volumes 1 --policy unattended --allow-source "$1" --json >"$lab/out" 2>"$lab/error" || code=$?
     test "$code" = 1 && test ! -s "$lab/error" || exit 1
     grep -Fxq "{\"schema_version\":1,\"error\":\"$3\"}" "$lab/out"
 }

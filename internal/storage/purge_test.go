@@ -12,7 +12,7 @@ import (
 func purgeFixture(t *testing.T) (*Store, config.File, Device, string) {
 	t.Helper()
 	s, f := setupDevices(t)
-	ds, _, err := s.Devices(t.Context(), f, Request{Action: "create", Name: "fixture", Disabled: true})
+	ds, _, err := s.Devices(t.Context(), f, Request{Action: "create", Volumes: 1, Name: "fixture", Disabled: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestPurgeLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	commit.Confirmation.KeyLoss = true
-	other, _, err := s.Devices(ctx, f, Request{Action: "create", Name: "other", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
+	other, _, err := s.Devices(ctx, f, Request{Action: "create", Volumes: 1, Name: "other", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestPurgeLifecycle(t *testing.T) {
 	if err := s.conn.QueryRowContext(ctx, "SELECT comment FROM administrative_events WHERE operation='purge.start' AND resource_id=?", d.ID).Scan(&got); err != nil || got != comment {
 		t.Fatal(err)
 	}
-	replacement, _, err := s.Devices(ctx, f, Request{Action: "create", Name: d.Name, Disabled: true})
+	replacement, _, err := s.Devices(ctx, f, Request{Action: "create", Volumes: 1, Name: d.Name, Disabled: true})
 	if err != nil || replacement[0].ID == d.ID || replacement[0].Signing == d.Signing || replacement[0].Exchange == d.Exchange {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestPurgeInterruption(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ds, _, err := s.Devices(t.Context(), f, Request{Action: "create", Name: "fixture", Disabled: true})
+		ds, _, err := s.Devices(t.Context(), f, Request{Action: "create", Volumes: 1, Name: "fixture", Disabled: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -224,12 +224,12 @@ func TestBlockedPurge(t *testing.T) {
 	if ds, _, err := s.Devices(ctx, f, Request{Action: "inspect", Name: d.Name}); err != nil || !ds[0].Pending || ds[0].PurgeError != ErrUnsafe.Error() {
 		t.Fatal("missing purge diagnostic", err)
 	}
-	for _, r := range []Request{{Action: "create", Name: d.Name, Disabled: true, IfAbsent: true}, {Action: "enable", Name: d.Name}, {Action: "rename", Name: d.Name, NewName: "reuse"}} {
+	for _, r := range []Request{{Action: "create", Volumes: 1, Name: d.Name, Disabled: true, IfAbsent: true}, {Action: "enable", Name: d.Name}, {Action: "rename", Name: d.Name, NewName: "reuse"}} {
 		if _, _, err := s.Devices(ctx, f, r); err != ErrPending {
 			t.Fatal(err)
 		}
 	}
-	if _, _, err := s.Devices(ctx, f, Request{Action: "create", Name: "other", Disabled: true}); err != nil {
+	if _, _, err := s.Devices(ctx, f, Request{Action: "create", Volumes: 1, Name: "other", Disabled: true}); err != nil {
 		t.Fatal(err)
 	}
 	if os.Chmod(gen, 0500) != nil {
@@ -270,7 +270,7 @@ func TestPurgeRejectsInconsistentHistory(t *testing.T) {
 
 func TestUpgradeSchemaThree(t *testing.T) {
 	s, f, d, _ := purgeFixture(t)
-	if _, err := s.conn.ExecContext(t.Context(), dropAuthorization+"DROP TABLE purge_intents; PRAGMA user_version=3"); err != nil {
+	if _, err := s.conn.ExecContext(t.Context(), dropAuthorization+"DROP TABLE purge_intents; ALTER TABLE devices DROP COLUMN volumes; PRAGMA user_version=3"); err != nil {
 		t.Fatal(err)
 	}
 	pin := s.Info().InstanceID

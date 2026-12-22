@@ -179,7 +179,7 @@ def fleet():
     urls = [recovery_url(alpha), recovery_url(json.loads((lab / "beta").read_text()))]
     for i in range(98):
         record = device(
-            "create", f"burst-{i}", "--policy", "unattended", "--allow-source", "127.0.0.1/32"
+            "create", f"burst-{i}", "--volumes", "1", "--policy", "unattended", "--allow-source", "127.0.0.1/32"
         )
         urls.append(recovery_url(record))
     require(len(set(urls)) == 100, "duplicate fleet URL")
@@ -212,7 +212,7 @@ def manual():
         require(requests()[0]["status"] == "pending", "grant replayed")
         return
 
-    record = device("create", "manual", "--policy", "manual", "--allow-source", "127.0.0.1/32")
+    record = device("create", "manual", "--volumes", "1", "--policy", "manual", "--allow-source", "127.0.0.1/32")
     record["secret"] = secrets.token_hex(32)
     record["ciphertext"] = encrypt(record)
     require(not requests(), "advertisement triggered approval")
@@ -234,7 +234,7 @@ def main():
     names = ("alpha", "beta")
     if phase == "create":
         records = [
-            device("create", n, "--policy", "unattended", "--allow-source", "127.0.0.1/32")
+            device("create", n, "--volumes", "1", "--policy", "unattended", "--allow-source", "127.0.0.1/32")
             for n in names
         ]
         for field in ("device_id", "signing_thumbprint", "exchange_thumbprint"):

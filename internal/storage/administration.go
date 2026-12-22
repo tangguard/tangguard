@@ -52,6 +52,9 @@ func (d Device) validState(schema int) bool {
 // result before committing that row and its audit event together.
 func (s *Store) changeDevice(ctx context.Context, f config.File, ds []Device, d *Device, r Request) ([]Device, bool, error) {
 	before := *d
+	if r.Volumes != 0 {
+		d.Volumes = r.Volumes
+	}
 	op := r.Action
 	if r.NewName != "" {
 		d.Name = r.NewName
@@ -98,7 +101,7 @@ func (s *Store) changeDevice(ctx context.Context, f config.File, ds []Device, d 
 	default:
 		return nil, false, ErrRequest
 	}
-	eligibilityChanged := d.Enabled != before.Enabled || d.Policy != before.Policy || !slices.Equal(d.Sources, before.Sources)
+	eligibilityChanged := d.Volumes != before.Volumes || d.Enabled != before.Enabled || d.Policy != before.Policy || !slices.Equal(d.Sources, before.Sources)
 	if !eligibilityChanged && sameReason(d.Reason, before.Reason) && d.Name == before.Name {
 		return []Device{*d}, false, nil
 	}
@@ -119,7 +122,7 @@ func (s *Store) changeDevice(ctx context.Context, f config.File, ds []Device, d 
 	}
 	event := deviceEvent(op, d.ID, r.Reason)
 	edit := func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE devices SET name=?,enabled=?,disabled_at=?,disabled_reason=?,policy=?,sources=? WHERE id=?`, d.Name, d.Enabled, d.DisabledAt, d.Reason, d.Policy, string(src), d.ID)
+		_, err := tx.Exec(`UPDATE devices SET name=?,enabled=?,disabled_at=?,disabled_reason=?,policy=?,sources=?,volumes=? WHERE id=?`, d.Name, d.Enabled, d.DisabledAt, d.Reason, d.Policy, string(src), d.Volumes, d.ID)
 		return err
 	}
 	var err error

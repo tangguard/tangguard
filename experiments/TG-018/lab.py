@@ -108,7 +108,7 @@ policies:
         "--entrypoint", "sleep", "localhost/rfc006-runner", "infinity")
     try:
         start(image)
-        registration = ctl("create", "client", "--policy", "automatic", "--allow-source", "127.0.0.1/32")
+        registration = ctl("create", "client", "--volumes", "1", "--policy", "automatic", "--allow-source", "127.0.0.1/32")
         sp.run([*guest, "prepare"], input=registration, check=True, timeout=150)
         boot("automatic")
         ctl("set", "client", "--policy", "manual")

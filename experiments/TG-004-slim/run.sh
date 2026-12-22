@@ -96,7 +96,7 @@ stop() {
 if daemon --rm -e TANGGUARD_INSTANCE_ID=00000000-0000-4000-8000-000000000000 2>"$lab/error"; then exit 1; fi
 grep -q invalid_instance_pin "$lab/error"
 start
-ctl device create lab --policy unattended --allow-source 192.0.2.1/32 --json >/dev/null
+ctl device create lab --volumes 1 --policy unattended --allow-source 192.0.2.1/32 --json >/dev/null
 advertise
 ctl device inspect lab --json > "$lab/before"
 podman exec "$name" grep -E '^(VmRSS|Threads):' /proc/1/status

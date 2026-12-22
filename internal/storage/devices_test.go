@@ -69,7 +69,7 @@ func TestRealUpgrade(t *testing.T) {
 func TestDeviceLifecycle(t *testing.T) {
 	s, f := setupDevices(t)
 	ctx := t.Context()
-	req := Request{Action: "create", Name: "nas", Policy: "unattended", Sources: []string{"192.0.2.1/32", "2001:db8::1/128"}}
+	req := Request{Action: "create", Volumes: 1, Name: "nas", Policy: "unattended", Sources: []string{"192.0.2.1/32", "2001:db8::1/128"}}
 	for _, source := range []string{"0.0.0.0/0", "192.0.2.1/24"} {
 		bad := req
 		bad.Sources = []string{source}
@@ -100,10 +100,10 @@ func TestDeviceLifecycle(t *testing.T) {
 	if ds, changed, err := s.Devices(ctx, f, req); err != nil || changed || ds[0].ID != d.ID {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Devices(ctx, f, Request{Action: "create", Name: "nas", Disabled: true, IfAbsent: true}); err != ErrConflict {
+	if _, _, err := s.Devices(ctx, f, Request{Action: "create", Volumes: 1, Name: "nas", Disabled: true, IfAbsent: true}); err != ErrConflict {
 		t.Fatal(err)
 	}
-	other, _, err := s.Devices(ctx, f, Request{Action: "create", Name: "other", Disabled: true})
+	other, _, err := s.Devices(ctx, f, Request{Action: "create", Volumes: 1, Name: "other", Disabled: true})
 	if err != nil || other[0].Signing == d.Signing || other[0].Exchange == d.Exchange {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestUncommittedKeys(t *testing.T) {
 	if _, err := s.conn.ExecContext(t.Context(), "PRAGMA query_only=ON"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Devices(t.Context(), f, Request{Action: "create", Name: "fixture", Disabled: true}); err != ErrWrite {
+	if _, _, err := s.Devices(t.Context(), f, Request{Action: "create", Volumes: 1, Name: "fixture", Disabled: true}); err != ErrWrite {
 		t.Fatal(err)
 	}
 	if s.inventory(nil) {

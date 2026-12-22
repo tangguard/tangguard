@@ -61,7 +61,7 @@ const interactionFields = targetFields + `
 
 // Summaries cannot reconstruct a grant. Purging a registration also removes
 // its last summary, independently of the administrative audit.
-const summariesSQL = `CREATE TABLE interaction_summaries (
+const summariesV7 = `CREATE TABLE interaction_summaries (
  device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
  interaction_id TEXT NOT NULL CHECK(length(interaction_id)=22),
  version INTEGER NOT NULL CHECK(version>0),

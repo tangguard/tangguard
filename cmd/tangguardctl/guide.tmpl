@@ -22,7 +22,7 @@ commands below. For Compose use `docker compose exec tangguard tangguardctl`.
 
     status
     device list
-    device create demo --policy manual --allow-source 192.0.2.10/32
+    device create demo --volumes 1 --policy manual --allow-source 192.0.2.10/32
     device requests list demo
     device requests approve demo REQUEST_ID
     device requests deny demo REQUEST_ID

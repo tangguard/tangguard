@@ -39,6 +39,12 @@ Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the productio
 
 ## Activity-driven approval checks
 
+For [ADR-0043](decisions/0043-device-volumes.md), `TestVolumeChangeAndMigration`
+checks a partially consumed grant and a separate denial across a device edit
+and a schema 7 upgrade. `TestMaximumPermitBudget` checks the final debit and
+durable terminal summary at 255. This tests accounting, not the throughput
+of a 255-volume boot.
+
 For [ADR-0041](decisions/0041-source-scoped-decisions.md), test two IPs
 in the same AS. Deny one across keys; approve the other for just one key.
 Verify that competing candidates expire independently, stale single-source

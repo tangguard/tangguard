@@ -32,7 +32,9 @@ func (l *authorizationLab) schemaSix() {
 		 SELECT ` + targetColumns + `,CASE WHEN phase='pending' THEN attempts ELSE 0 END,
 		 CASE WHEN phase='pending' THEN retry_at END,CASE WHEN phase='pending' THEN acknowledged ELSE 0 END,scope
 		 FROM fixture JOIN device_reviews USING(device_id)`,
-		"DROP TABLE fixture", "DROP TABLE device_reviews", "PRAGMA user_version=6",
+		"DROP TABLE fixture", "DROP TABLE device_reviews", "ALTER TABLE devices DROP COLUMN volumes",
+		"ALTER TABLE interaction_summaries RENAME TO previous", summariesV7,
+		"INSERT INTO interaction_summaries SELECT * FROM previous", "DROP TABLE previous", "PRAGMA user_version=6",
 	} {
 		if _, err := l.s.conn.ExecContext(l.t.Context(), stmt); err != nil {
 			l.t.Fatal(err)
