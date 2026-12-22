@@ -14,13 +14,14 @@ Normative detail for [CFG-001, STATE-001 and CLI-001](operations.md). [RFC-004](
 
 Use immutable IDs for relationships, not aliases. Pin a backend policy reference to its registered identity at assignment. Reusing an alias must not silently authorize a replacement backend. Validate every effective policy and scope, including on restore. Assignment to a new policy invalidates live authority, not existing prohibitions.
 
-For [M4 backend access](../decisions/0044-backend-permissions.md), persist
-the identity and continuity of each role separately. Distinguish a reconnect
-from removal followed by re-addition, even for the same ID. Retain the last
+For [M4 backend access](../decisions/0044-backend-permissions.md), pin
+each role's identity. For responders distinguish a reconnect from removal
+followed by re-addition, even for the same ID. Retain the last
 decision's authenticated origin and assignment for reversal checks. Never
 infer ownership from an actor string. If continuity cannot be established,
-withhold historical access and remote reversals. These records enforce the
-assigned policy; they cannot grant additional access.
+withhold remote reversals. Historical access follows current observation
+rights, not membership intervals. These records enforce the assigned
+policy; they cannot grant additional access.
 
 Keep one interaction, decision version and permit budget per device.
 Persist delivery progress per interaction and immutable responder ID,
@@ -30,7 +31,78 @@ presentation remains session-local. Record the grant issuer separately
 from the set of eligible responders. The current standalone review
 header alone cannot represent multiple independent delivery histories.
 
-Persist original generation times by device and role and the supersession time for each retained exchange key in the same commit as the inventory change. Preserve them on restore. Unknown dates remain unknown. Derive [maintenance status](../security-defaults.md) without persisting reminders or recording recovery traffic.
+Persist original generation times by device and role and the supersession time for each retained exchange key in the same commit as the inventory change. Preserve them on restore. Unknown dates remain unknown. Derive [maintenance status](../security-defaults.md) independently of recovery history.
+
+## Operational history (M4 design)
+
+[ADR-0045](../decisions/0045-observer-history.md) keeps permanent audit
+records separate from `operational_events`. Migrate transactionally under
+the existing writer. Start with an empty stream; never synthesize old
+outcomes from administrative records or summaries. Preserve all existing
+revisions, denials, decisions, keys and bindings. Include the new records
+and stream metadata in coordinated backups. Rotate the stream identity
+on fenced restore, not on normal restart or container replacement.
+
+### Facts and ordering
+
+Allocate increasing positive installation-wide event IDs in commit order,
+never from wall time or the maximum retained row. Persist the high-water
+mark, discarded-through position and retained byte count with changes.
+Do not wrap or reuse IDs within a stream. Verify accounting on migration
+and restore. Event writes do not advance administrative revisions.
+
+Record ID, original UTC occurrence time, immutable device ID, event name
+and only the applicable observed IP, approval mode, decision origin and
+permit counts. Preserve commit ordering even if clocks move. Time is
+informational, never a new prerequisite for unattended recovery.
+Never store bodies, secrets, admin comments, session actions or tokens.
+
+| Event | Record once for |
+|---|---|
+| `requests.created` | A new eligible candidate, not routine retries, delivery or reconciliation |
+| `requests.approved`, `requests.denied` | A committed decision, including an explicit reversal |
+| `requests.cleared` | Removal of an exact-IP denial without issuing a grant |
+| `requests.expired`, `requests.cancelled` | Expiry of pending work or a grant, or cancellation of pending work |
+| `requests.revoked` | Withdrawal of unspent permits, including by a denial |
+| `requests.consumed` | Last durable debit, even if forwarding later fails |
+| `recovery.succeeded`, `recovery.failed` | Each authorized recovery POST's validated Tang response or known processing failure, unattended or protected |
+
+Different facts may share a transition: order revocation before denial,
+and final debit before worker outcome. A partial debit changes approval
+progress but is not final consumption. Exclude advertisements, pending
+403s, repeated denied traffic and rejected probes. Never infer a worker
+outcome from a debit, absent response or interrupted operation.
+
+### Retention and failure boundaries
+
+Charge each row its deterministic compact UTF-8 event representation
+including ID and metadata, excluding transport-only fields such as
+`replayed`. Store the measured length. Keep a running sum; evict the
+oldest contiguous prefix in bounded batches to fit the configured budget.
+On budget reduction, finish shrinking before serving history under the
+new limit. Bound individual records and reject budgets too small for one
+maximum record. Indexes, free pages, SQLite journals, audit history and
+backups are outside this logical limit. Do not `VACUUM` on the request path.
+
+Mandatory authorization, debit and administrative audit writes retain
+their existing atomicity and fail-closed rules. Capture informational
+facts only for committed changes. Serialize their recording with the
+writer; never turn a failed audit commit into a successful operation.
+Outcome recording is best effort. A crash after debit or worker completion
+but before recording may leave no outcome. Replay guarantees begin at
+event commit. Do not retry a worker or refund a permit to fill a gap.
+
+Bound recording work and queues. Never wait for subscribers. If only
+history recording fails, report degraded history locally, surface a
+recording gap to observers when possible and resume without fabricating
+events. A crash or unwritable store can prevent even a gap marker; do
+not promise a complete audit from this stream. A failed rollback,
+uncertain commit or unhealthy shared store still triggers existing
+storage safeguards. A separate table is not a separate failure domain.
+
+Plan `tangguardctl history` and `tangguardctl device history NAME` with
+bounded `--limit` and `--json` for local inspection. These read operational
+facts, not the administrative log. See [delivery and gaps](../protocol/observation.md).
 
 ## Opening and changing state
 

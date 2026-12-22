@@ -72,10 +72,48 @@ not results from the standalone alphas.
   replacements. Verify denial survives. Removing observation alone must
   neither revoke a grant nor stall recovery.
 - Boot a disposable unattended host with its observer offline. On reconnect
-  reconcile authorized outcomes, never actions. Reject backfill before
-  assignment and across removal/re-addition, including after restore.
+  reconcile authorized outcomes, never actions. Permit retained history
+  from before assignment and across removal/re-addition only while
+  currently authorized. Stop queued delivery on withdrawal.
   Check no secrets or administrative comments appear in live or replayed
   events. A responder without observation gets no recovery history.
+
+## Observer history acceptance (M4–M6)
+
+These are planned checks for [ADR-0045](decisions/0045-observer-history.md),
+not measured results. Use disposable fixtures only.
+
+- **Storage and CLI:** migrate a populated schema 8 store. Compare every
+  administrative revision, summary, denial and binding before and after.
+  Record unattended and protected outcomes with no observers. Exercise all
+  `requests.*` transitions, retries, last debit followed by worker failure,
+  and crash points between authorization, worker result and event commit.
+  Verify local filtering, JSON, privacy and absence of fabricated success.
+- **Retention:** test exact byte boundaries with variable-length UTF-8,
+  invalid units, undersized budgets, overflow, shrink, restart, empty
+  history, stale counters and eviction during replay. Advance time past
+  30 days without eviction. Fault-inject a full disk, failed rollback and
+  slow subscribers. Measure bounded cleanup, writer latency, memory and
+  recovery availability at 1 vCPU / 256 MiB with 100 simultaneous devices.
+- **Protocol and Python:** test empty, matching and stale caches at 1,024
+  registrations. A match skips all snapshot frames and the completion
+  marker, even after recovery activity. One offline rename, disable,
+  purge or effective permission change requires full replacement. Test
+  hidden changes, foreign tags, duplicate IDs, disconnect mid-snapshot,
+  concurrent withdrawal and queue overflow. Verify live updates invalidate
+  the tag without resetting the cursor and force replacement on reconnect.
+  Verify correct entities before readiness and no unauthorized disclosure.
+- **Replay:** test `after: 0`, new-only and saved positions, two observers
+  at different offsets, filtered jumps, retention gaps, revoked access,
+  concurrent inserts and reconnect mid-page. Crash after handling but
+  before checkpoint; deduplicate repeats. Reject foreign, future and
+  restored-stream cursors even after numeric catch-up.
+- **Home Assistant:** initialize with no live event, save the welcome
+  position, stop HA, recover its host unattended, then reconnect. Expect
+  one logical recovery notification with the original time. Check optional
+  historical import without old notifications. Miss an inventory withdrawal
+  while offline and verify removal on reconnect. No history replay may
+  create approval actions, overwrite current entities or imply boot success.
 
 ## Activity-driven approval checks
 
