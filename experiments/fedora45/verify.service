@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the disposable Fedora boot
+Requires=multi-user.target
+After=multi-user.target
+
+[Service]
+Type=oneshot
+StandardOutput=tty
+TTYPath=/dev/ttyS0
+ExecStart=/usr/bin/lab-verify

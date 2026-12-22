@@ -1,0 +1,22 @@
+#!/bin/bash
+# Run only inside the disposable Fedora package image.
+set -euo pipefail
+test -f /run/.containerenv
+kernel=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}' kernel-core)
+rpm -q kernel-core clevis clevis-dracut clevis-systemd dracut systemd cryptsetup NetworkManager ca-certificates
+rpm -qa 'fedora-release-identity-*' plymouth
+systemctl is-enabled clevis-luks-askpass.path NetworkManager
+cp "/lib/modules/$kernel/vmlinuz" /out/kernel
+depmod "$kernel"
+dracut -f --kver "$kernel" --no-hostonly --no-early-microcode --no-compress \
+    --add 'systemd crypt clevis clevis-pin-tang network-manager' \
+    --drivers 'virtio_pci virtio_blk virtio_net dm_mod dm_crypt ext4' \
+    --install 'bash ip modprobe mount umount cryptsetup dmsetup mkfs.ext4 cp grep cat sleep mkdir sync clevis-luks-bind clevis-encrypt-tang sed cut tr head tail sort wc rm ls blkid ln tar' \
+    /tmp/guest.img
+cpio -it --quiet </tmp/guest.img | grep -E 'cert.pem|ca-bundle|99clevis-pin-tang|clevis-luks-askpass.path' || :
+gzip -1c /tmp/guest.img >/out/initrd
+cp -L /etc/ssl/cert.pem /out/bundle
+cd /
+tar --exclude=etc/machine-id --exclude=etc/hostname --exclude=etc/hosts \
+    --exclude=etc/resolv.conf --exclude=etc/mtab --exclude=var/lib/random-seed \
+    -cf /out/root.tar bin sbin lib lib64 usr etc var

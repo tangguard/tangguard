@@ -39,6 +39,9 @@ Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the productio
 
 ## Activity-driven approval checks
 
+See the [Fedora 45 boot trials](research/fedora45.md) for early and late
+volume activation, HTTPS trust, permit exhaustion and console fallback.
+
 For [ADR-0043](decisions/0043-device-volumes.md), `TestVolumeChangeAndMigration`
 checks a partially consumed grant and a separate denial across a device edit
 and a schema 7 upgrade. `TestMaximumPermitBudget` checks the final debit and
