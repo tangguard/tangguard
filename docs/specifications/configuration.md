@@ -126,7 +126,7 @@ mapping of strict booleans, all defaulting to `false`:
 
 | Flag | Effect | Constraint |
 |---|---|---|
-| `observe` | Receive recovery outcomes live and on catch-up | Either approval mode |
+| `observe` | Synchronize visible inventory and receive live and retained recovery and request events | Either approval mode |
 | `respond` | Review requests, approve, deny and reverse this backend's decisions | Requires `approval.mode: required` |
 | `allow_override` | Also reverse decisions by other responders or the local CLI | Requires `respond: true` |
 
@@ -150,6 +150,25 @@ access across restart without blocking unrelated work, local decisions
 or unattended recovery. Keep the disabled identity pinned until explicit
 local reassignment or removal. This is different from accepting a missing
 or mismatched reference. Connectivity is never a validation condition.
+
+## History retention (M4 design)
+
+The planned top-level setting is not accepted by the standalone loader:
+
+```yaml
+history:
+  max_size: 10MiB
+```
+
+Default `10MiB` (10,485,760 bytes) across all devices, regardless of
+observer configuration. Use a positive decimal byte count or a positive
+integer with case-sensitive binary suffix `KiB`, `MiB` or `GiB`. Reject
+fractions, signs, overflow and budgets below one maximum event.
+No age or event-count cutoff. This bounds [logical operational history](storage.md#operational-history-m4-design),
+not database file size, permanent audit or authorization state.
+
+Granting `observe` also grants access to retained events from **before**
+assignment. Review that disclosure before assigning a shared policy.
 
 ## Validation and activation
 

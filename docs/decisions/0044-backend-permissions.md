@@ -9,6 +9,9 @@ CLI-owned scopes in [ADR-0018](0018-persistent-operational-metadata.md)
 and the blanket override requirement in [ADR-0040](0040-reversible-decisions.md).
 This is the M4 design, not a feature of the published alphas.
 
+[ADR-0045](0045-observer-history.md) revises historical access and adds
+the minimal observer inventory. Responder continuity rules still apply.
+
 ## Context
 
 An operator wants Home Assistant to approve laptop recoveries and report
@@ -37,7 +40,7 @@ existing recovery checks. `allow_override` defaults to `false`.
 
 | Operation | Observer only | Responder | Responder with `allow_override` | Local |
 |---|---|---|---|---|
-| Receive scoped recovery outcomes live and on catch-up | Yes | Only if also observer | Only if also observer | Local history planned |
+| Receive scoped inventory, recovery and request history | Yes | Only if also observer | Only if also observer | Local history planned |
 | See active approval candidates, decision origin and permit progress | No | Yes | Yes | Yes |
 | Acknowledge presentation; reconcile approval state | No | Yes | Yes | Local review, no acknowledgement |
 | Approve one pending candidate or deny its exact IP | No | Yes | Yes | Yes |
@@ -126,7 +129,7 @@ restrictions or clock checks.
    resumed locally. Revoke its unused grants and invalidate pending remote
    actions. Resumption requires fresh authentication and review; it cannot
    resurrect a grant. Revoked credentials remain invalid after resumption.
-   Treat suspension as an interruption of observation for history access.
+   Block observation during suspension. On resumption check current rights.
 5. On committed scope loss stop delivery, discard queued data and retire
    affected actions immediately. On responder removal, revocation or
    credential invalidation retire affected remote authority and unused
@@ -146,14 +149,11 @@ needs, including reconciliation of recent terminal state, not a history
 subscription. Never expose recovery bodies, keys, binding URLs, credentials,
 administrative comments or actionable approval tokens in observer events.
 
-Require continuous observer authorization from event creation through
-delivery. Disconnect does not break assignment. Removal ends access;
-adding or re-adding starts a new interval with no backfill across the
-boundary. Recheck after restore. A replay is informational only. A
+Require current observation rights at delivery. Removal ends access;
+adding or re-adding permits retrospective access to all retained events
+for that immutable registration. Recheck after restore. A replay is informational only. A
 successful Tang response proves neither client receipt nor a distinct
-volume unlock or boot. [RFC-013](https://github.com/tangguard/tangguard/issues/153)
-will evaluate unified audit storage first and define retention, replay
-and gaps. This decision requires no particular table or message format.
+volume unlock or boot. See [inventory and replay](../protocol/observation.md).
 
 ## Consequences
 

@@ -46,3 +46,4 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0042 · Decide outstanding recovery requests through the local CLI](0042-local-recovery-decisions.md) — Accepted
 - [0043 · Set the recovery budget per device](0043-device-volumes.md) — Accepted
 - [0044 · Derive backend access from the device policy](0044-backend-permissions.md) — Accepted design
+- [0045 · Separate inventory, operational history and approval actions](0045-observer-history.md) — Accepted design

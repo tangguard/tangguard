@@ -52,6 +52,15 @@ at most 120 seconds from approval, **not** from restore. Where this risk is
 unacceptable keep the replacement fenced past that deadline. Never shorten
 denials or skip reconciliation of later restrictions.
 
+## Observer checkpoints (M4 design)
+
+Include operational history and its metadata in the coordinated recovery
+point. Before promoting a restored copy, fence the former writer and
+rotate the [event stream identity](../protocol/observation.md#gaps-and-restore).
+Even a numerically plausible checkpoint may refer to a discarded timeline.
+Reconcile current policy before serving inventory or replay. Restore
+does not recreate events missing from the backup.
+
 ## Restoring an approval backend
 
 Home Assistant configuration backups can include the full client identity of each installation. Protect the live configuration directory, encrypted backups and downloaded copies; store the backup decryption capability separately. Treat an unprotected export like a private key. See [ADR-0028](../decisions/0028-backend-credential-recovery.md).

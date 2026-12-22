@@ -21,8 +21,12 @@
 **Recovery transport.** Verify Tang's signing thumbprint through an independent channel when binding. This authenticates the advertisement, not the HTTP connection. Plain HTTP reveals device URLs and allows an on-path party to block traffic or substitute a recovery request under a matching grant. Source restrictions and private backend mTLS do not prevent this. Prefer a protected tunnel or HTTPS through a trusted proxy on untrusted networks. HTTPS requires a suitable boot clock and initramfs trust roots; do not disable verification or downgrade on failure.
 
 **SEC-001.** A compromised responder can decide for its assigned devices.
-A compromised observer can learn recovery times and source addresses,
-not authorize recovery. Enforce [policy roles](decisions/0044-backend-permissions.md)
+A compromised observer can learn inventory, recovery times and source
+addresses, including retained events predating assignment. It cannot
+authorize recovery by observing. Shared stream positions may reveal
+aggregate activity even when payloads are filtered. Never disclose hidden
+device identities in gap reports. Compare unknown and unauthorized
+inventory hints identically. Enforce [policy roles](decisions/0044-backend-permissions.md)
 on each device, including during replay. Never trust a claimed actor,
 requested scope or historical cursor as authority. A backend MUST NOT
 change its own authority or an unattended boot policy. Credentials for
