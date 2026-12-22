@@ -21,6 +21,8 @@ with `./scripts/verify v0.1.0-alpha.2`. Use the printed digest to pin the image.
 
 Start with the [installation and disposable Clevis test](docs/alpha.md)
 for Podman Quadlet or Compose. Then follow the [volume binding and recovery checks](docs/alpha.md#evaluate-a-non-production-volume).
+For [Fedora 45 clients](docs/clients/README.md), see the boot configuration,
+HTTPS trust and troubleshooting guide.
 Configuration, storage formats and upgrade procedures may change before stable release.
 The Linux CLI handles [storage initialization](docs/specifications/storage.md#offline-cli)
 and [device provisioning](docs/specifications/devices.md#local-provisioning).

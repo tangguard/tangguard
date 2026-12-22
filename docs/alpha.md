@@ -181,6 +181,9 @@ are distinct operations.
 Use the released standalone image and a separate, persistent server that
 can start without unlocking the client. Never depend on TangGuard as the
 only unlock method. See [what the boot trials covered](research/TG-018.md).
+For Fedora 45 use the [client walkthrough](clients/fedora.md) and
+[boot troubleshooting](clients/troubleshooting.md). Choose the Alpha 2
+registration commands when using the image above.
 
 1. **Prove manual recovery first.** From a recovery console, unlock the
    intended LUKS2 volume with its passphrase independently of any network
