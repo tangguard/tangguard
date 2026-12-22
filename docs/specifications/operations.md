@@ -35,7 +35,7 @@ policies:
   manual: {approval: {mode: required}}
 ```
 
-Ansible can distribute this file to multiple hosts. Use [local decisions](administration.md#local-recovery-decisions) for `manual`. For external approval, provision the private identities described in [PKI-001](../protocol/README.md) and merge the following entries into the corresponding mappings. `backend` configures the listener; `home` refers to a CLI-registered backend. The WSS address must match the server certificate.
+Ansible can distribute this file to multiple hosts. Use [local decisions](administration.md#local-recovery-decisions) for `manual`. The following [M4 design fragment](configuration.md#backend-access-m4-design) requires the private identities described in [PKI-001](../protocol/README.md). Top-level `backend` configures the listener; policy-level `backends` names locally registered identities and their permissions. The WSS address must match the server certificate.
 
 ```yaml
 backend:
@@ -45,10 +45,12 @@ policies:
   protected:
     approval:
       mode: required
-      backend: home
       inactivity_timeout: 120s
       grant_lifetime: 120s
       # Optional: absolute_lifetime: 1h
+    backends:
+      home:
+        respond: true
 ```
 
 For **optional HTTPS recovery**, set `TANGGUARD_PUBLIC_URL=https://tang.example.com` in `instance.env` and replace only the recovery section. This example assumes a same-network-namespace proxy and a private loopback origin:

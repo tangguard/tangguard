@@ -13,7 +13,15 @@ Follow [manual enrollment](../deployment/private-pki.md) with the default offlin
 
 Schedule closure at the earliest applicable chain or pin expiry. Check validity synchronously on dispatch, decision and consumption as well as on timer and trust changes. Treat the expiry boundary as invalid. On expiry, revocation, disable or loss of scope invalidate affected pending IDs and grants before releasing authority; close invalid sessions. Ordinary transport loss suspends only the disconnected responder's authority. Neither a stale timer nor a late disconnect may invalidate a newer session. See [RFC-003](../research/RFC-003.md); RFC-007 covers invitations and automated renewal. The local administrative socket is not part of this protocol.
 
-**PROTO-001.** Negotiate `tangguard.v1`. Exchange UTF-8 JSON objects. Require authenticated `hello` → `welcome` → `ready` before dispatch. Backend sends `ready` only after local handlers work. One live session per registration; reject duplicates while healthy. Server binds each decision to the current session generation. Never transfer frames or client actions between connections.
+**PROTO-001.** Negotiate `tangguard.v1`. Exchange UTF-8 JSON objects. Require authenticated `hello` → `welcome` → `ready` before dispatch. Backend sends `ready` only after local handlers work. One live session per backend registration; reject duplicates while healthy. Server binds each decision to the current session generation. Never transfer frames or client actions between connections.
+
+For [multiple responders](../decisions/0044-backend-permissions.md#one-decision-across-multiple-channels),
+present one shared review independently on each authorized session.
+Scope `approval.dispatched`, retries and reconnect progress to the
+authenticated recipient. An acknowledgement is not a decision or a
+presentation to another recipient. After commit, publish the current
+version and recipient-specific actions to every eligible responder.
+Never use an offline peer's acknowledgement or wait for consensus.
 
 On fresh readiness [reconcile suspended server state](../decisions/0039-authorization-continuity.md).
 TG-008 must distinguish silent reconciliation from new notification dispatch.
@@ -86,8 +94,8 @@ TG-008 must convey per-device permitted actions, not a session-wide union.
   acknowledgements. Reconciliation does not confer history access.
 - `approval.respond`: with read, approve or deny presented pending work
   and reverse the same responder's decisions within this assignment.
-- `approval.override`: with read and respond, additionally reverse a local
-  decision within this assignment. Never another backend's decision.
+- `approval.override`: with read and respond, additionally reverse a
+  decision by the CLI or another responder within the current assignment.
 - `recovery.observe`: receive live and replayed recovery outcomes for
   explicitly observed devices, unattended or protected. No decision rights.
 

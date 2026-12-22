@@ -11,14 +11,16 @@ Use this design when either server may independently facilitate recovery. It pro
 
 ## Protected redundancy
 
-Assign the ordinary protected policy independently on each server. Both timers default to [120 seconds](../decisions/0031-protected-retry-window.md), with one forward per grant. Check effective settings: explicit shorter values still apply.
+Assign the ordinary protected policy independently on each server. Both timers default to [120 seconds](../decisions/0031-protected-retry-window.md). The volume count sets the ordinary permit budget. Check effective settings: explicit shorter values still apply. The following [M4 policy design](../specifications/configuration.md#backend-access-m4-design) is not accepted by the standalone loader.
 
 ```yaml
 policies:
   protected:
     approval:
       mode: required
-      backend: home
+    backends:
+      home:
+        respond: true
 ```
 
 Inactivity runs from the last eligible request; grant lifetime runs from approval. Neither timer makes Clevis retry faster. Test both an early approval and one made while the alternate connection is stalled.

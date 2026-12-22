@@ -4,6 +4,7 @@ Accepted design · 2026-12-22 · [RFC-008](https://github.com/tangguard/tangguar
 · PERM-001, SEC-001
 
 Completes [ADR-0012](0012-scoped-backend-permissions.md). Revises the
+single responder in [ADR-0003](0003-explicit-recovery-policies.md),
 CLI-owned scopes in [ADR-0018](0018-persistent-operational-metadata.md)
 and the blanket override requirement in [ADR-0040](0040-reversible-decisions.md).
 This is the M4 design, not a feature of the published alphas.
@@ -20,8 +21,9 @@ device list for each backend would make policy changes hard to audit.
 
 The local administrator enrolls identities and assigns each device one
 named policy. [YAML](../specifications/configuration.md#backend-access-m4-design)
-defines that policy's optional **one responder** and **zero or more
-observers**. Derive access per installation, immutable device ID and
+defines permissions in a `backends` mapping keyed by registered alias,
+alongside the existing `approval` mapping. A policy can have **zero or
+more responders and observers**. Derive access per installation, immutable device ID and
 authenticated backend ID. Enrollment alone grants no device access.
 Roles add together **only on that device**. No wildcard, inherited
 fleet permission or second CLI access list.
@@ -40,16 +42,37 @@ existing recovery checks. `allow_override` defaults to `false`.
 | Acknowledge presentation; reconcile approval state | No | Yes | Yes | Local review, no acknowledgement |
 | Approve one pending candidate or deny its exact IP | No | Yes | Yes | Yes |
 | Reverse the current decision of this same responder | No | Yes | Yes | Yes |
+| Reverse the current decision of another responder | No | No | Yes | Yes |
 | Reverse the current decision of the local CLI | No | No | Yes | Yes |
 | Lift a denial from an earlier assignment | No | No | No | Clear only |
 | Clear all denials; disable or enable the device | No | No | No | Yes |
 | Change policy, sources, volume count, identities, trust or keys | No | No | No | Yes |
 
-`approval.backend` grants `approval.read` and `approval.respond`.
-`allow_override: true` adds `approval.override`. `observers` grants
+Each backend starts with no permissions. `respond: true` grants
+`approval.read` and `approval.respond` on a protected policy.
+`allow_override: true` adds `approval.override`. `observe: true` grants
 `recovery.observe` independently, even on an unattended policy. None
 grants general inventory (`device.read`), maintenance or management
 access. Never expose a remote CLI.
+
+### One decision across multiple channels
+
+Present the same pending interaction, candidates and review version to
+each eligible responder. **Any one** can decide. There is no ordering,
+quorum or separate permit budget per channel. The CLI remains available
+even when all channels are offline.
+
+Track delivery attempts, acknowledgement and presentation separately for
+each responder. Slack acknowledging its notification cannot suppress Home
+Assistant's alert. A slow or offline channel must not delay another.
+After a decision, update all still-authorized responders, retire stale
+actions and cancel obsolete retries. A responder returning after the
+decision reconciles current state without alerting for resolved work.
+
+For example, Slack approves the laptop. A simultaneous Home Assistant
+denial for the old version fails, even with override permission. After
+reviewing the new version, Home Assistant with override may deny the
+unspent permits. Slack cannot undo that denial without its own override.
 
 ### Which decisions can change?
 
@@ -58,9 +81,10 @@ display name or connection ID. “Own” means the same immutable backend
 within the same continuous responder assignment, even after reconnect.
 Two people using one backend share that authority. A local reversal
 makes the resulting decision local. A later remote change requires the
-current version and, for a local decision, explicit override. A backend
-cannot override another backend. A local-only decision made before the
-responder was assigned is not delegated retroactively.
+current version and explicit override if the decision came from the
+CLI or another responder. Require continuous authorization for the
+target assignment since the decision. Adding a responder cannot give
+it control over earlier decisions.
 
 Reversal means denying the remaining permits of a live grant, clearing
 one presented exact-IP denial without granting, or approving recent
@@ -90,8 +114,10 @@ restrictions or clock checks.
    Check each member of a group independently; groups cannot reverse
    decisions. Serialize changes with revocation, debit and local actions.
 3. Recheck the issuing authority at consumption. On transport loss,
-   suspend remote actions and that responder's grants. Keep collecting
-   eligible local demand. Fresh readiness may resume valid work within
+   invalidate only that session's actions and suspend that issuer's
+   grants. Other responders can still decide pending work. Another
+   connection cannot resume, adopt or duplicate a suspended grant.
+   Fresh readiness of the original issuer may resume valid work within
    original deadlines, without replaying decisions or acknowledged alerts.
    A suspended remote grant never becomes local. Local decisions and
    unattended recovery never wait for an observer or a responder.
@@ -104,10 +130,11 @@ restrictions or clock checks.
 5. On committed scope loss stop delivery, discard queued data and retire
    affected actions immediately. On responder removal, revocation or
    credential invalidation retire affected remote authority and unused
-   grants; invalidate affected request IDs. Close invalid sessions.
+   grants; invalidate affected presentations without cancelling pending
+   demand for other authorized responders. Close invalid sessions.
    Reject stale work even after re-enrollment. Keep denials. Loss of
    observation alone does not affect grants. Removing override blocks
-   further local reversals and revokes unused authority dependent on it.
+   further cross-origin reversals and revokes unused authority dependent on it.
    Preserve independent local authority under the unchanged recovery policy.
 
 ### Observation is not control
@@ -134,5 +161,5 @@ Changing a shared policy affects every assigned device. Review all
 affected assignments before activation. A compromised observer can
 learn recovery patterns; a compromised responder can authorize eligible
 demand or persistently deny an IP. Delegate override only when that
-backend should also be able to reverse a local recovery decision.
+backend should also be able to reverse decisions by the CLI and its peers.
 Revocation prevents future access but cannot retract delivered data.

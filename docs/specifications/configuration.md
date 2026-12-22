@@ -55,7 +55,7 @@ Use plain decimal integers without signs or leading zeroes for counts and versio
 | `logging.format`, `logging.level` | Defaults `json`, `info`. Also allow `text` and levels `debug`, `warn`, `error`; identical redaction at every level. |
 | `backend.listen`, `backend.public_url` | Omit the entire section to disable WSS. Otherwise require both and a `wss` origin. Never derive identity from HTTP headers. Validate private TLS material separately before serving. |
 | `policies` | Required nonempty mapping. Each name and backend alias matches `[a-z][a-z0-9_-]{0,62}`. No implicit default policy. |
-| `policies.<name>.approval` | Required mapping. `mode: none` accepts no other approval keys. `mode: required` permits the settings below. Omit `backend` for [local decisions](administration.md#local-recovery-decisions); if supplied it must be a valid alias. |
+| `policies.<name>.approval` | Required mapping. `mode: none` accepts no other approval keys. `mode: required` permits the timing settings below and always supports [local decisions](administration.md#local-recovery-decisions). The current loader's single `backend` field is replaced in the [M4 design](#backend-access-m4-design). |
 | `policies.<name>.key_rotation` | Optional [advisory schedule](../security-defaults.md). Defaults: `enabled: true`, `recommended_interval: 365d`, `warning_period: 30d`, `historical_review_after: 90d`. Even if disabled, validate supplied values and require warning shorter than interval. |
 
 Listeners use `:port`, `IPv4:port` or `[IPv6]:port`, numeric port 1–65535 without leading zeroes. No DNS resolution for binds. Reject overlapping binds, including a wildcard on the same port; treat unspecified addresses conservatively across both families. Origins use a lowercase scheme, ASCII DNS hostname or IP literal (bracket IPv6), optional port with the same bounds, **no** credentials, path (even `/`), escapes, query or fragment. Reject whitespace, zones and mapped IPv6 literals. An external port need not equal the bind port. Verify actual source preservation when [commissioning](../deployment/podman-networking.md).
@@ -79,7 +79,6 @@ policies:
   protected-strict:
     approval:
       mode: required
-      backend: home
       inactivity_timeout: 30s
       grant_lifetime: 30s
 ```
@@ -87,7 +86,7 @@ policies:
 ## Backend access (M4 design)
 
 **Design example only.** The current loader and editor schema do not
-accept `observers` or `allow_override`. This fragment shows how
+accept policy-level `backends`. This fragment shows how
 [ADR-0044](../decisions/0044-backend-permissions.md) will apply to
 devices assigned to these policies, with private WSS configured separately.
 
@@ -97,25 +96,51 @@ policies:
     approval: {mode: none}
   unattended-monitored:
     approval: {mode: none}
-    observers: [homeassistant]
+    backends:
+      homeassistant:
+        observe: true
   protected:
-    approval: {mode: required, backend: homeassistant}
-    observers: [homeassistant, monitoring]
+    approval:
+      mode: required
+      inactivity_timeout: 120s
+      grant_lifetime: 120s
+    backends:
+      homeassistant:
+        allow_override: true
+        observe: true
+        respond: true
+      slack:
+        respond: true
   protected-local:
     approval: {mode: required}
-    observers: [homeassistant]
-  delegated:
-    approval: {mode: required, backend: homeassistant, allow_override: true}
+    backends:
+      homeassistant:
+        observe: true
+  local-only:
+    approval: {mode: required}
 ```
 
-`observers` is an optional policy-level list of distinct backend aliases.
-Absent or `[]` means no observation. Reject duplicates, nulls, invalid
-aliases and wildcards. The responder may also be listed once as an
-observer. `approval.allow_override` is a strict boolean, default `false`;
-reject it even when false unless `mode: required` names a responder.
-It permits reversal of local recovery decisions in the current assignment,
-not administrative changes. In this example `delegated` provides no
-history, and `protected-local` never accepts a remote decision.
+`policies.<name>.backends` is an optional mapping keyed by distinct
+backend aliases. Omission or `{}` delegates nothing. Each entry is a
+mapping of strict booleans, all defaulting to `false`:
+
+| Flag | Effect | Constraint |
+|---|---|---|
+| `observe` | Receive recovery outcomes live and on catch-up | Either approval mode |
+| `respond` | Review requests, approve, deny and reverse this backend's decisions | Requires `approval.mode: required` |
+| `allow_override` | Also reverse decisions by other responders or the local CLI | Requires `respond: true` |
+
+Reject entries granting no access, duplicate keys, unknown permissions,
+nulls, invalid aliases and wildcards. In `protected`, either responder
+can decide first, but only Home Assistant gets history and may override
+another decision. `protected-local` permits observation without remote
+decisions. `local-only` needs no backend.
+
+Keep the top-level `backend` listener separate. M4 replaces the draft
+`approval.backend: home` used in the current [fleet example](../../examples/config/fleet.yaml)
+with `backends: {home: {respond: true}}` **beside** `approval`. Reject
+the old field at M4 activation rather than merging both forms. Existing
+standalone policies and their timing settings need no changes.
 
 An unassigned policy may await enrollment. At first activation require
 the listener and resolve every role to an enabled local registration;

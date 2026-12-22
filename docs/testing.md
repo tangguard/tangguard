@@ -45,10 +45,22 @@ not results from the standalone alphas.
 
 - Use the same backend as responder on A, observer on B, both on C and
   neither on D. Test multiple observers and local-only approval. Reject
-  duplicate observers, invalid override settings and unresolved assignments
+  duplicate aliases, unknown flags, empty grants, non-boolean values,
+  override without response, response on unattended policies, the old
+  `approval.backend` field at M4 activation and unresolved assignments
   without partial activation. Verify an enrolled but unassigned identity
   cannot enumerate devices. Reject forged actor, device and capability
   claims, group expansion, management requests and cross-installation IDs.
+- Give Home Assistant all three flags and Slack only `respond`. Acknowledge
+  one notification and fail the other. Verify independent attempt budgets
+  through restart, no duplicate acknowledged alerts and no history for
+  Slack. Race both approvals and then approval against denial. Require one
+  commit per version, one grant budget and fresh actions on both channels.
+  Home Assistant may reverse Slack's decision after review, not vice versa.
+- Disconnect a responder before and after it issues a grant. Another can
+  decide pending requests but cannot resume that grant. Verify a non-issuer
+  disconnect does not suspend it. Revoke one responder without disabling
+  the other or transferring the revoked authority.
 - Race two source candidates, a CLI decision, a remote reversal and the
   last permit debit. Only the current version and presented target may
   change. Test both reversal directions and single-source clear. Repeat

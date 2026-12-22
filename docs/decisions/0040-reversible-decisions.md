@@ -9,7 +9,7 @@ Protected recovery is not available in schema 4.
 and the single pending target below. Versioned decisions and explicit local
 disablement remain in force.
 [ADR-0044](0044-backend-permissions.md) narrows the remote override
-requirement below to reversals of local decisions.
+requirement below to reversals of decisions by the CLI or another responder.
 
 ## Context
 

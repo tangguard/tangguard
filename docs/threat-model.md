@@ -34,6 +34,12 @@ approval, CA issuance and server administration are separate.
 
 **SEC-003.** A decision is not proof of physical presence or fresh biometrics. Notify only for recent demand. Show device name, observed source, original request time and any absolute expiry to the operator; avoid precise identifiers on a locked screen. Never infer disk state from permission to forward.
 
-An eligible caller can keep a candidate alive indefinitely by default, exhaust candidate capacity or take over demand behind shared NAT. Recent traffic and a familiar network operator do not prove the original machine is present. Approve only an expected boot; configure an absolute cap where needed. Limit interaction churn across addresses, gaps and reconnects to reduce approval fatigue. Dismissal is not denial. A [source denial](decisions/0041-source-scoped-decisions.md) can block another user of the same address indefinitely and cannot follow a caller to a new address. Restrict override permission: a compromised override-capable backend can reverse an earlier decision within its current scope, but cannot lift local disablement. Prefer local disablement for a lost device.
+Each additional responder can independently approve a request. Multiple
+channels improve availability, not assurance: compromising one suffices.
+With `allow_override`, that responder can also reverse decisions by the
+CLI and other responders within its current scope, but cannot lift local
+disablement. Prefer local disablement for a lost device.
+
+An eligible caller can keep a candidate alive indefinitely by default, exhaust candidate capacity or take over demand behind shared NAT. Recent traffic and a familiar network operator do not prove the original machine is present. Approve only an expected boot; configure an absolute cap where needed. Limit interaction churn across addresses, gaps and reconnects to reduce approval fatigue. Dismissal is not denial. A [source denial](decisions/0041-source-scoped-decisions.md) can block another user of the same address indefinitely and cannot follow a caller to a new address.
 
 **Residual risk:** a privileged VPS operator controls policy and keys. A stolen backend credential can impersonate its holder until revoked. Blocking the network or exhausting notification limits can deny boot. Maintain tested local recovery independently.

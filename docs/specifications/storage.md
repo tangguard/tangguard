@@ -22,6 +22,14 @@ infer ownership from an actor string. If continuity cannot be established,
 withhold historical access and remote reversals. These records enforce the
 assigned policy; they cannot grant additional access.
 
+Keep one interaction, decision version and permit budget per device.
+Persist delivery progress per interaction and immutable responder ID,
+not per session or globally across recipients. Reconnect and restart
+must preserve each recipient's attempt budget and acknowledgement;
+presentation remains session-local. Record the grant issuer separately
+from the set of eligible responders. The current standalone review
+header alone cannot represent multiple independent delivery histories.
+
 Persist original generation times by device and role and the supersession time for each retained exchange key in the same commit as the inventory change. Preserve them on restore. Unknown dates remain unknown. Derive [maintenance status](../security-defaults.md) without persisting reminders or recording recovery traffic.
 
 ## Opening and changing state
