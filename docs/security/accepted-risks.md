@@ -12,15 +12,19 @@ or retirement. Keep raw reports and undisclosed findings in
 
 ## SR-001 — glibc regular expression handling
 
-**Accepted for Alpha 1 (`0.1.0-alpha.1`) only**, for disposable testing
+**Accepted separately for Alpha 1 and Alpha 2 only**, for disposable testing
 and experimental standalone recovery of non-production encrypted volumes
 on Linux AMD64 and ARM64. Follow the [operator safeguards](../alpha.md#evaluate-a-non-production-volume).
 
 - **Owner:** TangGuard project maintainer
-- **Decision:** 2026-12-20, initially for disposable testing; extended
+- **Alpha 1 decision:** 2026-12-20, initially for disposable testing; extended
   on 2026-12-20 to non-production evaluation after [standalone review](../research/TG-018.md)
-- **Review by:** 2026-12-27 or before publication, whichever comes first
-- **Affected component:** Debian 13 `libc6` `2.41-12+deb13u6` in the rehearsal images
+- **Alpha 1 review by:** 2026-12-27 or before publication, whichever comes first
+- **Alpha 2 decision:** [2026-12-21, maintainer approval](https://github.com/tangguard/tangguard/issues/130#issuecomment-7922046928)
+  for standalone use on trusted networks with the safeguards above
+- **Alpha 2 review by:** 2026-12-28 or earlier on a supported fix,
+  new evidence or changed controls
+- **Affected component:** Debian 13 `libc6` `2.41-12+deb13u6` in both releases
 - **Advisory:** [CVE-2026-145112 (Debian)](https://security-tracker.debian.org/tracker/CVE-2026-145112)
 
 **Exposure.** Tang calls `regcomp` and `regexec` to match request paths.
@@ -48,11 +52,12 @@ When a supported fix is available, prioritize the update, rebuild and
 repeat native scans and recovery tests on both architectures before
 retiring this entry.
 
-**Alpha 2 reassessment · 2026-12-21.** Debian still lists trixie-security
-`2.41-12+deb13u6` as vulnerable, with no supported trixie fix. Both native
-pins still select it. The launcher, worker and recovery request handling
-are unchanged since Alpha 1. The residual crash, memory corruption and
-device-key exposure risks above remain. Alpha 1's decision does not apply
-to Alpha 2. Require fresh native scans and a separate, explicit owner
-decision in the [Alpha 2 release record](https://github.com/tangguard/tangguard/issues/130)
-before publication. Recheck for a fix or changed evidence at promotion.
+**Published alphas · 2026-12-22 reassessment.** Debian still lists
+trixie-security `2.41-12+deb13u6` as vulnerable and marks the issue
+`no-dsa` (minor). The fix in unstable is not a supported trixie update.
+The signed AMD64 and ARM64 package indexes still select the affected
+revision. The launcher, worker and recovery handler are unchanged between
+the release tags. The [Alpha 2 candidate checks](https://github.com/tangguard/tangguard/issues/130#issuecomment-7921985086)
+and this metadata review do not rule out allocation failure. The crash,
+memory corruption and device-key exposure risks remain. Keep the existing
+review dates and scope. No acceptance extends to another release.
