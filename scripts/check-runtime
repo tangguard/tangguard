@@ -230,16 +230,16 @@ kid=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["exchange_
 test "$(probe "/d/$id/rec/$kid" -H 'Content-Type: application/jwk+json' -d '{}')" = 400
 test "$(probe "/d/$id//adv")" = 404
 test "$(probe /v1/status)" = 404
-inside tangguardctl device disable alpha >/dev/null
+inside tangguardctl device set alpha --enabled false >/dev/null
 interop disabled
 test "$(probe "/d/$id/adv")" = 403
-inside tangguardctl device enable alpha >/dev/null
+inside tangguardctl device set alpha --enabled true >/dev/null
 interop enabled
 test "$(probe "/d/$id/adv")" = 200
-inside tangguardctl device source set alpha --allow-source 192.0.2.1/32 >/dev/null
+inside tangguardctl device set alpha --allow-source 192.0.2.1/32 >/dev/null
 interop restricted
 test "$(probe "/d/$id/adv" -H 'X-Forwarded-For: 192.0.2.1')" = 403
-inside tangguardctl device source set alpha --allow-source 127.0.0.1/32 >/dev/null
+inside tangguardctl device set alpha --allow-source 127.0.0.1/32 >/dev/null
 stop
 start
 interop restart
@@ -298,7 +298,7 @@ if [[ ${TANGGUARD_FLEET_BURST:-} == 1 ]]; then
         echo "Server cgroup peak bytes: $(inside cat /sys/fs/cgroup/memory.peak)"
     fi
 fi
-inside tangguardctl device source set alpha --allow-source 2001:db8::1/128 >/dev/null
+inside tangguardctl device set alpha --allow-source 2001:db8::1/128 >/dev/null
 stop
 sed -i '/^recovery:$/a\  trusted_proxies: ["127.0.0.1/32"]' "$lab/config.yaml"
 start

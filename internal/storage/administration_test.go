@@ -8,6 +8,30 @@ import (
 	"testing"
 )
 
+func TestAtomicDeviceSet(t *testing.T) {
+	s, f := setupDevices(t)
+	ds, _, err := s.Devices(t.Context(), f, Request{Action: "create", Name: "old", Disabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := ds[0].ID
+	rev := s.Info().Revision
+	enabled := true
+	r := Request{Action: "set", Name: "old", NewName: "new", Policy: "unattended", Enabled: &enabled, Sources: []string{"::/0"}}
+	if _, _, err = s.Devices(t.Context(), f, r); err != ErrConfig || s.Info().Revision != rev {
+		t.Fatal("invalid combined change", err)
+	}
+	r.Sources = []string{"2001:db8::1/128"}
+	ds, changed, err := s.Devices(t.Context(), f, r)
+	if err != nil || !changed || ds[0].ID != id || !ds[0].Enabled || ds[0].Name != "new" || s.Info().Revision != rev+1 {
+		t.Fatal(ds, err)
+	}
+	r.Name = "new"
+	if _, changed, err := s.Devices(t.Context(), f, r); err != nil || changed || s.Info().Revision != rev+1 {
+		t.Fatal("repeated assignment", err)
+	}
+}
+
 func TestCommissionAndDisable(t *testing.T) {
 	s, f := setupDevices(t)
 	apply := func(r Request, changed bool, want error) Device {

@@ -84,10 +84,10 @@ tangguardctl device list
 tangguardctl device inspect laptop
 tangguardctl device inspect laptop --json
 tangguardctl device keys list laptop
-tangguardctl device rename laptop personal-laptop
+tangguardctl device set laptop --name personal-laptop
 tangguardctl device keys rotate personal-laptop
-tangguardctl device disable personal-laptop --reason "Reported missing"
-tangguardctl device enable personal-laptop
+tangguardctl device set personal-laptop --enabled false --reason "Reported missing"
+tangguardctl device set personal-laptop --enabled true
 ```
 
 Support structured JSON output for automation. Provide list, source add/remove/set, policy reassignment, timing overrides, disablement, key inventory and explicit historical key retirement. Return the immutable ID, recovery URL and verified signing thumbprint to the local operator; keep URLs out of logs. Register backends locally, grant explicit device scopes and revoke by stable identity. Stage scope and assignment together or keep a new device disabled until both validate. Rename preserves ID, keys and bindings. Disabling a device never deletes keys.

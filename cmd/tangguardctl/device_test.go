@@ -99,8 +99,8 @@ func TestAuditReasonOptions(t *testing.T) {
 		{"denials", "clear", "nas", "--source", "192.0.2.1"},
 		{"denials", "clear", "nas", "--all"},
 		{"create", "nas", "--disabled"}, {"create", "nas", "--policy", "unattended", "--allow-source", "192.0.2.1/32"},
-		{"enable", "nas"}, {"disable", "nas"}, {"rename", "nas", "new"}, {"policy", "set", "nas", "--policy", "unattended"},
-		{"source", "add", "nas", "192.0.2.1/32"}, {"source", "remove", "nas", "192.0.2.1/32"}, {"source", "set", "nas", "--allow-source", "192.0.2.1/32"},
+		{"set", "nas", "--enabled", "true"}, {"set", "nas", "--enabled", "false"}, {"set", "nas", "--name", "new"}, {"set", "nas", "--policy", "unattended"},
+		{"source", "add", "nas", "192.0.2.1/32"}, {"source", "remove", "nas", "192.0.2.1/32"}, {"set", "nas", "--allow-source", "192.0.2.1/32"},
 	} {
 		r, _, ok := parseDevice(append(args, "--reason", "Local comment"))
 		if !ok || r.Reason == nil || *r.Reason != "Local comment" {
@@ -207,7 +207,8 @@ func TestBindingFormats(t *testing.T) {
 		{"binding", "foo", "--luks-device", "/dev/../bad"},
 		{"binding", "foo", "--luks-device", "/dev/bad;cmd"},
 		{"binding", "foo", "--luks-slot", "32"},
-		{"rename", "foo", "new", "--luks-slot", "1"},
+		{"set", "foo", "--name", "new", "--luks-slot", "1"},
+		{"set", "foo"}, {"set", "foo", "--enabled", "yes"}, {"set", "foo", "--reason", "only"},
 		{"create", "foo", "--disabled", "--policy", "test"},
 	} {
 		if _, _, ok := parseDevice(args); ok {

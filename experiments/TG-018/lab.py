@@ -111,7 +111,7 @@ policies:
         registration = ctl("create", "client", "--policy", "automatic", "--allow-source", "127.0.0.1/32")
         sp.run([*guest, "prepare"], input=registration, check=True, timeout=150)
         boot("automatic")
-        ctl("policy", "set", "client", "--policy", "manual")
+        ctl("set", "client", "--policy", "manual")
         decision("approve")
         if json.loads(ctl("requests", "list", "client"))["requests"]:
             raise RuntimeError("approval not consumed")
@@ -121,7 +121,7 @@ policies:
         boot("silent")
         start(image)
         ctl("denials", "clear", "client", "--all")
-        ctl("policy", "set", "client", "--policy", "automatic")
+        ctl("set", "client", "--policy", "automatic")
         stop()
         shutil.copytree(install, root / "backup")
         install.rename(root / "fenced")
