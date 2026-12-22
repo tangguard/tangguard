@@ -181,6 +181,9 @@ are distinct operations.
 Use the released standalone image and a separate, persistent server that
 can start without unlocking the client. Never depend on TangGuard as the
 only unlock method. See [what the boot trials covered](research/TG-018.md).
+For Fedora 45 use the [client walkthrough](clients/fedora.md) and
+[boot troubleshooting](clients/troubleshooting.md). Choose the Alpha 2
+registration commands when using the image above.
 
 1. **Prove manual recovery first.** From a recovery console, unlock the
    intended LUKS2 volume with its passphrase independently of any network
@@ -234,6 +237,15 @@ including the unit or Compose file, config, pin, database and all keys.
 Keep an independent record of the expected UUID and image digest. Follow
 the [restore and fencing rules](deployment/backup-and-restore.md); never
 start two copies. Do not initialize over missing or damaged state.
+
+**Upgrading from Alpha 2 to schema 8:** After backing up, remove
+`max_recoveries` from YAML before starting the new image. Startup sets all
+existing registrations to one volume. Review `ctl device list` and use
+`ctl device set laptop --volumes 2` for a two-volume client. No rebinding
+is required. New registrations require `--volumes` even when disabled;
+the examples above target the published Alpha 2 image. To roll back, stop
+the new service and restore the coordinated pre-upgrade backup and old image
+following the fencing rules above.
 
 For a later test release, verify and pull its exact image, change `Image=`
 or `image:`, then reload systemd and start the unit or run `docker compose

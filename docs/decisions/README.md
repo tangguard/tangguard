@@ -44,3 +44,4 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0040 · Versioned decisions and indefinite denial](0040-reversible-decisions.md) — Accepted design
 - [0041 · Select recovery sources and deny individual IP addresses](0041-source-scoped-decisions.md) — Accepted design
 - [0042 · Decide outstanding recovery requests through the local CLI](0042-local-recovery-decisions.md) — Accepted
+- [0043 · Set the recovery budget per device](0043-device-volumes.md) — Accepted

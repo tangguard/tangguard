@@ -40,7 +40,7 @@ func (p Policy) valid() bool {
 	t := p.Timing
 	return p.Device != "" && p.Backend != "" && p.Binding != "" &&
 		t.Inactivity > 0 && (t.Absolute == 0 || t.Absolute >= t.Inactivity) &&
-		t.Grant > 0 && t.Grant <= 120*time.Second && t.MaxRecoveries >= 1 && t.MaxRecoveries <= 10
+		t.Grant > 0 && t.Grant <= 120*time.Second && t.MaxRecoveries >= 1 && t.MaxRecoveries <= 255
 }
 
 type Target struct {

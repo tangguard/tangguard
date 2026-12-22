@@ -39,6 +39,7 @@ reference=$image
 if [[ -n ${TG_VERSION:-} ]]; then reference=ghcr.io/tangguard/tangguard:$TG_VERSION; fi
 test "$(grep -Fc -- "-v \"\$PWD:/install:Z\" -w /install $reference init --host-directory \"\$PWD\"" "$lab/error")" = 2
 grep -Fq -- 'podman run --rm --network=none --userns=keep-id:uid=10001,gid=10001' "$lab/error"
+# shellcheck disable=SC2016 # Match the literal variable in the printed example.
 grep -Fq -- '"$engine" run --rm --network=none' "$lab/error"
 if grep -Fq '@IMAGE_REF@' "$lab/error"; then exit 1; fi
 run "$image" --help | grep -F 'tangguardctl [command]'
@@ -173,11 +174,11 @@ test "$code" = 1 && test ! -s "$lab/error" || exit 1
 grep -Fxq '{"schema_version":1,"error":"storage_busy"}' "$lab/out"
 reject_source() {
     local code=0
-    inside tangguardctl device create test --policy unattended --allow-source "$1" >"$lab/out" 2>"$lab/error" || code=$?
+    inside tangguardctl device create test --volumes 1 --policy unattended --allow-source "$1" >"$lab/out" 2>"$lab/error" || code=$?
     test "$code" = 1 && test ! -s "$lab/out" || exit 1
     grep -Fq "$2" "$lab/error"
     code=0
-    inside tangguardctl device create test --policy unattended --allow-source "$1" --json >"$lab/out" 2>"$lab/error" || code=$?
+    inside tangguardctl device create test --volumes 1 --policy unattended --allow-source "$1" --json >"$lab/out" 2>"$lab/error" || code=$?
     test "$code" = 1 && test ! -s "$lab/error" || exit 1
     grep -Fxq "{\"schema_version\":1,\"error\":\"$3\"}" "$lab/out"
 }
@@ -230,16 +231,16 @@ kid=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["exchange_
 test "$(probe "/d/$id/rec/$kid" -H 'Content-Type: application/jwk+json' -d '{}')" = 400
 test "$(probe "/d/$id//adv")" = 404
 test "$(probe /v1/status)" = 404
-inside tangguardctl device disable alpha >/dev/null
+inside tangguardctl device set alpha --enabled false >/dev/null
 interop disabled
 test "$(probe "/d/$id/adv")" = 403
-inside tangguardctl device enable alpha >/dev/null
+inside tangguardctl device set alpha --enabled true >/dev/null
 interop enabled
 test "$(probe "/d/$id/adv")" = 200
-inside tangguardctl device source set alpha --allow-source 192.0.2.1/32 >/dev/null
+inside tangguardctl device set alpha --allow-source 192.0.2.1/32 >/dev/null
 interop restricted
 test "$(probe "/d/$id/adv" -H 'X-Forwarded-For: 192.0.2.1')" = 403
-inside tangguardctl device source set alpha --allow-source 127.0.0.1/32 >/dev/null
+inside tangguardctl device set alpha --allow-source 127.0.0.1/32 >/dev/null
 stop
 start
 interop restart
@@ -298,7 +299,7 @@ if [[ ${TANGGUARD_FLEET_BURST:-} == 1 ]]; then
         echo "Server cgroup peak bytes: $(inside cat /sys/fs/cgroup/memory.peak)"
     fi
 fi
-inside tangguardctl device source set alpha --allow-source 2001:db8::1/128 >/dev/null
+inside tangguardctl device set alpha --allow-source 2001:db8::1/128 >/dev/null
 stop
 sed -i '/^recovery:$/a\  trusted_proxies: ["127.0.0.1/32"]' "$lab/config.yaml"
 start

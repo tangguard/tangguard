@@ -8,6 +8,30 @@ import (
 	"testing"
 )
 
+func TestAtomicDeviceSet(t *testing.T) {
+	s, f := setupDevices(t)
+	ds, _, err := s.Devices(t.Context(), f, Request{Action: "create", Volumes: 1, Name: "old", Disabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := ds[0].ID
+	rev := s.Info().Revision
+	enabled := true
+	r := Request{Action: "set", Name: "old", NewName: "new", Policy: "unattended", Enabled: &enabled, Sources: []string{"::/0"}}
+	if _, _, err = s.Devices(t.Context(), f, r); err != ErrConfig || s.Info().Revision != rev {
+		t.Fatal("invalid combined change", err)
+	}
+	r.Sources = []string{"2001:db8::1/128"}
+	ds, changed, err := s.Devices(t.Context(), f, r)
+	if err != nil || !changed || ds[0].ID != id || !ds[0].Enabled || ds[0].Name != "new" || s.Info().Revision != rev+1 {
+		t.Fatal(ds, err)
+	}
+	r.Name = "new"
+	if _, changed, err := s.Devices(t.Context(), f, r); err != nil || changed || s.Info().Revision != rev+1 {
+		t.Fatal("repeated assignment", err)
+	}
+}
+
 func TestCommissionAndDisable(t *testing.T) {
 	s, f := setupDevices(t)
 	apply := func(r Request, changed bool, want error) Device {
@@ -27,7 +51,7 @@ func TestCommissionAndDisable(t *testing.T) {
 		return ds[0]
 	}
 	initial := "Awaiting installation"
-	d := apply(Request{Action: "create", Disabled: true, Reason: &initial}, true, nil)
+	d := apply(Request{Action: "create", Volumes: 1, Disabled: true, Reason: &initial}, true, nil)
 	if d.DisabledAt == nil || *d.DisabledAt != d.Created {
 		t.Fatal("missing initial timestamp")
 	}
@@ -107,7 +131,7 @@ func TestDeviceAuditComments(t *testing.T) {
 		}
 		return ds[0]
 	}
-	create := Request{Action: "create", Name: "nas", Policy: "unattended", Sources: []string{"192.0.2.1/32"}}
+	create := Request{Action: "create", Volumes: 1, Name: "nas", Policy: "unattended", Sources: []string{"192.0.2.1/32"}}
 	d := call(create, "Initial setup", true)
 	create.IfAbsent = true
 	call(create, "Ignored retry", false)
@@ -142,7 +166,7 @@ func TestDeviceAuditComments(t *testing.T) {
 
 func TestUpgradeWithRegistrations(t *testing.T) {
 	s, f := setupDevices(t)
-	for _, r := range []Request{{Action: "create", Name: "a", Disabled: true}, {Action: "create", Name: "b", Policy: "unattended", Sources: []string{"192.0.2.1/32"}}} {
+	for _, r := range []Request{{Action: "create", Volumes: 1, Name: "a", Disabled: true}, {Action: "create", Volumes: 1, Name: "b", Policy: "unattended", Sources: []string{"192.0.2.1/32"}}} {
 		if _, _, err := s.Devices(t.Context(), f, r); err != nil {
 			t.Fatal(err)
 		}

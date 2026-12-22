@@ -72,7 +72,11 @@ func deviceCommand(r storage.Request, o options, out, diag io.Writer) int {
 		}
 		return deviceError(out, diag, o.json, err)
 	}
-	if err = writeDevices(out, r.Action, res, o); err != nil {
+	action := r.Action
+	if r.Enabled != nil && *r.Enabled {
+		action = "enable"
+	}
+	if err = writeDevices(out, action, res, o); err != nil {
 		fmt.Fprintln(diag, "cannot write output")
 		return 1
 	}
@@ -148,7 +152,7 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 			}{1, res.Devices})
 		}
 		table := tabwriter.NewWriter(&text, 0, 0, 2, ' ', 0)
-		fmt.Fprint(table, "NAME\tENABLED\tPOLICY\tVERIFIED\tAUTHORIZATION\tPENDING\tDENIED")
+		fmt.Fprint(table, "NAME\tENABLED\tPOLICY\tVOLUMES\tVERIFIED\tAUTHORIZATION\tPENDING\tDENIED")
 		if o.wide {
 			fmt.Fprint(table, "\tALLOWED SOURCES\tDEVICE ID\tDISABLE REASON")
 		}
@@ -165,7 +169,7 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 			if policy == "" {
 				policy = "-"
 			}
-			fmt.Fprintf(table, "%s\t%t\t%s\t%t\t%s\t%s\t%s", d.Name, d.Enabled, policy, d.Healthy, authorizationLabel(d.Authorization), pending, denied)
+			fmt.Fprintf(table, "%s\t%t\t%s\t%d\t%t\t%s\t%s\t%s", d.Name, d.Enabled, policy, d.Volumes, d.Healthy, authorizationLabel(d.Authorization), pending, denied)
 			if o.wide {
 				reason, sources := "-", "-"
 				if d.Reason != nil {
@@ -213,6 +217,7 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 			}{1, res.Changed, res.RecoveryReady, d, b, recoveryPath})
 		}
 		fmt.Fprintf(&text, "Name: %s\nDevice ID: %s\nEnabled: %t\nPolicy: %s\nAllowed sources: %s\nCreated: %s\nGeneration: %s\nInventory verified: %t\nChanged: %t\n", d.Name, d.ID, d.Enabled, d.Policy, strings.Join(d.Sources, ", "), d.Created, d.Generation, d.Healthy, res.Changed)
+		fmt.Fprintln(&text, "Volumes:", d.Volumes)
 		if d.DisabledAt != nil {
 			fmt.Fprintln(&text, "Disabled since:", *d.DisabledAt)
 		}
@@ -296,13 +301,13 @@ func writeRequests(out io.Writer, devices []storage.Device, machine bool, action
 	} else if action == "requests.approve" {
 		fmt.Fprintln(w, "Approved locally for a matching retry.")
 	}
-	fmt.Fprintln(w, "DEVICE\tID\tSOURCE\tSTATUS\tEXPIRES (UTC)\tFORWARDS LEFT")
+	fmt.Fprintln(w, "DEVICE\tID\tSOURCE\tSTATUS\tEXPIRES (UTC)\tVOLUMES\tUSED\tFORWARDS LEFT")
 	for _, r := range rows {
 		end := r.Expires
 		if end == "" {
 			end = "-"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%d\n", r.Device, r.ID, r.Source, r.Status, end, r.Remaining)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%d\t%d\t%d\n", r.Device, r.ID, r.Source, r.Status, end, r.Volumes, r.Spent, r.Remaining)
 	}
 	return w.Flush()
 }

@@ -109,7 +109,7 @@ func TestReservationsByClassAndDevice(t *testing.T) {
 func TestProtectedAdvertisement(t *testing.T) {
 	s, f := setupDevices(t)
 	ctx := t.Context()
-	ds, _, err := s.Devices(ctx, f, Request{Action: "create", Name: "fixture", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
+	ds, _, err := s.Devices(ctx, f, Request{Action: "create", Volumes: 1, Name: "fixture", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestProtectedAdvertisement(t *testing.T) {
 func TestDrainBeforePurge(t *testing.T) {
 	s, f := setupDevices(t)
 	ctx := t.Context()
-	ds, _, err := s.Devices(ctx, f, Request{Action: "create", Name: "fixture", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
+	ds, _, err := s.Devices(ctx, f, Request{Action: "create", Volumes: 1, Name: "fixture", Policy: "unattended", Sources: []string{"192.0.2.1/32"}})
 	if err != nil {
 		t.Fatal(err)
 	}

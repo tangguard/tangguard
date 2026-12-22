@@ -1,0 +1,6 @@
+FROM localhost/rfc006-fedora45
+ARG EDITION
+RUN case "$EDITION" in server|workstation) ;; *) exit 2 ;; esac && \
+    dnf -y --setopt=install_weak_deps=False swap fedora-release-identity-container "fedora-release-identity-$EDITION" && \
+    dnf -y --setopt=install_weak_deps=False install plymouth && \
+    dnf clean all

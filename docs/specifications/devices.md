@@ -11,11 +11,11 @@ Draft v1. MUST indicates an acceptance requirement. SHOULD deviations need a rec
 Use the running [local administration service](administration.md). Review [TANGGUARD_PUBLIC_URL](configuration.md#advertised-recovery-address) first. The standalone server supports unattended and [locally approved](administration.md#local-recovery-decisions) HTTP recovery. For experimental non-production bindings follow the [alpha recovery checks](../alpha.md#evaluate-a-non-production-volume). Development tests use disposable fixtures only.
 
 ```sh
-tangguardctl device create homeserver --policy unattended --allow-source 192.0.2.15/32
-tangguardctl device create laptop --disabled
+tangguardctl device create homeserver --volumes 2 --policy unattended --allow-source 192.0.2.15/32
+tangguardctl device create laptop --volumes 1 --disabled
 tangguardctl device list
 tangguardctl device inspect homeserver
-tangguardctl device rename homeserver nas
+tangguardctl device set homeserver --name nas
 tangguardctl device binding nas --luks-device /dev/example --luks-slot 1 --json
 ```
 
@@ -25,32 +25,48 @@ Use `192.168.0.2/32` for a single IPv4 host or `2001:db8::2/128` for a single IP
 
 Creation rejects duplicates. `--if-not-exists` accepts only an identical healthy registration (same state, current disable reason, policy and normalized source set) and reports `changed: false`. Audit-only comments do not affect matching. A mismatch returns `device_conflict`. After interrupted output inspect before retrying. Back up the installation after changes. `storage check` reports degraded inventories, including unpublished trees. Never move an unregistered tree into service.
 
-`create`, `enable` and `binding` display a client command for healthy enabled devices with an advertised origin. Without one, the single-device response gives the relative path (`recovery_path` in JSON), an empty `url` and null `binding`. After setting the origin and restarting, retrieve instructions with `tangguardctl device binding NAME`. Transfer them through a trusted channel. The client must reach the server from an allowed source. Retain a tested manual recovery passphrase. Binding does not configure early networking or the initramfs.
+`create`, `set --enabled true` and `binding` display a client command for healthy enabled devices with an advertised origin. Without one, the single-device response gives the relative path (`recovery_path` in JSON), an empty `url` and null `binding`. After setting the origin and restarting, retrieve instructions with `tangguardctl device binding NAME`. Transfer them through a trusted channel. The client must reach the server from an allowed source. Retain a tested manual recovery passphrase. Binding does not configure early networking or the initramfs.
 
 `--json` includes `binding.pin` (`tang`), `config` (`url`, `thp`), `device`, `slot`, shell-escaped `command` and shell-free `argv` under `binding`. Use `argv` with `ansible.builtin.command` and `expand_argument_vars: false`; manage privilege, credentials and client-side idempotency independently. No trust bypass or credentials are included. `--luks-device` accepts a clean `/dev/` path using letters, digits and `_+./:-`; `--luks-slot` accepts 0–31. These only format output locally. Without a device, text shows `/dev/DEVICE` and JSON returns null device, command and argv. Disabled creation returns null binding. Retrieval rejects disabled or unhealthy registrations (`device_disabled`, `invalid_key_inventory`).
 
 ## Ongoing administration
+
+Declare `--volumes 1` through `--volumes 255` at creation, including for
+disabled and unattended registrations. `--if-not-exists` also compares this
+count. Change it with `tangguardctl device set nas --volumes 8`. The list,
+inspection and JSON output include `volumes`. A change cancels pending
+requests and revokes grants but preserves source denials, keys and bindings.
+
+For protected devices, each approval allows one forward per configured
+volume within the same grant lifetime. A retry can spend another permit
+for the same volume. Permits used do not confirm distinct unlocks or boot
+completion. Increasing the count does not extend the deadline or raise
+worker limits. Unattended recovery does not use a grant budget.
 
 `device list` shows registration health, pending requests and the count of
 denied sources. `device list --wide` adds all allowed IPv4 and IPv6 ranges,
 device IDs and disable reasons. `--json` always returns the complete list.
 
 ```sh
-tangguardctl device create workstation --disabled --reason "Awaiting installation"
+tangguardctl device create workstation --volumes 1 --disabled --reason "Awaiting installation"
 tangguardctl device source add workstation 192.0.2.15/32
-tangguardctl device policy set workstation --policy unattended
-tangguardctl device enable workstation --reason "Installation verified"
-tangguardctl device source set workstation --allow-source 192.0.2.16/32 --allow-source 2001:db8::1/128
+tangguardctl device set workstation --policy unattended
+tangguardctl device set workstation --enabled true --reason "Installation verified"
+tangguardctl device set workstation --allow-source 192.0.2.16/32 --allow-source 2001:db8::1/128
 tangguardctl device source remove workstation 192.0.2.16/32
 tangguardctl device keys list workstation --json
-tangguardctl device disable workstation --reason "Awaiting disposal"
+tangguardctl device set workstation --enabled false --reason "Awaiting disposal"
 ```
 
-An alternative to staged commissioning is `device enable workstation --policy unattended --allow-source 192.0.2.15/32`. Supplied fields replace the corresponding assignment atomically. Use `source set` and `policy set` to change an already enabled assignment. An enabled device needs a complete valid policy, sources and healthy inventory. No-op edits return `changed: false`.
+Alternatively, run `device set workstation --enabled true --policy unattended --allow-source 192.0.2.15/32`.
+Combine properties in one transaction. Omitted properties are preserved;
+repeated `--allow-source` replaces the complete list. An enabled device
+needs a valid policy, sources and healthy inventory. No-op edits return
+`changed: false`. Use `--enabled true` to request binding instructions.
 
-[Disabling](../decisions/0037-device-lifecycle.md) is possible even with unhealthy keys. It retains the name, keys, policy and sources. Repeating `disable` with a new `--reason` edits the current reason without changing `disabled_at`; omission preserves it. Local `list` and `inspect` expose the current reason; JSON uses `disabled_reason` and `disabled_at`, null when absent. Only enabling clears both.
+[Disabling](../decisions/0037-device-lifecycle.md) is possible even with unhealthy keys. It retains the name, keys, policy and sources. Repeating `set --enabled false` with a new `--reason` edits the current reason without changing `disabled_at`; omission preserves it. Local `list --wide` and `inspect` expose the current reason; JSON uses `disabled_reason` and `disabled_at`, null when absent. Only enabling clears both.
 
-With [protected recovery](../decisions/0040-reversible-decisions.md#local-disablement-ends-the-interaction), `disable` ends any interaction. Report the previous interaction state, whether an active denial was cleared and the number of unused permits revoked in text and JSON. Re-enabling starts idle; protected recovery requires fresh consent.
+With [protected recovery](../decisions/0040-reversible-decisions.md#local-disablement-ends-the-interaction), `set --enabled false` ends any interaction. Report the previous interaction state, whether an active denial was cleared and the number of unused permits revoked in text and JSON. Re-enabling starts idle; protected recovery requires fresh consent.
 
 ```sh
 tangguardctl device inspect workstation --json
@@ -108,7 +124,7 @@ with `previous_state`, `denial_cleared`, `denials_cleared` and
 recovery may resume on the next eligible POST. The old pre-release
 `clear-denial` spelling has no alias. Local denial creation is unsupported.
 
-All device mutations accept `--reason TEXT`. Use 1–256 Unicode code points, nonblank, without controls, line separators or bidirectional controls. Each committed change retains its own comment in the local audit history, including after re-enablement and purge. Keep secrets out of comments and command arguments. Only `disable` and `create --disabled` also set the current disable reason. Read-only operations reject `--reason`; no-op requests append no event.
+All device mutations accept `--reason TEXT`. Use 1–256 Unicode code points, nonblank, without controls, line separators or bidirectional controls. Each committed change retains its own comment in the local audit history, including after re-enablement and purge. Keep secrets out of comments and command arguments. Only `set --enabled false` and `create --disabled` also set the current disable reason. Read-only operations reject `--reason`; no-op requests append no event.
 
 `list`, `inspect` and `keys list` report [maintenance](../security-defaults.md) for the current pair using the assigned schedule or defaults for unassigned devices. Advisories never change eligibility.
 

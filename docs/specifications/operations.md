@@ -48,7 +48,6 @@ policies:
       backend: home
       inactivity_timeout: 120s
       grant_lifetime: 120s
-      max_recoveries: 1
       # Optional: absolute_lifetime: 1h
 ```
 
@@ -78,16 +77,16 @@ The first command performs [file preflight](configuration.md#offline-validation)
 
 ```text
 tangguardctl config validate
-tangguardctl device create automation --policy unattended --allow-source 2001:db8::10/128
-tangguardctl device create laptop --policy protected --allow-source 2001:db8:20::/64
+tangguardctl device create automation --volumes 1 --policy unattended --allow-source 2001:db8::10/128
+tangguardctl device create laptop --volumes 1 --policy protected --allow-source 2001:db8:20::/64
 tangguardctl device list
 tangguardctl device inspect laptop
 tangguardctl device inspect laptop --json
 tangguardctl device keys list laptop
-tangguardctl device rename laptop personal-laptop
+tangguardctl device set laptop --name personal-laptop
 tangguardctl device keys rotate personal-laptop
-tangguardctl device disable personal-laptop --reason "Reported missing"
-tangguardctl device enable personal-laptop
+tangguardctl device set personal-laptop --enabled false --reason "Reported missing"
+tangguardctl device set personal-laptop --enabled true
 ```
 
 Support structured JSON output for automation. Provide list, source add/remove/set, policy reassignment, timing overrides, disablement, key inventory and explicit historical key retirement. Return the immutable ID, recovery URL and verified signing thumbprint to the local operator; keep URLs out of logs. Register backends locally, grant explicit device scopes and revoke by stable identity. Stage scope and assignment together or keep a new device disabled until both validate. Rename preserves ID, keys and bindings. Disabling a device never deletes keys.

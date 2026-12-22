@@ -110,17 +110,15 @@ func TestProtectedTiming(t *testing.T) {
 	for _, bad := range []Approval{
 		{Mode: "required", Backend: ptr("")},
 		{Mode: "required", Backend: a.Backend, Grant: ptr("121s")},
-		{Mode: "required", Backend: a.Backend, MaxRecoveries: ptr(0)},
-		{Mode: "required", Backend: a.Backend, MaxRecoveries: ptr(11)},
 		{Mode: "required", Backend: a.Backend, Absolute: ptr("119s")},
 	} {
 		if _, err := bad.resolve("approval"); err == nil {
 			t.Error("accepted invalid approval")
 		}
 	}
-	a.Inactivity, a.Grant, a.Absolute, a.MaxRecoveries = ptr("30s"), ptr("30s"), ptr("1m"), ptr(10)
+	a.Inactivity, a.Grant, a.Absolute = ptr("30s"), ptr("30s"), ptr("1m")
 	got, err = a.resolve("approval")
-	if err != nil || got.Grant != 30*time.Second || got.Inactivity != 30*time.Second || got.MaxRecoveries != 10 {
+	if err != nil || got.Grant != 30*time.Second || got.Inactivity != 30*time.Second {
 		t.Fatal(got, err)
 	}
 }

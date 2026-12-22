@@ -34,6 +34,21 @@ func parseDevice(args []string) (r storage.Request, o options, ok bool) {
 	return
 }
 
+func TestDeviceVolumes(t *testing.T) {
+	for _, args := range []string{"create nas --disabled", "create nas --policy manual --allow-source 192.0.2.1/32",
+		"create nas --disabled --volumes 256", "set nas --volumes 0 --name other", "set nas --volumes -1",
+		"set nas --volumes 01", "set nas --volumes 1 --volumes 2", "inspect nas --volumes 1"} {
+		if _, _, ok := parseDevice(strings.Fields(args)); ok {
+			t.Error("accepted", args)
+		}
+	}
+	for _, args := range []string{"create nas --disabled --volumes 255", "set nas --name server --volumes 255"} {
+		if r, _, ok := parseDevice(strings.Fields(args)); !ok || r.Volumes != 255 {
+			t.Error("rejected", args)
+		}
+	}
+}
+
 func TestWideList(t *testing.T) {
 	res := admin.Response{Devices: []storage.Device{
 		{Name: "short", ID: "first", Policy: "manual", Sources: []string{"192.0.2.1/32", "2001:db8::1/128"}},
@@ -67,7 +82,7 @@ func TestRejectedSourceHints(t *testing.T) {
 		{"bad\x1b[31m", "Use an IPv4 or IPv6 CIDR"},
 		{"192.168.0.0/24", ""},
 	} {
-		hint := sourceHint(storage.Request{Action: "create", Sources: strings.Fields(tc.sources)})
+		hint := sourceHint(storage.Request{Action: "create", Volumes: 1, Sources: strings.Fields(tc.sources)})
 		if !strings.Contains(hint, tc.want) || strings.Contains(hint, "\x1b") || (tc.want == "" && hint != "") {
 			t.Errorf("%s: %q", tc.sources, hint)
 		}
@@ -98,9 +113,9 @@ func TestAuditReasonOptions(t *testing.T) {
 	for _, args := range [][]string{
 		{"denials", "clear", "nas", "--source", "192.0.2.1"},
 		{"denials", "clear", "nas", "--all"},
-		{"create", "nas", "--disabled"}, {"create", "nas", "--policy", "unattended", "--allow-source", "192.0.2.1/32"},
-		{"enable", "nas"}, {"disable", "nas"}, {"rename", "nas", "new"}, {"policy", "set", "nas", "--policy", "unattended"},
-		{"source", "add", "nas", "192.0.2.1/32"}, {"source", "remove", "nas", "192.0.2.1/32"}, {"source", "set", "nas", "--allow-source", "192.0.2.1/32"},
+		{"create", "nas", "--volumes", "1", "--disabled"}, {"create", "nas", "--volumes", "1", "--policy", "unattended", "--allow-source", "192.0.2.1/32"},
+		{"set", "nas", "--enabled", "true"}, {"set", "nas", "--enabled", "false"}, {"set", "nas", "--name", "new"}, {"set", "nas", "--policy", "unattended"},
+		{"source", "add", "nas", "192.0.2.1/32"}, {"source", "remove", "nas", "192.0.2.1/32"}, {"set", "nas", "--allow-source", "192.0.2.1/32"},
 	} {
 		r, _, ok := parseDevice(append(args, "--reason", "Local comment"))
 		if !ok || r.Reason == nil || *r.Reason != "Local comment" {
@@ -207,8 +222,9 @@ func TestBindingFormats(t *testing.T) {
 		{"binding", "foo", "--luks-device", "/dev/../bad"},
 		{"binding", "foo", "--luks-device", "/dev/bad;cmd"},
 		{"binding", "foo", "--luks-slot", "32"},
-		{"rename", "foo", "new", "--luks-slot", "1"},
-		{"create", "foo", "--disabled", "--policy", "test"},
+		{"set", "foo", "--name", "new", "--luks-slot", "1"},
+		{"set", "foo"}, {"set", "foo", "--enabled", "yes"}, {"set", "foo", "--reason", "only"},
+		{"create", "foo", "--volumes", "1", "--disabled", "--policy", "test"},
 	} {
 		if _, _, ok := parseDevice(args); ok {
 			t.Fatal(args)
@@ -253,14 +269,14 @@ func TestClevisFixture(t *testing.T) {
 	defer s.Close()
 	server := httptest.NewUnstartedServer(nil)
 	f.Recovery.PublicURL = "http://" + server.Listener.Addr().String()
-	ds, _, err := s.Devices(ctx, f, storage.Request{Action: "create", Name: "fixture", Policy: "unattended", Sources: []string{"127.0.0.1/32"}})
+	ds, _, err := s.Devices(ctx, f, storage.Request{Action: "create", Volumes: 1, Name: "fixture", Policy: "unattended", Sources: []string{"127.0.0.1/32"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	d := ds[0]
 	dir := filepath.Join(root, "data", "devices", d.ID, "generations", d.Generation)
 	defer os.Chmod(dir, 0700)
-	other, _, err := s.Devices(ctx, f, storage.Request{Action: "create", Name: "other", Policy: "unattended", Sources: []string{"127.0.0.1/32"}})
+	other, _, err := s.Devices(ctx, f, storage.Request{Action: "create", Volumes: 1, Name: "other", Policy: "unattended", Sources: []string{"127.0.0.1/32"}})
 	if err != nil {
 		t.Fatal(err)
 	}

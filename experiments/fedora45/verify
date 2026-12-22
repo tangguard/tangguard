@@ -1,0 +1,38 @@
+#!/bin/bash
+set -eu
+[[ $(cat /marker) == ROOT ]]
+if grep -qw /data /etc/fstab; then
+    mountpoint -q /data
+    [[ $(cat /data/marker) == DATA ]]
+fi
+if [[ -f /probe ]]; then
+    trap 'echo LAB PROBE FAILED' ERR
+    # Exercise the installed module against the open root, not a mock
+    # binding. The generic dracut build separately checks binary inclusion.
+    set +u
+    # shellcheck disable=SC1091
+    source /usr/lib/dracut/dracut.conf.d/01-dist.conf
+    # shellcheck disable=SC1091
+    source /usr/lib/dracut/modules.d/50clevis-pin-tang/module-setup.sh
+    # shellcheck disable=SC2154 # Read from Fedora's 01-dist.conf.
+    [[ $hostonly == yes && $hostonly_cmdline == no ]]
+    if [[ $(cat /probe) == hostonly ]]; then hostonly_cmdline=yes; fi
+    initdir=/run/clevis-probe
+    systemdsystemunitdir=/usr/lib/systemd/system
+    mkdir -p "$initdir/etc/cmdline.d"
+    dracut_module_included() { [[ $1 == systemd ]]; }
+    inst_multiple() { for entry in "$@"; do command -v "$entry" >/dev/null; done; }
+    have_tang_bindings
+    install
+    cmdline=$initdir/etc/cmdline.d/99clevis-pin-tang.conf
+    ordering=$initdir$systemdsystemunitdir/clevis-luks-askpass.path.d/network-online.conf
+    if [[ $(cat /probe) == hostonly ]]; then
+        grep -Fx rd.neednet=1 "$cmdline"
+        grep -Fx After=network-online.target "$ordering"
+        echo 'LAB HOSTONLY NEEDNET'
+    else
+        [[ ! -e $cmdline && ! -e $ordering ]]
+        echo 'LAB DEFAULT NO NEEDNET'
+    fi
+fi
+echo 'LAB MULTIUSER VERIFIED'

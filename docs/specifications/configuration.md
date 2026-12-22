@@ -67,7 +67,6 @@ Listeners use `:port`, `IPv4:port` or `[IPv6]:port`, numeric port 1–65535 with
 | `inactivity_timeout` | `120s` | Yes |
 | `absolute_lifetime` | No cap | Yes, may introduce or shorten a cap |
 | `grant_lifetime` | `120s` (maximum `120s`) | No |
-| `max_recoveries` | `1` (maximum `10`) | No |
 
 Durations are positive whole decimal numbers with one unit: `s`, `m`, `h` or `d` (24 hours); rotation uses `d` only. No leading zeroes, fractions, compound units or implicit units. Reject overflow before multiplication into signed 64-bit nanoseconds or deadline arithmetic. Validate each policy independently, then apply explicit overrides to resolved defaults. A cap must be at least the inactivity timeout at both stages. Removing an override restores inheritance. Neither inactivity nor an absolute cap changes a grant already issued.
 
@@ -97,6 +96,6 @@ policies:
 Both example files must pass file preflight. Test each rejection independently, including mutations of otherwise valid fixtures:
 
 - Duplicate `mode` using a quoted second key, unknown nested field, `devices` or `backends` at root, second document, anchor/merge, tag, oversized or deeply nested input.
-- `version: "1"`, `mode: off`, a backend on `none`, an empty backend alias on `required`, `max_recoveries: 0` or `11`, `121s` grant, `0s`, `106752d`, cap below overridden inactivity, warning equal to interval.
+- `version: "1"`, `mode: off`, a backend on `none`, an empty backend alias on `required`, `max_recoveries`, `121s` grant, `0s`, `106752d`, cap below overridden inactivity, warning equal to interval.
 - Empty proxy list, overlapping bind, origin with userinfo, proxy trust composed of two `/1`s, non-network CIDR, mapped address, broad unattended assignment without confirmation.
 - Zero registered backends with only unattended assignments succeeds. Reject missing policy, stale backend identity, wrong scope or attempted cap extension without partial activation. A disconnected authorized backend never converts a protected assignment to unattended.

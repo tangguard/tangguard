@@ -23,7 +23,7 @@
 | Any, including denied or suspended | Local device disable | End interaction, revoke unused permits and clear all source denials atomically; block advertisements and recovery |
 | Disabled | Valid local enable | Idle under current policy; no grant or replay |
 
-**AUTH-002.** A grant MUST have a positive TTL and count (default 120 seconds, one forward; maximum 120 seconds and ten forwards). No refund on downstream failure. A grant uses its own fixed TTL after approval; retries cannot extend it. Recheck issuing authority readiness and current policy atomically with consumption.
+**AUTH-002.** A grant MUST have a positive TTL (default and maximum 120 seconds) and a forward budget equal to the device's configured volume count (1–255). No refund on downstream failure. A grant uses its own fixed TTL after approval; retries cannot extend it. Recheck issuing authority readiness and current policy atomically with consumption.
 
 Use [synchronized host UTC](operations.md#host-time) for persistent
 deadlines and Linux `CLOCK_BOOTTIME` for suspend-aware elapsed time.
