@@ -25,8 +25,8 @@ A compromised observer can learn inventory, recovery times and source
 addresses, including retained events predating assignment. It cannot
 authorize recovery by observing. Shared stream positions may reveal
 aggregate activity even when payloads are filtered. Never disclose hidden
-device identities in gap reports. Compare unknown and unauthorized
-inventory hints identically. Enforce [policy roles](decisions/0044-backend-permissions.md)
+device identities in gap reports. Compute inventory tags from authorized
+fields only; a matching tag grants no rights. Enforce [policy roles](decisions/0044-backend-permissions.md)
 on each device, including during replay. Never trust a claimed actor,
 requested scope or historical cursor as authority. A backend MUST NOT
 change its own authority or an unattended boot policy. Credentials for

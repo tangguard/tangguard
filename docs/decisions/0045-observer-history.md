@@ -17,7 +17,7 @@ Keep four responsibilities separate:
 | Responsibility | Authority and lifetime | Synchronization |
 |---|---|---|
 | Administrative audit | Permanent local record of administrative changes | Existing contiguous administrative revisions; no remote feed |
-| Device inventory | Current observable registrations | Compare per-device fingerprints, then send live changes |
+| Device inventory | Current observable registrations | Validate one inventory ETag or replace the snapshot, then send live changes |
 | Approval actions | Current eligible interactions | Present afresh on each ready session; check target and version |
 | Operational history | Bounded facts about requests and recovery | Ordered event IDs and consumer-owned checkpoints |
 
@@ -54,14 +54,13 @@ Conversely, an observer gets no actionable requests or administrative log.
 
 ### Synchronization
 
-Use the [observer protocol](../protocol/observation.md). Compare only
-the current representation visible to the authenticated backend. An
-opaque per-device fingerprint captures YAML and permission changes without
-persisting another revision counter. Clients send bounded batches of IDs
-and fingerprints; the server returns individual additions, replacements
-and withdrawals followed by `devices.synced`. No lifecycle event IDs.
-An empty cache requests a full inventory. Defer a whole-inventory fingerprint
-until measurements justify an additional negotiation path.
+Use the [observer protocol](../protocol/observation.md). Compare one
+`inventory_etag` in `hello` and `welcome` for the backend's entire visible
+inventory. Expect configuration changes to be rare. Unchanged reconnects
+exchange no device lists; even one offline change costs a full replacement,
+one device per frame followed by `devices.synced`. This avoids per-device
+comparison and client batching. Live changes remain incremental and
+invalidate the cached tag for the next connection. No lifecycle event IDs.
 
 `welcome.current_event_id` gives a new consumer a race-free starting
 position. Home Assistant defaults to **new events only**, saving that

@@ -96,10 +96,12 @@ not measured results. Use disposable fixtures only.
   slow subscribers. Measure bounded cleanup, writer latency, memory and
   recovery availability at 1 vCPU / 256 MiB with 100 simultaneous devices.
 - **Protocol and Python:** test empty, matching and stale caches at 1,024
-  registrations. Compare full versus incremental bytes and CPU before
-  adding a whole-inventory shortcut. Exercise duplicate IDs across batches,
-  invalid tags, forced full sync, concurrent rename, permission change,
-  disable, purge, unknown hints, disconnect mid-sync and queue overflow.
+  registrations. A match skips all snapshot frames and the completion
+  marker, even after recovery activity. One offline rename, disable,
+  purge or effective permission change requires full replacement. Test
+  hidden changes, foreign tags, duplicate IDs, disconnect mid-snapshot,
+  concurrent withdrawal and queue overflow. Verify live updates invalidate
+  the tag without resetting the cursor and force replacement on reconnect.
   Verify correct entities before readiness and no unauthorized disclosure.
 - **Replay:** test `after: 0`, new-only and saved positions, two observers
   at different offsets, filtered jumps, retention gaps, revoked access,

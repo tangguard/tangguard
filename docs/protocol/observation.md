@@ -6,60 +6,66 @@ placeholder identifiers. Not implemented in the standalone releases.
 
 ## Inventory before readiness
 
-Use the existing authenticated [backend connection](README.md). For an
-observer, exchange these frames in order; an empty client cache skips
-`devices.known`. A responder without observation goes directly from
-`welcome` to `ready` and has no access to the stream or fleet position.
+Use the authenticated [backend connection](README.md). An observer may
+send one opaque `inventory_etag` in `hello` only if it has the complete
+corresponding cache for this installation and backend. Omit it on first
+use or if the cache is suspect. The server returns its current tag in
+`welcome`. A missing or different client tag triggers full replacement:
 
 ```json
 {"type":"hello","version":1,"capabilities":["approval","observe"]}
-{"type":"welcome","version":1,"backend_id":"home","session_id":"session-2","installation_id":"server-a","stream_id":"stream-a","current_event_id":1052,"discarded_through":0}
-{"type":"devices.known","devices":{"laptop-id":"old-tag","retired-id":"other-tag"}}
-{"type":"devices.known.complete"}
-{"type":"device.removed","device_id":"retired-id"}
-{"type":"device.updated","etag":"new-tag","device":{"id":"laptop-id","name":"laptop","enabled":true,"volumes":2,"approval":"required","permissions":{"observe":true,"respond":true,"allow_override":false}}}
-{"type":"device.added","etag":"host-tag","device":{"id":"host-id","name":"ha-server","enabled":true,"volumes":1,"approval":"none","permissions":{"observe":true,"respond":false,"allow_override":false}}}
+{"type":"welcome","version":1,"backend_id":"home","session_id":"session-2","installation_id":"server-a","stream_id":"stream-a","current_event_id":1052,"discarded_through":0,"inventory_etag":"fleet-a"}
+{"type":"device","device":{"id":"host-id","name":"ha-server","enabled":true,"volumes":1,"approval":"none","permissions":{"observe":true,"respond":false,"allow_override":false}}}
+{"type":"device","device":{"id":"laptop-id","name":"laptop","enabled":true,"volumes":2,"approval":"required","permissions":{"observe":true,"respond":true,"allow_override":false}}}
 {"type":"devices.synced"}
 {"type":"ready"}
 {"type":"subscribe","after":1052}
 ```
 
-1. Bind cached state to installation and authenticated backend identity.
-   Never send another installation's IDs. Discard missing, corrupt or
-   mismatched caches. A cache entry includes the complete representation
-   and its server-issued `etag`, never just the tag. Treat it as unverified
-   until synchronization completes.
-2. Keep `hello` small. Send zero or more bounded `devices.known` maps,
-   then exactly one completion marker. Enforce frame, total byte, time
-   and entry limits (at most 1,024 IDs across batches). Reject duplicate
-   IDs even across frames, invalid shapes, excess or out-of-order input.
-   The protocol freeze must size bounds for a maximum valid inventory.
-3. The server independently selects devices with current `observe` rights,
-   including disabled but still assigned registrations. Compute an opaque
-   deterministic fingerprint over a versioned, canonical encoding of the
-   visible fields shown above. Include effective permissions, never secrets,
-   hidden properties or volatile timestamps. Tags are comparison hints,
-   not credentials, grants or decision versions.
-4. Send nothing for matches. Send full current objects individually for
-   missing or changed entries. For each supplied ID outside the visible
-   set return the same ID-only withdrawal whether unknown, purged or no
-   longer authorized. No counts or reasons identifying hidden devices.
-5. Serialize the comparison with a consistent inventory snapshot and
-   capture concurrent changes. Recheck access at send. Drain changes
-   through a defined boundary before `devices.synced`, then continue
-   on the same ordered channel, including while awaiting `ready`. Never
-   hold a state lock during network I/O. On overflow or interrupted sync,
-   discard the partial view and resynchronize rather than omit a change.
-6. Client applies updates idempotently and commits its reconciled cache
-   at `devices.synced`. Initialize entities and handlers before `ready`.
-   Treat changes to policy visibility as additions or withdrawals and
-   renames as replacements by immutable ID. A withdrawal removes the
-   entity, not the underlying registration. A disabled device remains
-   visible with `enabled: false`. On loss of the last observer permission,
-   clear the observer view and stop the subscription. A reconnect without
-   observation must also clear any stale view. If the first observer
-   role is granted on a responder-only session, renegotiate through a
-   fresh handshake before starting inventory or event delivery.
+On an exact match, skip both `device` and `devices.synced`. Initialize
+from the verified cache. The saved event cursor remains independent:
+
+```json
+{"type":"hello","version":1,"capabilities":["approval","observe"],"inventory_etag":"fleet-a"}
+{"type":"welcome","version":1,"backend_id":"home","session_id":"session-3","installation_id":"server-a","stream_id":"stream-a","current_event_id":1087,"discarded_through":0,"inventory_etag":"fleet-a"}
+{"type":"ready"}
+{"type":"subscribe","after":1052}
+```
+
+The server independently selects registrations with current `observe`
+rights, including disabled devices. Compute one deterministic tag scoped
+to the installation and backend over a versioned canonical encoding of
+the complete visible objects above, sorted by immutable ID. Include
+effective permissions. Exclude hidden data, requests, history, activity
+times and session state. The tag is never authorization evidence.
+
+For replacement, stage a fresh inventory, one bounded `device` frame
+per registration. Enforce time, byte and entry limits sized for 1,024
+devices. Reject duplicate IDs and malformed or out-of-order frames.
+Only at `devices.synced` atomically replace the cache and tag, removing
+entities absent from the snapshot. Discard interrupted snapshots. If a
+matching cache proves unusable, reconnect without a tag. On either path
+initialize entities and handlers before sending `ready`.
+
+### Live inventory changes
+
+Capture changes from the same snapshot boundary used for the welcome
+tag. Deliver them in order after `devices.synced` (after `welcome` on
+a match), even while awaiting `ready`. Recheck access at send. If loss
+of access prevents completing the advertised snapshot, or the bounded
+queue overflows, abort and resynchronize. Never hold a lock across I/O.
+
+Use `device.added` and `device.updated` with a full `device` object,
+and `device.removed` with only `device_id` for purge or lost visibility.
+Apply by immutable ID. Invalidate the stored tag before or atomically
+with each live change. Keep the updated view for this session and omit
+the tag on the next connection. Never reset the event cursor for a
+device change.
+
+Without observation rights, omit the welcome tag and stream metadata,
+clear any cached view and proceed directly to `ready`. On loss of the
+last observer permission, clear the view and stop the subscription.
+On gaining the first observer role, require a fresh handshake.
 
 ## Event subscription
 
