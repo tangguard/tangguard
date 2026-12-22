@@ -4,6 +4,8 @@ Accepted · 2026-12-15 · [RFC-004](../research/RFC-004.md)
 
 The prohibition on serializing server interactions and grants below is superseded by [ADR-0039](0039-authorization-continuity.md). Sessions remain ephemeral.
 Denial deadlines are superseded by [ADR-0040](0040-reversible-decisions.md).
+[ADR-0044](0044-backend-permissions.md) moves backend device scope from
+CLI-managed grants to the assigned YAML policy.
 
 ## Context
 

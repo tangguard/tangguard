@@ -130,6 +130,7 @@ local authority during external outages.
 
 - [RFC-007](https://github.com/tangguard/tangguard/issues/6) Design single-use pairing and certificate renewal (P1)
 - [RFC-008](https://github.com/tangguard/tangguard/issues/7) Define first-release permissions and deferred administration (P1)
+- [RFC-013](https://github.com/tangguard/tangguard/issues/153) Design unified recovery history and resumable observer delivery (P1)
 - [TG-008](https://github.com/tangguard/tangguard/issues/16) Freeze a testable v1 wire contract and fixtures (P0)
 - [TG-009](https://github.com/tangguard/tangguard/issues/17) Connect authenticated approval sessions to the server (P0)
 

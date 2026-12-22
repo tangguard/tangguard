@@ -20,7 +20,13 @@
 
 **Recovery transport.** Verify Tang's signing thumbprint through an independent channel when binding. This authenticates the advertisement, not the HTTP connection. Plain HTTP reveals device URLs and allows an on-path party to block traffic or substitute a recovery request under a matching grant. Source restrictions and private backend mTLS do not prevent this. Prefer a protected tunnel or HTTPS through a trusted proxy on untrusted networks. HTTPS requires a suitable boot clock and initramfs trust roots; do not disable verification or downgrade on failure.
 
-**SEC-001.** A compromised backend can decide for its assigned devices. It MUST NOT change its own authority or an unattended boot policy. Credentials for approval, CA issuance and server administration are separate.
+**SEC-001.** A compromised responder can decide for its assigned devices.
+A compromised observer can learn recovery times and source addresses,
+not authorize recovery. Enforce [policy roles](decisions/0044-backend-permissions.md)
+on each device, including during replay. Never trust a claimed actor,
+requested scope or historical cursor as authority. A backend MUST NOT
+change its own authority or an unattended boot policy. Credentials for
+approval, CA issuance and server administration are separate.
 
 **Private PKI.** A trusted issuer may serve many applications. Require an explicit client leaf registration in addition to private chain validation. Protect initial anchor distribution independently of the connection being established. A compromised server issuer can impersonate the server to trusting clients. Remove compromised trust on each peer and invalidate live sessions; see [revocation guidance](deployment/private-pki.md#revocation-and-recovery).
 

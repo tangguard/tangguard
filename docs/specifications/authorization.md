@@ -87,8 +87,9 @@ silently present a still-valid review without another acknowledged alert.
 
 [`internal/authorization`](../../internal/authorization/engine.go) owns one serialized
 slot per target. The owner must supply current eligibility, a never-reused
-ready session with read/respond permission, separately checked override
-permission and a binding covering all relevant policy and credential changes.
+ready session with read/respond permission for remote decisions, separately
+checked reversal authority based on [decision origin](../decisions/0044-backend-permissions.md#which-decisions-can-change)
+and a binding covering all relevant policy and credential changes.
 Serialize administrative changes with the slot. Apply invalidation before
 releasing a changed assignment. Check denials even on unattended assignments.
 Only pass already eligible, canonical demand to `Observe`.
