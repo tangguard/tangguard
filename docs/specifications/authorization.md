@@ -1,12 +1,12 @@
 # Recovery policy and grants
 
-**POL-001.** Require a registered enabled device, an explicit source match and a valid policy. Combine conditions with AND. An unattended policy explicitly says `none`; it MUST work without an approval connection. Protected policies allow [local decisions](administration.md#local-recovery-decisions) and optionally name one authorized external backend. No fallback from protected to unattended.
+**POL-001.** Require a registered enabled device, an explicit source match and a valid policy. Combine conditions with AND. An unattended policy explicitly says `none`; it MUST work without an approval connection. Protected policies allow [local decisions](administration.md#local-recovery-decisions) and any [assigned responder](../decisions/0044-backend-permissions.md) to decide the same pending review. No fallback from protected to unattended.
 
 **AUTH-001.** Serialize transitions per device. Follow [ADR-0041](../decisions/0041-source-scoped-decisions.md) for independently expiring source/key candidates, one grant per device and coexisting exact-IP denials. The table describes the affected target unless stated otherwise. Use monotonic time and check expiry synchronously. A mismatched source or key cannot replace, refresh or consume live state. Clients behind one NAT remain distinct by device.
 
 | State | Input | Effect |
 |---|---|---|
-| Idle | Eligible POST within limits | Commit ≥128-bit random ID and scope, schedule delivery if a backend is ready, return 403 |
+| Idle | Eligible POST within limits | Commit ≥128-bit random ID and scope, schedule delivery to each ready responder, return 403 |
 | Pending | Eligible matching retry before expiry | Update last activity only, 403 |
 | Pending | Local approval or valid presented remote approval | Advance version; grant only the selected target and cancel competing candidates |
 | Pending | Local denial or valid presented remote denial | Advance version; deny this device/IP indefinitely across keys; retain unrelated candidates |
@@ -17,7 +17,7 @@
 | Granted | Authorized denial before exhaustion | Revoke remaining permits and persist indefinite denial for this IP |
 | Granted | Matching eligible POST | Durably debit before forwarding; idle on exhaustion |
 | Granted | Expired | Discard remaining permits |
-| Remote grant | Backend disconnect | Suspend without extending deadlines; keep local review available |
+| Remote grant | Issuer disconnect | Suspend without extending deadlines; another responder cannot spend or resume it |
 | Suspended or restarted | Issuing authority freshly ready | Recheck eligibility and expiry; resume valid state without repeating acknowledged alerts |
 | Local grant | CLI disconnect or backend outage | Preserve original scope, budget and deadline |
 | Any, including denied or suspended | Local device disable | End interaction, revoke unused permits and clear all source denials atomically; block advertisements and recovery |
@@ -32,7 +32,7 @@ An unusable clock denies positive authority without clearing denials.
 
 **AUTH-003.** First valid committed change per displayed version wins. Apply [ADR-0040](../decisions/0040-reversible-decisions.md) for reversals and [ADR-0039](../decisions/0039-authorization-continuity.md) for restart, disconnect, time and restore. Invalidate old sessions immediately. A plain reconnect can resume the same interaction ID or remaining grant only after fresh authentication, readiness and scope checks. No traffic refreshes suspended work. Relevant policy or permission changes, credential invalidation, revocation and disablement retire affected positive state. An exchange already forwarded cannot be recalled. Explicit denial survives disconnect and restart; see [STATE-001](operations.md).
 
-**AUTH-004.** Bound timers and queues by registrations and enforce global, per-device and per-source limits, including new interactions after inactivity or reconnect. No per-retry goroutines or network calls under state locks. Dispatch once per pending interaction; no periodic reminders. For failed or ambiguous delivery use a finite attempt budget per ID, ten seconds apart, with the same ID and stable tag. Matching POSTs cannot replenish the budget. Stop on acknowledgement, exhaustion, invalidation or decision. A late failure cannot undo an accepted decision. Serialize terminal updates and clear notifications best-effort without clearing newer actions.
+**AUTH-004.** Bound timers and queues by registrations and enforce global, per-device and per-source limits, including new interactions after inactivity or reconnect. No per-retry goroutines or network calls under state locks. Dispatch once per pending interaction per responder; no periodic reminders. For failed or ambiguous delivery use a finite attempt budget per recipient and ID, ten seconds apart, with the same ID and stable tag. Matching POSTs cannot replenish the budget. Stop that recipient's attempts on acknowledgement, exhaustion or loss of access. Stop all obsolete attempts on a decision. A late failure cannot undo an accepted decision. Serialize terminal updates and clear notifications best-effort without clearing newer actions.
 
 Per [ADR-0025](../decisions/0025-recovery-request-lifecycle.md) and [ADR-0031](../decisions/0031-protected-retry-window.md), expire pending work at the earlier of last matching activity + configured inactivity timeout (default 120 seconds) or an optional absolute cap from creation (off by default). At or beyond either deadline, expire **before** processing a retry or decision, even if cleanup has not run. Recheck eligibility and session synchronously. A later interaction gets a new ID. Inactivity, dismissal and delivery failure neither create nor clear a denial.
 
@@ -48,8 +48,8 @@ presentations, including single-source shortcuts. Activity checkpoints and
 delivery progress do not. Resolve all eligibility and inventory changes
 under the same ownership; never accept an arbitrary caller-supplied target.
 
-The notification ID, attempt count, retry deadline and acknowledgement are
-shared while any pending candidate survives. Removing the original candidate
+Within each responder, the notification ID, attempt count, retry deadline and
+acknowledgement are shared while any pending candidate survives. Removing the original candidate
 does not reset them. Present the updated review silently. Eight live
 source/key pairs are the provisional limit: expire first, then reject
 additional candidates without displacement. A denial removes all pending
@@ -87,13 +87,14 @@ silently present a still-valid review without another acknowledged alert.
 
 [`internal/authorization`](../../internal/authorization/engine.go) owns one serialized
 slot per target. The owner must supply current eligibility, a never-reused
-ready session with read/respond permission, separately checked override
-permission and a binding covering all relevant policy and credential changes.
+ready session with read/respond permission for remote decisions, separately
+checked reversal authority based on [decision origin](../decisions/0044-backend-permissions.md#which-decisions-can-change)
+and a binding covering all relevant policy and credential changes.
 Serialize administrative changes with the slot. Apply invalidation before
 releasing a changed assignment. Check denials even on unattended assignments.
 Only pass already eligible, canonical demand to `Observe`.
 
-Reserve at most three delivery attempts per ID, including ambiguous writes
+Reserve at most three delivery attempts per responder and ID, including ambiguous writes
 to the transport. `Present` records actual presentation on the current
 session, including silent reconciliation. Only `Send` permits a new alert.
 Only `Forward` permits one immediate worker attempt under the verified lease.

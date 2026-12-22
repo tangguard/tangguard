@@ -7,12 +7,28 @@ Normative detail for [CFG-001, STATE-001 and CLI-001](operations.md). [RFC-004](
 | Authority | Contents |
 |---|---|
 | Read-only `/etc/tangguard/config.yaml` | Listeners, backend origin, trust settings, resource limits and named policies |
-| Local `/var/lib/tangguard/state.db` | Instance and schema identity, revision, devices, sources, policy assignments and overrides, key inventories, backend identities and scopes, prohibitions, administrative audit records |
+| Local `/var/lib/tangguard/state.db` | Instance and schema identity, revision, devices, sources, policy assignments and overrides, key inventories, backend identities and role pins, prohibitions, administrative audit records |
 | Private durable files | `devices/<id>/generations/<generation>/` containing native JWKs; separate private PKI directory |
 | `state.db` authorization records (planned) | Current pending interaction and delivery progress or bounded grant and remaining permits, per [ADR-0039](../decisions/0039-authorization-continuity.md) |
 | Memory and `/run/tangguard` | Session, uncommitted activity, worker reservations, transient demand, rate limits and administrative socket; never back up |
 
 Use immutable IDs for relationships, not aliases. Pin a backend policy reference to its registered identity at assignment. Reusing an alias must not silently authorize a replacement backend. Validate every effective policy and scope, including on restore. Assignment to a new policy invalidates live authority, not existing prohibitions.
+
+For [M4 backend access](../decisions/0044-backend-permissions.md), persist
+the identity and continuity of each role separately. Distinguish a reconnect
+from removal followed by re-addition, even for the same ID. Retain the last
+decision's authenticated origin and assignment for reversal checks. Never
+infer ownership from an actor string. If continuity cannot be established,
+withhold historical access and remote reversals. These records enforce the
+assigned policy; they cannot grant additional access.
+
+Keep one interaction, decision version and permit budget per device.
+Persist delivery progress per interaction and immutable responder ID,
+not per session or globally across recipients. Reconnect and restart
+must preserve each recipient's attempt budget and acknowledgement;
+presentation remains session-local. Record the grant issuer separately
+from the set of eligible responders. The current standalone review
+header alone cannot represent multiple independent delivery histories.
 
 Persist original generation times by device and role and the supersession time for each retained exchange key in the same commit as the inventory change. Preserve them on restore. Unknown dates remain unknown. Derive [maintenance status](../security-defaults.md) without persisting reminders or recording recovery traffic.
 

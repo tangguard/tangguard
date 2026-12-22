@@ -37,6 +37,46 @@ Exercise [RFC-005](https://github.com/tangguard/home-assistant/issues/1) with a 
 
 Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the production writer. Inject faults around file and directory sync, metadata commit, migration, backup and reset. Check single-writer exclusion, missing mounts, invalid inventories, stale revisions and policy drift. Restore an authenticated encrypted backup on a fenced replacement. Test old and new bindings, denial and revocation. Reject promotion until missing changes are reconciled. Compare a snapshot immediately before debit with one after it: demonstrate the [bounded rollback risk](decisions/0039-authorization-continuity.md) and zero forwards at or after the original end. Reject stale pending rows without independent confirmation.
 
+## Backend permission acceptance (M4)
+
+Exercise every cell of the [RFC-008 matrix](decisions/0044-backend-permissions.md#operation-by-device-matrix)
+in TG-008 fixtures and TG-009 integration tests. These are requirements,
+not results from the standalone alphas.
+
+- Use the same backend as responder on A, observer on B, both on C and
+  neither on D. Test multiple observers and local-only approval. Reject
+  duplicate aliases, unknown flags, empty grants, non-boolean values,
+  override without response, response on unattended policies, the old
+  `approval.backend` field at M4 activation and unresolved assignments
+  without partial activation. Verify an enrolled but unassigned identity
+  cannot enumerate devices. Reject forged actor, device and capability
+  claims, group expansion, management requests and cross-installation IDs.
+- Give Home Assistant all three flags and Slack only `respond`. Acknowledge
+  one notification and fail the other. Verify independent attempt budgets
+  through restart, no duplicate acknowledged alerts and no history for
+  Slack. Race both approvals and then approval against denial. Require one
+  commit per version, one grant budget and fresh actions on both channels.
+  Home Assistant may reverse Slack's decision after review, not vice versa.
+- Disconnect a responder before and after it issues a grant. Another can
+  decide pending requests but cannot resume that grant. Verify a non-issuer
+  disconnect does not suspend it. Revoke one responder without disabling
+  the other or transferring the revoked authority.
+- Race two source candidates, a CLI decision, a remote reversal and the
+  last permit debit. Only the current version and presented target may
+  change. Test both reversal directions and single-source clear. Repeat
+  after a local reversal with override off and on. Reject bulk clear,
+  advance approval, lost scope, disabled devices and spent permit refunds.
+- Disconnect and restart during a grant. Remote use requires fresh readiness
+  and original deadlines; CLI decisions and local grants remain independent.
+  Suspend or revoke with messages queued; reject old actions and aliased
+  replacements. Verify denial survives. Removing observation alone must
+  neither revoke a grant nor stall recovery.
+- Boot a disposable unattended host with its observer offline. On reconnect
+  reconcile authorized outcomes, never actions. Reject backfill before
+  assignment and across removal/re-addition, including after restore.
+  Check no secrets or administrative comments appear in live or replayed
+  events. A responder without observation gets no recovery history.
+
 ## Activity-driven approval checks
 
 See the [Fedora 45 boot trials](research/fedora45.md) for early and late

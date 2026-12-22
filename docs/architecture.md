@@ -17,7 +17,7 @@ flowchart LR
   H <--> P[Companion app]
 ```
 
-Choose one recovery path per deployment. The backend listener terminates mTLS directly in Go. Both directions of the approval exchange use the connection initiated at home. No HA administrator token belongs on the VPS. Omit the backend listener and PKI for unattended-only policies. See [ADR-0023](decisions/0023-standalone-transport.md).
+Choose one recovery path per deployment. The backend listener terminates mTLS directly in Go. Each backend initiates its own connection. No HA administrator token belongs on the VPS. Omit the backend listener and PKI when no policy uses external responders or observers. See [ADR-0023](decisions/0023-standalone-transport.md).
 
 ## What happens at boot?
 
@@ -30,7 +30,7 @@ Choose one recovery path per deployment. The backend listener terminates mTLS di
 
 ## Boundaries
 
-Fleet YAML defines deployment settings and named policies. The local CLI manages device registrations, assignments, key inventory and backend permissions. Each independent server owns its state. A [standby restore](deployment/backup-and-restore.md) of the same identity requires fencing, keys and current restrictions as well as YAML. See [ADR-0018](decisions/0018-persistent-operational-metadata.md).
+Fleet YAML defines deployment settings and named policies, including [per-backend permissions](decisions/0044-backend-permissions.md). The local CLI manages device and backend registrations, assignments and key inventory. Each independent server owns its state. A [standby restore](deployment/backup-and-restore.md) of the same identity requires fencing, keys and current restrictions as well as YAML. See [ADR-0018](decisions/0018-persistent-operational-metadata.md).
 
 TangGuard enforces routing, limits, source rules and grant consumption even without a proxy. Only the worker implements the Tang exchange. Packaging it in the server container puts private key storage inside the VPS trust boundary. Do not mount a container runtime socket.
 

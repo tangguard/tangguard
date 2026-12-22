@@ -3,6 +3,7 @@
 Accepted · 2026-12-14
 
 [ADR-0042](0042-local-recovery-decisions.md) supersedes the requirement for an external backend.
+[ADR-0044](0044-backend-permissions.md) permits multiple responders.
 
 ## Context
 

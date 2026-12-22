@@ -8,6 +8,8 @@ Protected recovery is not available in schema 4.
 [ADR-0041](0041-source-scoped-decisions.md) supersedes device-wide denial
 and the single pending target below. Versioned decisions and explicit local
 disablement remain in force.
+[ADR-0044](0044-backend-permissions.md) narrows the remote override
+requirement below to reversals of decisions by the CLI or another responder.
 
 ## Context
 

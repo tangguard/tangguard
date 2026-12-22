@@ -35,7 +35,7 @@ policies:
   manual: {approval: {mode: required}}
 ```
 
-Ansible can distribute this file to multiple hosts. Use [local decisions](administration.md#local-recovery-decisions) for `manual`. For external approval, provision the private identities described in [PKI-001](../protocol/README.md) and merge the following entries into the corresponding mappings. `backend` configures the listener; `home` refers to a CLI-registered backend. The WSS address must match the server certificate.
+Ansible can distribute this file to multiple hosts. Use [local decisions](administration.md#local-recovery-decisions) for `manual`. The following [M4 design fragment](configuration.md#backend-access-m4-design) requires the private identities described in [PKI-001](../protocol/README.md). Top-level `backend` configures the listener; policy-level `backends` names locally registered identities and their permissions. The WSS address must match the server certificate.
 
 ```yaml
 backend:
@@ -45,10 +45,12 @@ policies:
   protected:
     approval:
       mode: required
-      backend: home
       inactivity_timeout: 120s
       grant_lifetime: 120s
       # Optional: absolute_lifetime: 1h
+    backends:
+      home:
+        respond: true
 ```
 
 For **optional HTTPS recovery**, set `TANGGUARD_PUBLIC_URL=https://tang.example.com` in `instance.env` and replace only the recovery section. This example assumes a same-network-namespace proxy and a private loopback origin:
@@ -65,11 +67,11 @@ The public URL determines the binding URL, not the listener protocol. Require th
 
 **CFG-001.** Load strict versioned YAML at startup. Reject unknown or duplicate keys, invalid counts and nonpositive durations. Validate CLI mutations against the same effective configuration: reject missing permissions or references on active assignments, duplicate identities, invalid CIDRs and empty source lists. Require an additional deliberate opt-in for unrestricted unattended access. A valid configuration with zero backends is supported for unattended use. A disconnected configured backend is different from an invalid configuration.
 
-YAML owns settings and named policies only. Reject `devices` and backend registration maps. The CLI owns assignments, source lists, scopes and optional per-device overrides for inactivity and absolute pending lifetime on protected devices. Resolve defaults → policy → explicit timing override; removing an override restores inheritance. Require positive representable durations and the [grant bounds](authorization.md); no absolute cap unless configured. Reject a cap shorter than inactivity. Overrides cannot disable a policy cap or change approval mode or backend.
+YAML owns settings and named policies, including [backend roles](configuration.md#backend-access-m4-design). Reject `devices` and backend registration maps. The CLI owns assignments, source lists, backend identities and optional per-device overrides for inactivity and absolute pending lifetime on protected devices. Resolve defaults → policy → explicit timing override; removing an override restores inheritance. Require positive representable durations and the [grant bounds](authorization.md); no absolute cap unless configured. Reject a cap shorter than inactivity. Overrides cannot disable a policy cap or change approval mode or backend.
 
 Validate a candidate against **all** assignments before activation. Reject unresolved references, invalid overrides and implicit weakening to unrestricted unattended recovery. An unassigned policy may reference a backend awaiting enrollment; never activate a device without the required registration and scope. For v1 validate offline or via local preflight and apply YAML on restart. A failed candidate cannot partially apply. Provision replacements and reassign before removing a policy. See [storage and precedence](storage.md).
 
-**STATE-001.** Follow [ADR-0018](../decisions/0018-persistent-operational-metadata.md), [ADR-0039](../decisions/0039-authorization-continuity.md) and the [storage contract](storage.md). Validate expected storage before service. Persist immutable key generations, registrations, revocations, suspensions and indefinite denials. Resume only eligible, unexpired server interactions and grants after fresh authentication. A remote operation must never override a local prohibition.
+**STATE-001.** Follow [ADR-0018](../decisions/0018-persistent-operational-metadata.md), [ADR-0039](../decisions/0039-authorization-continuity.md) and the [storage contract](storage.md). Validate expected storage before service. Persist immutable key generations, registrations, revocations, suspensions and indefinite denials. Resume only eligible, unexpired server interactions and grants after fresh authentication. A remote operation cannot lift administrative restrictions. Reversing a local recovery decision requires [explicit delegation](../decisions/0044-backend-permissions.md).
 
 **CLI-001.** The local CLI is the administrative authority. Specify provisioning, inspection, backend registration/revocation and suspension workflows with non-secret output, stable failure codes and explicit handling of partial writes. No arbitrary remote command execution. Key deletion, private export and root CA management remain local.
 
@@ -89,7 +91,7 @@ tangguardctl device set personal-laptop --enabled false --reason "Reported missi
 tangguardctl device set personal-laptop --enabled true
 ```
 
-Support structured JSON output for automation. Provide list, source add/remove/set, policy reassignment, timing overrides, disablement, key inventory and explicit historical key retirement. Return the immutable ID, recovery URL and verified signing thumbprint to the local operator; keep URLs out of logs. Register backends locally, grant explicit device scopes and revoke by stable identity. Stage scope and assignment together or keep a new device disabled until both validate. Rename preserves ID, keys and bindings. Disabling a device never deletes keys.
+Support structured JSON output for automation. Provide list, source add/remove/set, policy reassignment, timing overrides, disablement, key inventory and explicit historical key retirement. Return the immutable ID, recovery URL and verified signing thumbprint to the local operator; keep URLs out of logs. Register backends locally and revoke by stable identity. Derive device scope from the assigned policy, never a separate CLI grant. Rename preserves ID, keys and bindings. Disabling a device never deletes keys.
 
 **CLI-001 · Maintenance.** `device list`, `device inspect` and `device keys list` MUST surface the server's [rotation recommendations](../security-defaults.md) on demand, even on unattended-only installations. In human mode show a concise warning naming the device, affected roles and UTC due date for upcoming or due rotation; distinguish retained-key review and unknown age. Suggest migration verification, never deletion by age. Coalesce identical dates. Keep unrelated commands quiet.
 

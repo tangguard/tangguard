@@ -11,9 +11,17 @@ position. Optional ASN and organization labels are display context only.
 
 Follow [manual enrollment](../deployment/private-pki.md) with the default offline CLI issuer or an external private CA. Provision anchors through an authenticated channel **before** first connection. Generate keys locally, transfer only CSRs for signing and keep CA signing keys outside the service. Require TLS 1.3, explicit server/client authentication purpose, server SAN matching and fresh handshakes without session tickets. After chain validation require the client leaf's SHA-256 DER fingerprint to map uniquely to an enabled registration before upgrade. Resolve permissions locally. Reject expired, retired and ambiguous pins.
 
-Schedule closure at the earliest applicable chain or pin expiry. Check validity synchronously on dispatch, decision and consumption as well as on timer and trust changes. Treat the expiry boundary as invalid. On expiry, revocation, disable or loss of scope invalidate affected pending IDs and grants before releasing authority; close invalid sessions. Ordinary transport loss suspends server work. Neither a stale timer nor a late disconnect may invalidate a newer session. See [RFC-003](../research/RFC-003.md); RFC-007 covers invitations and automated renewal. The local administrative socket is not part of this protocol.
+Schedule closure at the earliest applicable chain or pin expiry. Check validity synchronously on dispatch, decision and consumption as well as on timer and trust changes. Treat the expiry boundary as invalid. On expiry, revocation, disable or loss of scope invalidate affected pending IDs and grants before releasing authority; close invalid sessions. Ordinary transport loss suspends only the disconnected responder's authority. Neither a stale timer nor a late disconnect may invalidate a newer session. See [RFC-003](../research/RFC-003.md); RFC-007 covers invitations and automated renewal. The local administrative socket is not part of this protocol.
 
-**PROTO-001.** Negotiate `tangguard.v1`. Exchange UTF-8 JSON objects. Require authenticated `hello` → `welcome` → `ready` before dispatch. Backend sends `ready` only after local handlers work. One live session per registration; reject duplicates while healthy. Server binds each decision to the current session generation. Never transfer frames or client actions between connections.
+**PROTO-001.** Negotiate `tangguard.v1`. Exchange UTF-8 JSON objects. Require authenticated `hello` → `welcome` → `ready` before dispatch. Backend sends `ready` only after local handlers work. One live session per backend registration; reject duplicates while healthy. Server binds each decision to the current session generation. Never transfer frames or client actions between connections.
+
+For [multiple responders](../decisions/0044-backend-permissions.md#one-decision-across-multiple-channels),
+present one shared review independently on each authorized session.
+Scope `approval.dispatched`, retries and reconnect progress to the
+authenticated recipient. An acknowledgement is not a decision or a
+presentation to another recipient. After commit, publish the current
+version and recipient-specific actions to every eligible responder.
+Never use an offline peer's acknowledgement or wait for consensus.
 
 On fresh readiness [reconcile suspended server state](../decisions/0039-authorization-continuity.md).
 TG-008 must distinguish silent reconciliation from new notification dispatch.
@@ -78,16 +86,25 @@ M4 fixtures must cover negotiation, immutable IDs, delay in transit, skew and ro
 
 **PERM-001.** Authorize every message against backend identity, operation and assigned devices. `approval.respond` does not confer `device.read` or administrative rights. Minimize status data. Management operations are deferred; reserve explicit scopes, never arbitrary CLI invocation. An actor field cannot expand backend scope.
 
-- `approval.read`: scoped interaction snapshots and updates, no decisions.
-- `approval.respond`: approve or deny pending work on the assigned backend.
-- `approval.override`: additionally required to deny unused permits, approve
-  recent matching denied demand or `clear` a denial without granting.
-- `recovery.observe`: optional informational unattended forwarding events;
-  never require a subscriber, wait for delivery or expose recovery bodies.
+Follow the [per-device matrix](../decisions/0044-backend-permissions.md#operation-by-device-matrix).
+The illustrative `welcome.permissions` list above cannot authorize a device.
+TG-008 must convey per-device permitted actions, not a session-wide union.
 
-Decisions require read and respond access. Observation does not add another
-decision backend. Recheck permissions on every send and decision; withdraw
-state and controls immediately on scope loss.
+- `approval.read`: scoped interaction snapshots, updates and delivery
+  acknowledgements. Reconciliation does not confer history access.
+- `approval.respond`: with read, approve or deny presented pending work
+  and reverse the same responder's decisions within this assignment.
+- `approval.override`: with read and respond, additionally reverse a
+  decision by the CLI or another responder within the current assignment.
+- `recovery.observe`: receive live and replayed recovery outcomes for
+  explicitly observed devices, unattended or protected. No decision rights.
+
+Recheck scope at presentation, send, replay, decision and grant use.
+Withdraw affected state and controls on loss of access. Never queue
+decisions for replay or wait for observer delivery on the recovery path.
+Observer messages cannot acknowledge an approval presentation.
+Define catch-up and history gaps under [RFC-013](https://github.com/tangguard/tangguard/issues/153)
+before freezing fixtures.
 
 M4 must define field constraints, errors, close behavior, compatibility rules and shared positive and negative fixtures before client releases. Pin a reviewed protocol revision across repositories.
 
