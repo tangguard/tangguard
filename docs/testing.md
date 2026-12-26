@@ -37,6 +37,40 @@ Exercise [RFC-005](https://github.com/tangguard/home-assistant/issues/1) with a 
 
 Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the production writer. Inject faults around file and directory sync, metadata commit, migration, backup and reset. Check single-writer exclusion, missing mounts, invalid inventories, stale revisions and policy drift. Restore an authenticated encrypted backup on a fenced replacement. Test old and new bindings, denial and revocation. Reject promotion until missing changes are reconciled. Compare a snapshot immediately before debit with one after it: demonstrate the [bounded rollback risk](decisions/0039-authorization-continuity.md) and zero forwards at or after the original end. Reject stale pending rows without independent confirmation.
 
+## Managed backend PKI acceptance (M4)
+
+Planned [RFC-007](decisions/0046-managed-backend-pki.md) checks with
+disposable identities and controlled clocks. [RFC-003](research/RFC-003.md)
+tested manual issuance, not automatic maintenance.
+
+- Initialize fresh and existing installations, repeat initialization,
+  disable and re-enable WSS, and interrupt publication. Never silently
+  recreate missing keys. Check worker isolation and backup completeness.
+- Check both envelope checksums against shared vectors. Reject truncation,
+  edits and missing checksums before registration or credential storage.
+  Recomputed checksums must not bypass CSR, identity or certificate checks.
+- In Home Assistant exercise default and custom aliases, invalid shell
+  characters, back navigation and copying the command without edits.
+  Reject a mismatched response alias. Retry a bad paste with the original
+  key; discard uncommitted keys on cancellation. Verify only repair
+  generates `--replace` with the existing alias.
+- Pair a Python client through both copied envelopes. Reject malformed
+  CSRs, privileged extensions, duplicate enrollment, mismatched key,
+  unexpected identity, wrong hostname and stale response. Verify operator
+  checks for substituted transfers. No unauthenticated bootstrap route,
+  private keys in output or implicit permissions.
+- Rotate keys with no device roles and with an active grant. Exercise
+  disconnect, restart, duplicate CSR, failed client read-back and lost
+  confirmation at each transition. Race revocation and replacement with
+  renewal. Check one live session, pin retirement, bounded overlap,
+  original deadlines, independent local authority and no grant transfer.
+- Cross leaf and CA deadlines, including startup with an expired server
+  leaf, offline clients missing rollover, interrupted dual trust and
+  rollback of a backup. Require explicit repair for expired client trust
+  or compromise. Preserve unattended and local recovery during PKI outages.
+- Verify Home Assistant repair, durable credential reload, stable entities
+  and per-device cursors across renewal. Check redaction and bounded retries.
+
 ## Backend permission acceptance (M4)
 
 Exercise every cell of the [RFC-008 matrix](decisions/0044-backend-permissions.md#operation-by-device-matrix)

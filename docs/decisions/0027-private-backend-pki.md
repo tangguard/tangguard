@@ -2,6 +2,10 @@
 
 Accepted · 2026-12-15 · [RFC-003](../research/RFC-003.md) · Refines [ADR-0010](0010-mutual-tls-identities.md) and [ADR-0023](0023-standalone-transport.md)
 
+[ADR-0046](0046-managed-backend-pki.md) supersedes the offline-only
+issuer and defers external PKI implementation. The authentication,
+registration and revocation requirements below still apply.
+
 ## Context
 
 Home installations need a simple private trust setup. Enterprises may already issue server and client certificates. Both need to withdraw one credential while preserving a backend's stable identity, permissions and device assignments.

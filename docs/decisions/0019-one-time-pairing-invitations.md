@@ -2,6 +2,9 @@
 
 Proposed · 2026-12-14
 
+Replaced by [ADR-0046](0046-managed-backend-pki.md): the client starts
+pairing with a CSR. No invitation is issued.
+
 ## Context
 
 Copying certificate requests manually makes integration setup harder.

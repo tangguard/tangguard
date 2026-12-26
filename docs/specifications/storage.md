@@ -33,6 +33,17 @@ header alone cannot represent multiple independent delivery histories.
 
 Persist original generation times by device and role and the supersession time for each retained exchange key in the same commit as the inventory change. Preserve them on restore. Unknown dates remain unknown. Derive [maintenance status](../security-defaults.md) independently of recovery history.
 
+## Managed backend credentials (M4 design)
+
+Use the [managed PKI lifecycle](../deployment/private-pki.md). Persist
+initialization state, generation references, explicit leaf pins, staged
+issuance identities, trust confirmations, deadlines and revocations with
+mandatory administrative audit. Keep private keys in the private PKI
+directory, never audit or operational history. Serialize signing state
+changes with local replacement, suspension and revocation. A staged
+credential is not a persisted session. Coordinate backup and recovery
+across the database and all referenced generations.
+
 ## Operational history (M4 design)
 
 [ADR-0045](../decisions/0045-observer-history.md) keeps permanent audit

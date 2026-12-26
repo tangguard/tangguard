@@ -32,7 +32,14 @@ requested scope or historical cursor as authority. A backend MUST NOT
 change its own authority or an unattended boot policy. Credentials for
 approval, CA issuance and server administration are separate.
 
-**Private PKI.** A trusted issuer may serve many applications. Require an explicit client leaf registration in addition to private chain validation. Protect initial anchor distribution independently of the connection being established. A compromised server issuer can impersonate the server to trusting clients. Remove compromised trust on each peer and invalidate live sessions; see [revocation guidance](deployment/private-pki.md#revocation-and-recovery).
+**Private PKI.** [Managed issuance](decisions/0046-managed-backend-pki.md)
+puts signing authority in the daemon and its backups. Require explicit
+client leaf registration in addition to chain validation. Protect both
+pairing transfers against substitution. A stolen client key can renew
+itself while trusted; revoke the entire registration including staged
+pins. A compromised issuer can impersonate the server to trusting clients.
+Remove compromised trust independently on every peer and invalidate live
+sessions; see [revocation guidance](deployment/private-pki.md#revocation-and-recovery).
 
 **SEC-002.** Neither logs nor diagnostics may contain private keys, tokens, enrollment credentials, raw events, action IDs, full endpoint URLs or recovery payloads. Redact edge access logs too. Audit UTC time, device alias, backend, decision, reason and consumed count using a separate correlation ID. Bound repetitive denials.
 
