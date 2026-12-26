@@ -69,7 +69,14 @@ Stop the original backend first. Reconcile trusted servers, operator permissions
 
 ## Availability boundary
 
-For [private PKI](private-pki.md), reconcile the server certificate and key, explicit anchor sets, backend registration IDs, enabled scopes, active and retiring leaf pins, retirement deadlines and revocations. Reject expired or unverified identities. Back up the offline signing authority separately; backend private keys belong to their respective clients. A restored pin list cannot override subsequent revocations.
+For [managed PKI](private-pki.md), include the installation CA signing
+key, server credentials, staged generations and rotation metadata in the
+same protected backup. Treat a readable copy as signing authority.
+Backend private keys belong to their respective clients. Before enabling
+WSS reconcile trust generations, confirmations, active and staged pins,
+deadlines, registrations and revocations against current trusted evidence.
+Do not roll back trust or re-enable a retired pin. If continuity cannot
+be verified, keep affected credentials unavailable pending explicit repair.
 
 Restoring the **same server identity** is disaster recovery. Fence its previous instance. Do not share a writable SQLite volume or synchronize individual live files. Matching YAML does not replicate state. A backup interval implies potential data loss. Clustering and automatic replica promotion are outside v1.
 

@@ -9,9 +9,9 @@ position. Optional ASN and organization labels are display context only.
 
 **PKI-001.** The backend initiates WSS to a dedicated native Go mTLS listener. Both peers MUST use explicitly provisioned private trust anchors, verify certificate purpose and validity, and reject untrusted chains without falling back to system roots. The backend verifies the server DNS name or IP against its SAN. TangGuard requires a distinct client certificate, mapped to an enabled registration. Never accept identity from a forwarded certificate header or a claimed JSON ID. No plaintext or insecure mode.
 
-Follow [manual enrollment](../deployment/private-pki.md) with the default offline CLI issuer or an external private CA. Provision anchors through an authenticated channel **before** first connection. Generate keys locally, transfer only CSRs for signing and keep CA signing keys outside the service. Require TLS 1.3, explicit server/client authentication purpose, server SAN matching and fresh handshakes without session tickets. After chain validation require the client leaf's SHA-256 DER fingerprint to map uniquely to an enabled registration before upgrade. Resolve permissions locally. Reject expired, retired and ambiguous pins.
+Follow [client-first pairing](../deployment/private-pki.md). Provision anchors through an authenticated channel **before** first connection. Generate keys locally and transfer only CSRs for signing. Require TLS 1.3, explicit server/client authentication purpose, server SAN matching and fresh handshakes without session tickets. After chain validation require the client leaf's SHA-256 DER fingerprint to map uniquely to an enabled registration before upgrade. Resolve permissions locally. Reject expired, retired and ambiguous pins.
 
-Schedule closure at the earliest applicable chain or pin expiry. Check validity synchronously on dispatch, decision and consumption as well as on timer and trust changes. Treat the expiry boundary as invalid. On expiry, revocation, disable or loss of scope invalidate affected pending IDs and grants before releasing authority; close invalid sessions. Ordinary transport loss suspends only the disconnected responder's authority. Neither a stale timer nor a late disconnect may invalidate a newer session. See [RFC-003](../research/RFC-003.md); RFC-007 covers invitations and automated renewal. The local administrative socket is not part of this protocol.
+Schedule closure at the earliest applicable chain or pin expiry. Check validity synchronously on dispatch, decision and consumption as well as on timer and trust changes. Treat the expiry boundary as invalid. On expiry, revocation, disable or loss of scope invalidate affected pending IDs and grants before releasing authority; close invalid sessions. Ordinary transport loss suspends only the disconnected responder's authority. Neither a stale timer nor a late disconnect may invalidate a newer session. See [RFC-003](../research/RFC-003.md). The local administrative socket is not part of this protocol.
 
 **PROTO-001.** Negotiate `tangguard.v1`. Exchange UTF-8 JSON objects. Require authenticated `hello` → `welcome` → [inventory sync for observers](observation.md) → `ready` before approval dispatch. Backend sends `ready` only after local handlers work. One live session per backend registration; reject duplicates while healthy. Server binds each decision to the current session generation. Never transfer frames or client actions between connections.
 
@@ -106,6 +106,44 @@ Observer messages cannot acknowledge an approval presentation.
 See [RFC-013 inventory, checkpoints and gaps](observation.md).
 
 M4 must define field constraints, errors, close behavior, compatibility rules and shared positive and negative fixtures before client releases. Pin a reviewed protocol revision across repositories.
+
+## Managed credential maintenance
+
+[ADR-0046](../decisions/0046-managed-backend-pki.md) permits maintenance
+of the authenticated registration only, even without device roles. No
+network pairing, replacement of lost credentials or general signing API.
+TG-008 must specify bounded frames, timeouts and errors for these steps:
+
+1. On a ready session the server requests renewal for the current pin.
+   Bind the exchange to installation, registration, old pin and a unique
+   renewal ID with a fixed deadline. The client generates and securely
+   stages a new key and returns its CSR. Never accept a client-selected
+   target, profile or validity period.
+2. Verify the CSR and recheck current credential and registration status
+   at commit. Stage at most one replacement pin. Retrying the same exchange
+   with the same CSR returns the same committed result; reject conflicting,
+   superseded or revoked work. After reconnect reconcile durable renewal
+   state under fresh authentication, never replay old session frames.
+3. The client verifies the chain, purpose, validity and new key match,
+   stores the complete replacement alongside the original and verifies
+   durable read-back. Only then close the old session and authenticate
+   afresh with the replacement. No simultaneous live sessions. A staged
+   pin permits only renewal confirmation before the normal `hello` and
+   `welcome` exchange; disclose no inventory or stream position yet.
+   Confirmation on the new session promotes its pin and retires the old
+   one atomically. Reconcile a lost confirmation response by current pin.
+4. Bound staging to seven days or earlier credential expiry. An unconfirmed
+   replacement confers no device authority. If staging expires, discard
+   that pin and retry only under a still-valid original; never extend its
+   expiry or restore a retired pin. Revocation cancels both. After promotion
+   require fresh presentations, never transfer pending client actions or
+   resume an old pin's grant under the replacement.
+
+For [CA rotation](../deployment/private-pki.md#renewal-and-rotation),
+announce the successor anchor and retirement deadline under existing
+verified trust. Require explicit durable acknowledgement per registration.
+Reject rollback, conflicting generations and unauthenticated trust changes.
+The client must never install system-wide trust or transmit private keys.
 
 ## Key maintenance status
 

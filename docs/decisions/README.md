@@ -20,7 +20,7 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0016 · Independent async Python client](0016-independent-async-python-client.md) — Accepted
 - [0017 · Three repositories](0017-three-repositories.md) — Accepted
 - [0018 · Persistent operational metadata](0018-persistent-operational-metadata.md) — Accepted
-- [0019 · One-time pairing invitations](0019-one-time-pairing-invitations.md) — Proposed
+- [0019 · One-time pairing invitations](0019-one-time-pairing-invitations.md) — Replaced by 0046
 - [0020 · Local administrative authority](0020-local-administrative-authority.md) — Accepted
 - [0021 · Invoke upstream tangd on demand](0021-on-demand-workers.md) — Accepted
 - [0022 · Migrate with parallel Clevis bindings](0022-parallel-bindings.md) — Accepted
@@ -47,3 +47,4 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0043 · Set the recovery budget per device](0043-device-volumes.md) — Accepted
 - [0044 · Derive backend access from the device policy](0044-backend-permissions.md) — Accepted design
 - [0045 · Separate inventory, operational history and approval actions](0045-observer-history.md) — Accepted design
+- [0046 · Pair client-generated keys locally and automate certificate maintenance](0046-managed-backend-pki.md) — Accepted design

@@ -1,32 +1,150 @@
-# Private PKI for approval backends
+# Managed private PKI for backends
 
-Design for protected deployments, not released CLI syntax. Unattended-only servers need no CA, certificate or WSS listener. Never reuse Tang signing or exchange keys for TLS.
+[RFC-007 design](../decisions/0046-managed-backend-pki.md). Commands and
+envelopes below are proposed, not available in the standalone releases.
+No CA is needed for unattended or local-only operation without observers.
 
-## Choose an issuer
+## Initialization
 
-- **Default:** run the planned `tangguardctl` CA commands on an administrator workstation, independent of the daemon. Create a separate private CA per installation. Store its signing key encrypted offline with a separately recoverable backup. Never mount it into the service or ship it with server backups.
-- **External private PKI:** submit the same CSRs to the organization's issuer. Configure explicit private roots for each direction, send required intermediates with each leaf and prefer dedicated issuance profiles. The server and client may use different issuers. Do not import an entire system trust store. Separate client contexts per installation even when sharing an enterprise CA.
+Use the existing `backend.listen` and `backend.public_url` settings.
+On explicit fresh initialization with backend support configured, create
+the installation CA and server credentials. For an existing installation
+enabling backends later, use an explicit local `tangguardctl backend init`
+once. Do not change the no-overwrite behavior of `tangguardctl init`.
+Disabling the listener preserves the identity. No external PKI settings
+or certificate maintenance commands are required for managed operation.
 
-## Manual enrollment
+Record initialization durably. Only a proven never-initialized installation
+may create initial keys. Missing, inconsistent or partially published
+material requires reconciliation, not silent regeneration. Keep CA,
+server and Tang keys separate. Use private persistent storage, inaccessible
+to recovery workers, proxies and integrations. Keep signing keys out of
+YAML, CLI responses and the backend protocol.
 
-1. Generate the server key at its endpoint. Request `serverAuth` and exact DNS and/or IP SANs for the WSS address. A DNS name is not an IP SAN. Keep the key readable only by the service identity.
-2. Generate a distinct `clientAuth` key and CSR locally for each backend connection. Transfer only the CSR to the signer. Authenticate the operator and compare the CSR fingerprint with its origin. Verify proof of possession and approve extensions independently; a signed CSR is not an entitlement.
-3. Return signed chains. Match each leaf to the original public key and role. Provision the intended CA certificates through authenticated configuration management or compare SHA-256 DER fingerprints over a separate trusted channel. Check every anchor. Never trust a certificate fetched solely from the unverified endpoint.
-4. Through local administration register the verified client certificate against the intended backend ID. Verify fingerprint ownership and uniqueness. Signing and registration are separate actions. Assign devices through [policies with the minimum roles](../specifications/configuration.md#backend-access-m4-design). Provision the backend with the verified WSS address, trust anchors, client key and chain.
-5. Confirm both clocks, chain validity and server SAN, then verify the authorized session becomes ready. Test an unregistered identity and a revoked session. Check remote grants cannot be spent during disconnection while local decisions and unattended service remain available. Keep manual recovery available.
+## Pair an integration
+
+1. In Home Assistant, add TangGuard. Generate a fresh private key and
+   signed CSR locally for this flow. Show a copyable command with an
+   editable backend alias and the public request. Keep the key private;
+   cancel abandoned flows and discard their uncommitted key material.
+
+   ```bash
+   tangguardctl backend pair homeassistant --request tgcsr1_EXAMPLE
+   ```
+
+2. Run the command through trusted local administration. Check the alias
+   and request against the originating flow. The alias is selected locally,
+   not asserted by the client. TangGuard validates the CSR, issues a
+   client leaf and commits the registration, pin and audit before returning
+   one `tgpair1_…` string. No network request can create a registration.
+3. Paste the response into the same flow. Confirm the expected server and
+   backend. Validate the response before connecting, persist the complete
+   credential bundle privately and verify it by independent read-back.
+   Establish fresh [private mTLS](../protocol/README.md) and check the
+   installation and backend IDs in `welcome` before accepting inventory
+   or actions. Report setup complete only after successful connection.
+4. Assign [policy permissions](../specifications/configuration.md#backend-access-m4-design)
+   locally. Pairing alone grants no device access. An unassigned integration
+   must still be able to connect and maintain its own credentials.
+
+### Transfer format and replay
+
+Use versioned, bounded Base64URL envelopes. `tgcsr1_` carries the signed
+PKCS#10 request. `tgpair1_` carries installation ID, immutable backend ID,
+alias, configured WSS origin, client leaf and chain, and explicit server
+trust anchors. Neither includes a private key. Transfer both over trusted
+channels: substituting the request can enroll a stranger; substituting the
+response can redirect trust. Encoding does not authenticate either copy.
+Never put raw envelopes in logs, diagnostics, entity state or audit comments.
+
+Reject malformed, oversized, ambiguous or unsupported inputs. Verify CSR
+signature and key suitability. Generate a non-CA leaf with only the intended
+authentication purpose; never copy requested privileges, names or extensions.
+Verify the response's key match, chain, purpose, validity and intended origin.
+Do not learn trust from the first network connection. TG-008 must fix bounds,
+encoding and interoperability fixtures before implementation.
+
+Reject an occupied alias, reused enrollment key or conflicting registration.
+No replay of a CSR can replace a pin, and replaying a response cannot
+reactivate a retired credential. If output is lost after commit or the
+flow loses its key, inspect the registration and explicitly replace it
+with a fresh request. Never overwrite an existing client identity silently.
 
 ## Renewal and rotation
 
-Track expiry of leaves, intermediates and roots on both sides. Suggested planning values for the built-in issuer: ten-year root and one-year leaves, warnings at one year and 60 days respectively. These are policy choices, not measured limits. Respect shorter enterprise lifetimes. Avoid issuing beyond issuer validity.
+Starting managed defaults, subject to qualification, not YAML options:
 
-- **Client:** generate a fresh key and CSR, verify the new chain and add its fingerprint to the same registration with a retirement deadline for the old pin. Disconnect the old session, connect the replacement, verify scopes and remove the old pin. Never transfer live requests or grants. A same-key renewal also changes the leaf pin.
-- **Server:** stage and verify the replacement key and chain against the configured names and trust. Switch together and force fresh handshakes. Preserve registration identity. Expect a protected recovery interruption during replacement.
-- **CA:** authenticate and install the new root alongside the old on affected peers first. Replace leaves and client pins, verify new chains independently, then remove old trust and terminate sessions relying on it. Do not use overlap for a compromised issuer.
+| Credential | Validity | Begin replacement |
+|---|---|---|
+| Installation CA | 15 years | 3 years before expiry |
+| Server and backend leaves | 1 year | 90 days before expiry |
+
+Never issue beyond issuer validity. Check on startup, periodically and
+on backend connection using synchronized host time. Retry transient
+failures with bounded backoff. Report persistent failures and approaching
+expiry through status and integration repairs. Never extend validity,
+retirement or grant deadlines on restart. For grouped decisions retain
+the [clock requirements](../research/RFC-003.md#clock-result).
+
+- **Server:** generate a fresh key and `serverAuth` leaf for the configured
+  DNS or IP SAN. Verify and atomically publish the pair. Clients verify
+  the private chain and hostname, not a fixed server leaf. An intact but
+  expired server leaf can be replaced at startup under a still-valid
+  trusted CA. Never serve an expired identity. A changed endpoint needs
+  independent client configuration, not a redirect.
+- **Backend:** use the [renewal exchange](../protocol/README.md#managed-credential-maintenance)
+  over the existing authenticated connection. Prefer a quiet period with
+  no active remote grant. Preserve the registration, policy relationships,
+  entity IDs and compatible inventory and event checkpoints. Reconcile
+  actions afresh; never transfer grants to a new credential.
+- **CA:** while the old CA is valid, stage a fresh installation CA.
+  Distribute its public anchor over the existing authenticated channel.
+  Bind it to the same installation and a new trust generation. Clients
+  persist and verify both anchors before acknowledging. Accept both
+  client chains with explicit pins. Issue under the successor only to
+  clients that confirmed its anchor. Migrate client leaves, then switch
+  the server leaf once affected clients have confirmed trust or the
+  announced migration deadline arrives. Allow enough time for a full
+  leaf renewal cycle before cutover. Verify fresh connections under new
+  trust. Retire old trust and signing material by the persisted deadline,
+  no later than expiry. Never let an offline client block retirement.
+  A client missing the transition may require local re-pairing.
+
+Persist staged generations, active references, confirmations and bounded
+retirement deadlines under the administrative writer. Publish validated
+immutable files before committing references. Audit transitions, reconcile
+interrupted writes before use and never roll back a revocation. No periodic
+maintenance depends on an external scheduler or connected observer.
 
 ## Revocation and recovery
 
-Disable a compromised backend locally, persist the prohibition, invalidate its active authority and close the connection. Remove all pins for a lost key and notify the issuer. External CA revocation alone is not an immediate TangGuard kill switch: the fixture does not consume CRLs or OCSP. For server or issuer compromise stop trusting affected credentials on every peer and re-enroll through an independent channel.
+Use `backend list` and `backend show NAME` for connection, expiry and
+renewal health. `backend suspend NAME` blocks sessions and renewal until
+local `backend resume NAME`; it does not pause expiry. `backend revoke NAME`
+invalidates **all** current and staged credentials and closes sessions.
+Invalidate affected remote authority and unused grants; preserve denials
+and independent local decisions. Never rely on disconnect alone.
 
-If only the offline CA key was lost, existing valid chains can continue until expiry while a new CA is provisioned. If exposure cannot be excluded, treat it as compromise. Reconcile revocations and retired pins before [restoring backups](backup-and-restore.md). Never regenerate missing identity keys at startup.
+For lost, expired or compromised client credentials, revoke compromised
+material immediately. Start a fresh client repair flow and run:
 
-For grouped approvals, certificate validity is insufficient evidence of synchronized time. Without a trusted clock-error bound, use separate prompts. See [RFC-003](../research/RFC-003.md#clock-result).
+```bash
+tangguardctl backend pair homeassistant --replace --request tgcsr1_EXAMPLE
+```
+
+Confirm the intended immutable registration locally. Atomically invalidate
+old and staged credentials and register only the fresh leaf. Explicitly
+authorize reactivation of a revoked identity; never bypass suspension.
+Replacement preserves identity and assignments. Destructive `backend remove`
+requires resolving assignments first. Reusing an alias never inherits them.
+
+For lost CA material, restore a verified coordinated backup if safe.
+If trust expired without a successor, explicitly establish new trust.
+For suspected server or CA compromise, fence the installation, distrust
+affected credentials on every peer and re-pair independently on a trusted
+installation. No ordinary overlap or in-band trust repair after compromise.
+See [backup recovery](backup-and-restore.md#availability-boundary).
+
+Isolate PKI failures to affected backend functions. Never relax mTLS,
+source restrictions or approval requirements. With healthy recovery
+storage, unattended recovery and local decisions remain available.
