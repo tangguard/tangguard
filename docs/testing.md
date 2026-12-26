@@ -46,6 +46,14 @@ tested manual issuance, not automatic maintenance.
 - Initialize fresh and existing installations, repeat initialization,
   disable and re-enable WSS, and interrupt publication. Never silently
   recreate missing keys. Check worker isolation and backup completeness.
+- Check both envelope checksums against shared vectors. Reject truncation,
+  edits and missing checksums before registration or credential storage.
+  Recomputed checksums must not bypass CSR, identity or certificate checks.
+- In Home Assistant exercise default and custom aliases, invalid shell
+  characters, back navigation and copying the command without edits.
+  Reject a mismatched response alias. Retry a bad paste with the original
+  key; discard uncommitted keys on cancellation. Verify only repair
+  generates `--replace` with the existing alias.
 - Pair a Python client through both copied envelopes. Reject malformed
   CSRs, privileged extensions, duplicate enrollment, mismatched key,
   unexpected identity, wrong hostname and stale response. Verify operator

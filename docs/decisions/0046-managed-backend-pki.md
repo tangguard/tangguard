@@ -26,6 +26,11 @@ details. The first network connection already uses mutual TLS. No bearer
 invitation, redemption endpoint, temporary client key or expiry timer.
 Possession of the bundle alone cannot authenticate a client.
 
+Home Assistant asks for the backend alias first and generates the complete
+CLI command. Both [transfer envelopes](../deployment/private-pki.md#transfer-format-and-replay)
+include a SHA-256 checksum for copy errors. The trusted transfer establishes
+initial trust; the checksum does not authenticate the sender.
+
 | Approach | Trade-off |
 |---|---|
 | Offline or external signer | Keeps signing authority outside the service but needs separate issuance, trust distribution and renewal procedures. Defer external PKI commands and configuration. |

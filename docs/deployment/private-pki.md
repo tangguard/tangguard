@@ -23,27 +23,40 @@ YAML, CLI responses and the backend protocol.
 
 ## Pair an integration
 
-1. In Home Assistant, add TangGuard. Generate a fresh private key and
-   signed CSR locally for this flow. Show a copyable command with an
-   editable backend alias and the public request. Keep the key private;
-   cancel abandoned flows and discard their uncommitted key material.
+1. **Choose a backend name.** In Home Assistant, add TangGuard. Default
+   the editable name to `homeassistant`. Explain that this is the alias
+   used in YAML policies. Require the entire name to match TangGuard's
+   [alias rule](../specifications/configuration.md#input-and-fields),
+   `[a-z][a-z0-9_-]{0,62}`, before inserting it into a shell command.
+2. **Register Home Assistant.** On Next, generate a fresh private key and
+   signed CSR locally. Display a complete, copyable command using the
+   selected name and checksummed public request, with a response field
+   below it. No shell editing is needed. Example with abbreviated values:
 
    ```bash
-   tangguardctl backend pair homeassistant --request tgcsr1_EXAMPLE
+   tangguardctl backend pair homeassistant --request tgcsr1_EXAMPLE.CHECKSUM
    ```
 
-2. Run the command through trusted local administration. Check the alias
-   and request against the originating flow. The alias is selected locally,
-   not asserted by the client. TangGuard validates the CSR, issues a
+   Going back to change the name before registration updates the command.
+   Run it through trusted local administration. Check the alias and request
+   against the originating flow. The CLI argument determines the registered
+   name, not the CSR. TangGuard validates the checksum and CSR, issues a
    client leaf and commits the registration, pin and audit before returning
    one `tgpair1_…` string. No network request can create a registration.
-3. Paste the response into the same flow. Confirm the expected server and
-   backend. Validate the response before connecting, persist the complete
+3. **Validate and connect.** Paste the response into the same flow. Verify
+   its checksum, require the returned alias to match the chosen name, check
+   the certificate against the flow's private key and validate the chain
+   and expected server. On invalid input, show the error and allow another
+   paste with the same key and CSR. Cancelled or abandoned flows discard
+   uncommitted keys. After validation, persist the complete
    credential bundle privately and verify it by independent read-back.
    Establish fresh [private mTLS](../protocol/README.md) and check the
    installation and backend IDs in `welcome` before accepting inventory
-   or actions. Report setup complete only after successful connection.
-4. Assign [policy permissions](../specifications/configuration.md#backend-access-m4-design)
+   or actions. Synchronize authorized inventory when applicable.
+4. **Confirm setup.** Show the connected server and registered name.
+   Report device counts only from authorized inventory; do not infer
+   the full responder scope from the observed set.
+   Assign [policy permissions](../specifications/configuration.md#backend-access-m4-design)
    locally. Pairing alone grants no device access. An unassigned integration
    must still be able to connect and maintain its own credentials.
 
@@ -52,7 +65,17 @@ YAML, CLI responses and the backend protocol.
 Use versioned, bounded Base64URL envelopes. `tgcsr1_` carries the signed
 PKCS#10 request. `tgpair1_` carries installation ID, immutable backend ID,
 alias, configured WSS origin, client leaf and chain, and explicit server
-trust anchors. Neither includes a private key. Transfer both over trusted
+trust anchors. Neither includes a private key.
+
+Use `tgcsr1_<payload>.<checksum>` and `tgpair1_<payload>.<checksum>`.
+Encode the payload as unpadded Base64URL. Append the lowercase 64-digit
+hexadecimal SHA-256 digest of the exact ASCII text before the dot,
+including the versioned prefix. Check size, framing and checksum before
+decoding or acting on either copy. Reject missing or mismatched checksums.
+This detects accidental edits and copy errors, not malicious substitution:
+anyone can recompute the checksum. No extra envelope signature or encryption.
+
+Transfer both over trusted
 channels: substituting the request can enroll a stranger; substituting the
 response can redirect trust. Encoding does not authenticate either copy.
 Never put raw envelopes in logs, diagnostics, entity state or audit comments.
@@ -126,10 +149,13 @@ Invalidate affected remote authority and unused grants; preserve denials
 and independent local decisions. Never rely on disconnect alone.
 
 For lost, expired or compromised client credentials, revoke compromised
-material immediately. Start a fresh client repair flow and run:
+material immediately. In Home Assistant, start a fresh repair flow.
+Prepopulate the registered alias and generate the command with `--replace`
+only for explicit repair. Verify the existing installation and backend
+IDs before accepting the replacement response.
 
 ```bash
-tangguardctl backend pair homeassistant --replace --request tgcsr1_EXAMPLE
+tangguardctl backend pair homeassistant --replace --request tgcsr1_EXAMPLE.CHECKSUM
 ```
 
 Confirm the intended immutable registration locally. Atomically invalidate
