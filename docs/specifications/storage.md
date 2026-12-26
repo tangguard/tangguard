@@ -47,7 +47,12 @@ on fenced restore, not on normal restart or container replacement.
 
 Allocate increasing positive installation-wide event IDs in commit order,
 never from wall time or the maximum retained row. Persist the high-water
-mark, discarded-through position and retained byte count with changes.
+mark and retained byte count with changes. Support bounded ordered reads
+by immutable device ID and event ID. For each registered device keep
+`discarded_through`, initially zero. Advance it to the highest evicted
+ID for that device in the same transaction as deletion, including budget
+shrink. Preserve it across restart, restore and policy changes even when
+no rows remain. Purge can retire this metadata; never transfer it by name.
 Do not wrap or reuse IDs within a stream. Verify accounting on migration
 and restore. Event writes do not advance administrative revisions.
 

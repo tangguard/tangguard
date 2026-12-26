@@ -19,7 +19,7 @@ Keep four responsibilities separate:
 | Administrative audit | Permanent local record of administrative changes | Existing contiguous administrative revisions; no remote feed |
 | Device inventory | Current observable registrations | Validate one inventory ETag or replace the snapshot, then send live changes |
 | Approval actions | Current eligible interactions | Present afresh on each ready session; check target and version |
-| Operational history | Bounded facts about requests and recovery | Ordered event IDs and consumer-owned checkpoints |
+| Operational history | Bounded facts about requests and recovery | Global event IDs and consumer-owned per-device checkpoints |
 
 Keep `administrative_events` intact. Its primary key is the administrative
 revision. [Startup](../../internal/storage/schema.go) checks the count and
@@ -62,11 +62,16 @@ one device per frame followed by `devices.synced`. This avoids per-device
 comparison and client batching. Live changes remain incremental and
 invalidate the cached tag for the next connection. No lifecycle event IDs.
 
-`welcome.current_event_id` gives a new consumer a race-free starting
-position. Home Assistant defaults to **new events only**, saving that
-position before service begins. Resume from the last processed event on
-reconnect. Explicit `after: 0` imports all available authorized history.
-No separate history synchronization message or server-side consumer cursor.
+Keep one installation-wide event sequence. Consumers subscribe and
+unsubscribe independently by immutable device ID in bounded batches.
+Guarantee ordering within each device. A newly visible device can import
+retained history with `0` without rewinding any other subscription.
+`null` starts live at subscription. Home Assistant defaults to **new
+events only**, saving `welcome.current_event_id` or the `device.added`
+position for each new device so setup cannot miss a recovery. Resume
+each device independently on reconnect. Track eviction per device,
+not per consumer. No history synchronization message or durable
+server-side consumer cursor.
 
 ## Consequences
 

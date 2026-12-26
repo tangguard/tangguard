@@ -14,22 +14,22 @@ use or if the cache is suspect. The server returns its current tag in
 
 ```json
 {"type":"hello","version":1,"capabilities":["approval","observe"]}
-{"type":"welcome","version":1,"backend_id":"home","session_id":"session-2","installation_id":"server-a","stream_id":"stream-a","current_event_id":1052,"discarded_through":0,"inventory_etag":"fleet-a"}
+{"type":"welcome","version":1,"backend_id":"home","session_id":"session-2","installation_id":"server-a","stream_id":"stream-a","current_event_id":1052,"inventory_etag":"fleet-a"}
 {"type":"device","device":{"id":"host-id","name":"ha-server","enabled":true,"volumes":1,"approval":"none","permissions":{"observe":true,"respond":false,"allow_override":false}}}
 {"type":"device","device":{"id":"laptop-id","name":"laptop","enabled":true,"volumes":2,"approval":"required","permissions":{"observe":true,"respond":true,"allow_override":false}}}
 {"type":"devices.synced"}
 {"type":"ready"}
-{"type":"subscribe","after":1052}
+{"type":"events.subscribe","devices":{"host-id":1052,"laptop-id":1052}}
 ```
 
 On an exact match, skip both `device` and `devices.synced`. Initialize
-from the verified cache. The saved event cursor remains independent:
+from the verified cache. Resume each device from its own saved position:
 
 ```json
 {"type":"hello","version":1,"capabilities":["approval","observe"],"inventory_etag":"fleet-a"}
-{"type":"welcome","version":1,"backend_id":"home","session_id":"session-3","installation_id":"server-a","stream_id":"stream-a","current_event_id":1087,"discarded_through":0,"inventory_etag":"fleet-a"}
+{"type":"welcome","version":1,"backend_id":"home","session_id":"session-3","installation_id":"server-a","stream_id":"stream-a","current_event_id":1087,"inventory_etag":"fleet-a"}
 {"type":"ready"}
-{"type":"subscribe","after":1052}
+{"type":"events.subscribe","devices":{"host-id":1052,"laptop-id":1075}}
 ```
 
 The server independently selects registrations with current `observe`
@@ -59,31 +59,57 @@ Use `device.added` and `device.updated` with a full `device` object,
 and `device.removed` with only `device_id` for purge or lost visibility.
 Apply by immutable ID. Invalidate the stored tag before or atomically
 with each live change. Keep the updated view for this session and omit
-the tag on the next connection. Never reset the event cursor for a
-device change.
+the tag on the next connection. Inventory replacement and renames do
+not reset saved device cursors. Include the committed `current_event_id`
+at the visibility change in `device.added`, outside the cached object:
+
+```json
+{"type":"device.added","current_event_id":1088,"device":{"id":"workstation-id","name":"workstation","enabled":true,"volumes":1,"approval":"none","permissions":{"observe":true,"respond":false,"allow_override":false}}}
+```
 
 Without observation rights, omit the welcome tag and stream metadata,
 clear any cached view and proceed directly to `ready`. On loss of the
-last observer permission, clear the view and stop the subscription.
+last observer permission, clear the view and stop all subscriptions.
 On gaining the first observer role, require a fresh handshake.
 
-## Event subscription
+## Per-device event subscriptions
 
 `current_event_id` is the highest committed operational ID at the welcome
 snapshot, zero on a new stream. It is not the latest event authorized
 for this caller. Only a consumer with observation access receives it.
-Use nonnegative integer cursors, exclusive of the supplied ID:
+After `ready`, send one or more bounded `events.subscribe` maps keyed
+by immutable device ID. Omitted devices are unaffected. For example,
+resume the host, import the laptop and start the workstation live.
+The second frame shows how to stop just the laptop subscription later:
 
-| Consumer intent | `subscribe.after` |
+```json
+{"type":"events.subscribe","devices":{"host-id":1052,"laptop-id":0,"workstation-id":null}}
+{"type":"events.unsubscribe","devices":["laptop-id"]}
+```
+
+| Consumer intent | Map value |
 |---|---|
-| New events only | Save and send `welcome.current_event_id` on first setup |
-| All retained, currently authorized events | `0` |
-| Resume | Last durably processed ID for this installation, backend and stream |
+| Live only, no supplied event number | `null`: start strictly after the committed position at subscription |
+| All retained history, then live | `0` |
+| Resume or start from a known boundary | Positive global event ID, exclusive; need not belong to this device |
 
-Require an explicit cursor. Home Assistant saves its initial position
-even if no event ever arrives. Never overwrite an existing checkpoint
-with a newer welcome position. Events committed during inventory sync
-must remain eligible. The first-setup default skips earlier notifications;
+Use the same map for a single device. Bound frame size, batch size and
+total active subscriptions (at most one per visible device, up to 1,024).
+Reject malformed batches and duplicate IDs before applying them. Check
+each entry independently; give unknown and unauthorized IDs the same
+unavailable result. Reject an already subscribed entry without rewinding
+it. To change position, unsubscribe first. On unsubscribe or scope loss,
+cancel that device's replay and live delivery and drop queued results.
+Never transfer subscriptions across sessions or automatically resume
+them on reauthorization. These controls do not affect approval delivery.
+
+Store checkpoints by installation, backend, stream and immutable device
+ID. Home Assistant defaults to new events only: for each new device save
+and send `welcome.current_event_id` or the live `device.added` position
+before initialization work, even if no event ever arrives. Unlike `null`,
+this covers events committed during setup and provides a durable starting
+point for reconnect. Never overwrite an existing checkpoint with a newer
+welcome position. The first-setup default skips earlier notifications;
 optional initial import populates history without firing old automations.
 Normal reconnect catch-up can trigger automations. Use the consumer's
 setup mode and the captured welcome position to distinguish these cases.
@@ -97,9 +123,11 @@ suppress a notification.
 {"type":"event","event_id":1054,"occurred_at":"2026-12-22T08:15:34Z","event":"recovery.succeeded","device_id":"laptop-id","source":"192.0.2.15","mode":"required","replayed":false}
 ```
 
-Capture a committed upper bound at subscription. Deliver retained events
+Capture a committed upper bound at subscription. For each device deliver
+retained events
 through that bound with `replayed: true`, then newer events with `false`.
-Read in ascending ID order using bounded pages, continuing from the same
+Read each device in ascending global ID order using bounded pages. There
+is no cross-device delivery order. Continue from the same
 sequence for live delivery. A wakeup is a hint, not a second source of
 events. Check for eviction between pages. Never skip events committed
 during catch-up or require a `recovery.synced` frame. Disconnect slow
@@ -108,30 +136,29 @@ checkpoint or per-event acknowledgement.
 
 Delivery is at least once within retained, authorized history on resume.
 Deduplicate by installation, stream and event ID. Process in order and
-save progress only after handling each event; a crash before saving can
-repeat it. External side effects are not exactly once. Recheck current
+advance only that device's cursor after handling each event. A crash
+before saving can repeat it. External side effects are not exactly once. Recheck current
 observation rights before sending each event. Newly granted visibility
-does not rewind the cursor; request `after: 0` explicitly to rebuild.
+does not rewind other cursors; subscribe with `0` for that device to rebuild.
 Never apply historical fields to current inventory or convert a historical
 request into a button, notification for consent or protocol acknowledgement.
 
 ### Gaps and restore
 
-If a nonzero cursor precedes the highest evicted ID, report a possible
-retention gap, then continue with the retained suffix. This is a global
-boundary, not evidence that this observer missed a particular device.
-`after: 0` requests only what remains. A saved zero from an initially
-empty stream and an explicit full import look identical on the wire.
-Include the current `discarded_through` in the observer welcome so a
-returning consumer can detect truncation even with a saved zero. Report
-additional eviction past the requested position during inventory sync
-or replay, including for zero. Filtered ID jumps are normal.
+Compare each effective starting position and subsequent page position
+with that device's `discarded_through` in the same read snapshot. If
+strictly behind, signal a device-specific gap before continuing with the
+retained suffix. Evictions elsewhere and filtered ID jumps are normal.
+A saved zero and a full import look identical: report truncation for
+both, but an intentional importer can treat it as informational. Report
+further loss during replay even for an import. A gap on one subscription
+does not interrupt the others.
 If the server knows recording failed, signal `event.gap` with reason
 `recording` without inventing a missing ID range. Never advance the
 checkpoint beyond unprocessed events.
 
 ```json
-{"type":"event.gap","reason":"retention","requested_after":1052,"discarded_through":2400}
+{"type":"event.gap","device_id":"host-id","reason":"retention","requested_after":1052,"discarded_through":2400}
 ```
 
 A cursor ahead of the committed position, an unexpected installation or

@@ -101,15 +101,20 @@ not measured results. Use disposable fixtures only.
   purge or effective permission change requires full replacement. Test
   hidden changes, foreign tags, duplicate IDs, disconnect mid-snapshot,
   concurrent withdrawal and queue overflow. Verify live updates invalidate
-  the tag without resetting the cursor and force replacement on reconnect.
+  the tag without resetting device cursors and force replacement on reconnect.
   Verify correct entities before readiness and no unauthorized disclosure.
-- **Replay:** test `after: 0`, new-only and saved positions, two observers
-  at different offsets, filtered jumps, retention gaps, revoked access,
+- **Replay:** mix `0`, `null` and saved positions in one subscription batch.
+  Import a newly visible device without rewinding others. Test independent
+  unsubscribe, duplicate IDs, bounded batches, unknown and unauthorized
+  targets, two observers at different offsets and ordered delivery per
+  device. Evict only A: a saved zero on A detects loss, B sees no gap.
+  Test equality at the eviction boundary, mid-page eviction, revoked access,
   concurrent inserts and reconnect mid-page. Crash after handling but
   before checkpoint; deduplicate repeats. Reject foreign, future and
   restored-stream cursors even after numeric catch-up.
 - **Home Assistant:** initialize with no live event, save the welcome
-  position, stop HA, recover its host unattended, then reconnect. Expect
+  position per device, stop HA, recover its host unattended, then reconnect.
+  Also recover a newly visible device between `device.added` and subscription. Expect
   one logical recovery notification with the original time. Check optional
   historical import without old notifications. Miss an inventory withdrawal
   while offline and verify removal on reconnect. No history replay may
