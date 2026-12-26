@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-const dropAuthorization = "DROP TABLE interactions; DROP TABLE device_reviews; DROP TABLE interaction_summaries; "
+const dropAuthorization = dropHistory + "DROP TABLE interactions; DROP TABLE device_reviews; DROP TABLE interaction_summaries; "
 
 func TestUpgradeSchemaFour(t *testing.T) {
 	s, f, d, _ := purgeFixture(t)

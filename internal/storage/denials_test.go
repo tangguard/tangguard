@@ -103,7 +103,7 @@ func TestSchemaFiveDenialReconciliation(t *testing.T) {
 	l := newAuthorizationLab(t)
 	l.decideAt("192.0.2.1", auth.Deny)
 	// Reconstruct the schema 5 layout with the original device-wide record.
-	for _, stmt := range []string{"ALTER TABLE interactions RENAME TO fixture", interactionsV5,
+	for _, stmt := range []string{dropHistory, "ALTER TABLE interactions RENAME TO fixture", interactionsV5,
 		"INSERT INTO interactions SELECT " + targetColumns + ",0,NULL,0 FROM fixture", "DROP TABLE fixture", "DROP TABLE device_reviews",
 		"ALTER TABLE devices DROP COLUMN volumes", "DROP TABLE interaction_summaries", summariesV7, "PRAGMA user_version=5"} {
 		if _, err := l.s.conn.ExecContext(t.Context(), stmt); err != nil {

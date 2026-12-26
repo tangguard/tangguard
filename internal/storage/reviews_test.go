@@ -27,6 +27,7 @@ func (l *authorizationLab) reopenStore() {
 func (l *authorizationLab) schemaSix() {
 	l.t.Helper()
 	for _, stmt := range []string{
+		dropHistory,
 		"ALTER TABLE interactions RENAME TO fixture", interactionsV6,
 		`INSERT INTO interactions (` + interactionColumns + `,scope)
 		 SELECT ` + targetColumns + `,CASE WHEN phase='pending' THEN attempts ELSE 0 END,
@@ -85,7 +86,12 @@ func TestReviewMigration(t *testing.T) {
 				if l.s.Info().Schema != 6 {
 					t.Fatal("replaced source before readiness")
 				}
-				err := l.s.Migrate(Migration{From: 6, To: Schema, Apply: func(tx *sql.Tx) error { return upgradeReviews(tx, 6) },
+				err := l.s.Migrate(Migration{From: 6, To: Schema, Apply: func(tx *sql.Tx) error {
+					if err := upgradeReviews(tx, 6); err != nil {
+						return err
+					}
+					return createHistory(tx)
+				},
 					Ready: func(conn *sql.Conn, source Info) error {
 						got, err := verify(conn, source.InstanceID)
 						if err != nil || got != want {

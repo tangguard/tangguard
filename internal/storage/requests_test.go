@@ -83,7 +83,7 @@ func TestVolumeChangeAndMigration(t *testing.T) {
 			t.Fatal("incorrect grant after idempotent update", grant)
 		}
 		if migrate {
-			for _, stmt := range []string{"ALTER TABLE devices DROP COLUMN volumes",
+			for _, stmt := range []string{dropHistory, "ALTER TABLE devices DROP COLUMN volumes",
 				"ALTER TABLE interactions RENAME TO fixture", interactionsV7,
 				"INSERT INTO interactions SELECT * FROM fixture", "DROP TABLE fixture",
 				"DROP TABLE interaction_summaries", summariesV7, "PRAGMA user_version=7"} {

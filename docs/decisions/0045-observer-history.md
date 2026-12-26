@@ -79,7 +79,7 @@ An observer can rebuild retained history but cannot reconstruct the entire
 device lifecycle from it. Inventory remains authoritative even if every
 event has expired. Global event numbers can reveal aggregate activity;
 never infer a missing authorized event solely from a jump in IDs.
-The [storage contract](../specifications/storage.md#operational-history-m4-design)
+The [storage contract](../specifications/storage.md#operational-history-schema-9)
 defines failure boundaries. Replay covers recorded facts, not every possible
 exchange during a crash. A Tang response is not proof of receipt, a distinct
 volume unlock or a completed boot.

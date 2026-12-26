@@ -30,6 +30,7 @@ type File struct {
 	Backend  *Listener         `yaml:"backend"`
 	Admin    Admin             `yaml:"admin"`
 	Logging  Logging           `yaml:"logging"`
+	History  History           `yaml:"history"`
 	Policies map[string]Policy `yaml:"policies"`
 }
 
@@ -59,6 +60,7 @@ func Defaults() File {
 	return File{
 		Admin:   Admin{Socket: "/run/tangguard/admin.sock"},
 		Logging: Logging{Format: "json", Level: "info"},
+		History: History{MaxSize: "10MiB"},
 	}
 }
 
@@ -67,6 +69,9 @@ func (f File) Validate() error {
 		return invalid("version", "expected version 1")
 	}
 	if err := f.validateListeners(); err != nil {
+		return err
+	}
+	if _, err := f.History.Bytes(); err != nil {
 		return err
 	}
 	socket := f.Admin.Socket

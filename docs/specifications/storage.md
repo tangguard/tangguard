@@ -44,7 +44,12 @@ changes with local replacement, suspension and revocation. A staged
 credential is not a persisted session. Coordinate backup and recovery
 across the database and all referenced generations.
 
-## Operational history (M4 design)
+## Operational history (schema 9)
+
+The [storage layer](../../internal/storage/history.go) implements the
+stream, retention and bounded reads. Live event producers, operator
+commands and remote delivery follow separately under
+[TG-019](https://github.com/tangguard/tangguard/issues/155) and TG-009.
 
 [ADR-0045](../decisions/0045-observer-history.md) keeps permanent audit
 records separate from `operational_events`. Migrate transactionally under
@@ -67,7 +72,8 @@ no rows remain. Purge can retire this metadata; never transfer it by name.
 Do not wrap or reuse IDs within a stream. Verify accounting on migration
 and restore. Event writes do not advance administrative revisions.
 
-Record ID, original UTC occurrence time, immutable device ID, event name
+Record ID, original UTC occurrence time, immutable device ID, device name
+at occurrence (local inspection only), event name
 and only the applicable observed IP, approval mode, decision origin and
 permit counts. Preserve commit ordering even if clocks move. Time is
 informational, never a new prerequisite for unattended recovery.
@@ -93,8 +99,12 @@ outcome from a debit, absent response or interrupted operation.
 
 Charge each row its deterministic compact UTF-8 event representation
 including ID and metadata, excluding transport-only fields such as
-`replayed`. Store the measured length. Keep a running sum; evict the
-oldest contiguous prefix in bounded batches to fit the configured budget.
+`replayed`. Store the measured length as a generated column over the
+compact JSON blob (maximum 1,024 bytes). Keep a running sum; evict the
+oldest contiguous prefix in batches of at most 128 rows. Append, byte
+accounting, high-water mark and affected per-device markers commit
+together. A missing marker means zero. Deleting a registration removes
+its marker but retains its local events until normal eviction.
 On budget reduction, finish shrinking before serving history under the
 new limit. Bound individual records and reject budgets too small for one
 maximum record. Indexes, free pages, SQLite journals, audit history and
@@ -116,9 +126,15 @@ not promise a complete audit from this stream. A failed rollback,
 uncertain commit or unhealthy shared store still triggers existing
 storage safeguards. A separate table is not a separate failure domain.
 
-Plan `tangguardctl history` and `tangguardctl device history NAME` with
-bounded `--limit` and `--json` for local inspection. These read operational
-facts, not the administrative log. See [delivery and gaps](../protocol/observation.md).
+Plan `tangguardctl history [DEVICE]` with `--limit` (default 20, maximum
+1,000), `--wide` and `--json`. Resolve a name to its current immutable
+registration. Alternatively `--device-id` selects a specific registration
+even after purge. Show newest first with UTC timestamps, annotate renames,
+disablement and deletion at query time and expose historical and current
+names separately in JSON. Name reuse never joins two histories. These
+are operational facts, not the administrative log. Replay reads oldest
+first after an exclusive cursor, from the same snapshot as its marker.
+See [delivery and gaps](../protocol/observation.md).
 
 ## Opening and changing state
 
@@ -150,7 +166,13 @@ Save the printed UUID independently; never derive the pin from mounted data duri
 
 For native daemon startup, set `TANGGUARD_CONFIG` and `TANGGUARD_DATA_DIR` (the latter points **inside** the installation at `data/`) when overriding the default paths above. Set `TANGGUARD_INSTANCE_ID` to the independently recorded pin and run `tangguard` without arguments. The daemon never initializes. It binds the configured HTTP listener and administrative socket before migration and only starts serving after preflight. Failure of either listener stops both. `config validate` remains file-only.
 
-## Schema 8 and provisional upgrades
+## Schema 9 and provisional upgrades
+
+Schema 9 adds `history_metadata`, `operational_events`, the
+`history_device` index and `history_evictions`. Schema 8 upgrades
+leave device and interaction tables intact. Fenced restore requires
+an explicit audited stream rotation; merely reopening a copy cannot
+distinguish it from a restart.
 
 Schema 8 adds `devices.volumes` (1–255) and widens the permit and terminal
 summary limits. Every existing registration starts at **one**, independent
@@ -158,9 +180,9 @@ of its former policy. Keep the original interaction budgets and deadlines
 through migration. Reconcile against the new assignment before serving:
 cancel incompatible pending requests and grants, retaining denials.
 
-`data/`, `devices/` and `pki/` are private directories (0700); `state.lock` and `state.db` are single-link regular files (0600). Keep the persistent lock inode, including on restore. The lock is kernel-held, not a PID marker. The database has application ID `0x54474c31`, SQLite `user_version` 7, one UUIDv4 instance and a contiguous administrative event sequence from initialization at revision zero. Every successful administrative mutation advances the revision and appends its event together. A failed or uncertain commit closes the connection; reconcile under exclusive ownership. Never record recovery bodies.
+`data/`, `devices/` and `pki/` are private directories (0700); `state.lock` and `state.db` are single-link regular files (0600). Keep the persistent lock inode, including on restore. The lock is kernel-held, not a PID marker. The database has application ID `0x54474c31`, SQLite `user_version` 9, one UUIDv4 instance and a contiguous administrative event sequence from initialization at revision zero. Every successful administrative mutation advances the revision and appends its event together. A failed or uncertain commit closes the connection; reconcile under exclusive ownership. Never record recovery bodies.
 
-The [provisional upgrade protocol](../decisions/0035-unattended-updates.md) uses filenames as the durable phase marker. While holding the instance lock, close the verified database cleanly and require no outstanding journal. `state.db` stays authoritative. Copy it to `provisional.db`, sync and compare a read-back SHA-256, validate and migrate the copy transactionally, and run target validation and local readiness before atomic rename and parent sync. Never promote a leftover candidate on restart. The next migration discards only abandoned candidate state, not the authoritative journal. No writes or forwards before finalization and reopening. Only daemon startup upgrades schemas 1–7 to 8, after binding the socket and checking JOSE support. Unknown schema versions are refused, never downgraded.
+The [provisional upgrade protocol](../decisions/0035-unattended-updates.md) uses filenames as the durable phase marker. While holding the instance lock, close the verified database cleanly and require no outstanding journal. `state.db` stays authoritative. Copy it to `provisional.db`, sync and compare a read-back SHA-256, validate and migrate the copy transactionally, and run target validation and local readiness before atomic rename and parent sync. Never promote a leftover candidate on restart. The next migration discards only abandoned candidate state, not the authoritative journal. No writes or forwards before finalization and reopening. Only daemon startup upgrades schemas 1–8 to 9, after binding the socket and checking JOSE support. Unknown schema versions are refused, never downgraded.
 
 Schema 4 adds `purge_intents`. Migration tolerates missing keys on disabled devices for explicit cleanup, never unexplained trees. The daemon commits the intent together with `purge.start`, its revision and the optional audit comment. A SHA-256 digest binds the registration and generation inventory including the observed signing/exchange presence mask. Only then may it make the generation writable, unlink verified files and remove empty directories through directory-relative operations. Sync each parent and verify absence before a second transaction deletes the intent and registration and records `purge.done`. Creation history must resolve to a registration or an ordered start/completion pair.
 
