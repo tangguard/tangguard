@@ -14,7 +14,7 @@ use or if the cache is suspect. The server returns its current tag in
 
 ```json
 {"type":"hello","version":1,"capabilities":["approval","observe"]}
-{"type":"welcome","version":1,"backend_id":"home","session_id":"session-2","installation_id":"server-a","stream_id":"stream-a","current_event_id":1052,"inventory_etag":"fleet-a"}
+{"type":"welcome","version":1,"backend_id":"AAAAAAAAAAAAAAAAAAAAAA","session_id":"AAAAAAAAAAAAAAAAAAAAAg","installation_id":"550e8400-e29b-41d4-a716-446655440000","capabilities":["approval","observe"],"stream_id":"550e8400-e29b-41d4-a716-446655440001","current_event_id":1052,"inventory_etag":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
 {"type":"device","device":{"id":"host-id","name":"ha-server","enabled":true,"volumes":1,"approval":"none","permissions":{"observe":true,"respond":false,"allow_override":false}}}
 {"type":"device","device":{"id":"laptop-id","name":"laptop","enabled":true,"volumes":2,"approval":"required","permissions":{"observe":true,"respond":true,"allow_override":false}}}
 {"type":"devices.synced"}
@@ -26,8 +26,8 @@ On an exact match, skip both `device` and `devices.synced`. Initialize
 from the verified cache. Resume each device from its own saved position:
 
 ```json
-{"type":"hello","version":1,"capabilities":["approval","observe"],"inventory_etag":"fleet-a"}
-{"type":"welcome","version":1,"backend_id":"home","session_id":"session-3","installation_id":"server-a","stream_id":"stream-a","current_event_id":1087,"inventory_etag":"fleet-a"}
+{"type":"hello","version":1,"capabilities":["approval","observe"],"inventory_etag":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
+{"type":"welcome","version":1,"backend_id":"AAAAAAAAAAAAAAAAAAAAAA","session_id":"AAAAAAAAAAAAAAAAAAAAAw","installation_id":"550e8400-e29b-41d4-a716-446655440000","capabilities":["approval","observe"],"stream_id":"550e8400-e29b-41d4-a716-446655440001","current_event_id":1087,"inventory_etag":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
 {"type":"ready"}
 {"type":"events.subscribe","devices":{"host-id":1052,"laptop-id":1075}}
 ```

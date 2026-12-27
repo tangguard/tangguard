@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/common.schema.json",
+  "$defs": {
+    "uuid": {
+      "type": "string", "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "id": {
+      "type": "string", "maxLength": 22,
+      "pattern": "^[A-Za-z0-9_-]{21}[AQgw]$"
+    },
+    "etag": {
+      "type": "string", "maxLength": 43,
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    },
+    "cursor": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+    "capabilities": {
+      "type": "array", "uniqueItems": true, "maxItems": 3,
+      "items": {"enum": ["approval", "observe", "bounded-grant"]},
+      "if": {"contains": {"const": "bounded-grant"}},
+      "then": {"contains": {"const": "approval"}}
+    }
+  }
+}

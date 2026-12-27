@@ -21,6 +21,25 @@ For each admission add a record here or link a version-controlled record in the 
 - Approved upstream owner, channel, supported range, exact pin/lock location, authenticity checks, license and redistribution obligations.
 - Direct and transitive inventory reference including linked or bundled code, required regression tests, replacement strategy and approval link. Track exact resolved versions in the build inventory rather than copying every lock entry here.
 
+### TG-008 protocol fixture verification
+
+[Protocol work](https://github.com/tangguard/tangguard/issues/16), Tier 2,
+server maintainer, development/test only. Python has no standard Draft
+2020-12 validator. Use the established Python JSON Schema project's
+`jsonschema` 4.x with its `jsonschema-specifications` vocabulary,
+`referencing` registry and `rpds-py` persistent collections (native Rust
+wheel), Hynek Schlawack's `attrs` for models and Python's `typing-extensions`
+for compatibility. MIT except PSF-2.0 typing extensions. No redistribution
+in images. Run isolated on read-only CI with no publication secrets.
+
+Review upstream PyPI releases and advisories on updates; exact
+[wheel hashes](../scripts/protocol-requirements.txt) pin all six projects
+for CPython 3.12 Linux x86-64. No known vulnerabilities listed by PyPI
+for these versions at selection. No source builds or optional format
+plugins. Recheck transitive requirements, native wheel provenance and
+the full positive/negative corpus on upgrades. Replace with another
+conforming validator if maintenance lapses; fixtures are language-neutral.
+
 ### tangguardctl command parsing and help — approved
 
 [Administrator approval](https://github.com/tangguard/tangguard/issues/126#issuecomment-7905516750), 2026-12-21.

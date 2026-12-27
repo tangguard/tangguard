@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/hello.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "version", "capabilities"],
+  "properties": {
+    "type": {"const": "hello"},
+    "version": {"const": 1},
+    "capabilities": {"$ref": "common.schema.json#/$defs/capabilities"},
+    "inventory_etag": {"$ref": "common.schema.json#/$defs/etag"}
+  },
+  "if": {"required": ["inventory_etag"]},
+  "then": {"properties": {"capabilities": {"contains": {"const": "observe"}}}}
+}

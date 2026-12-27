@@ -1,6 +1,9 @@
 # TangGuard backend protocol — draft v1
 
-This is the shared design contract. Message names and fields remain provisional until M4 fixtures and compatibility tests exist. The server owns policy, time and permits. A backend authenticates the operator locally.
+Start with the [v1 session lifecycle and fixture runner](transport.md)
+and [failure rules](errors.md). These govern the handshake; application
+examples remain provisional until their M4 fixtures exist. The server
+owns policy, time and permits. A backend authenticates the operator locally.
 
 [ADR-0041](../decisions/0041-source-scoped-decisions.md) requires candidate
 identity and independent source decisions. The single-target examples below
@@ -11,7 +14,7 @@ position. Optional ASN and organization labels are display context only.
 
 Follow [client-first pairing](../deployment/private-pki.md). Provision anchors through an authenticated channel **before** first connection. Generate keys locally and transfer only CSRs for signing. Require TLS 1.3, explicit server/client authentication purpose, server SAN matching and fresh handshakes without session tickets. After chain validation require the client leaf's SHA-256 DER fingerprint to map uniquely to an enabled registration before upgrade. Resolve permissions locally. Reject expired, retired and ambiguous pins.
 
-Schedule closure at the earliest applicable chain or pin expiry. Check validity synchronously on dispatch, decision and consumption as well as on timer and trust changes. Treat the expiry boundary as invalid. On expiry, revocation, disable or loss of scope invalidate affected pending IDs and grants before releasing authority; close invalid sessions. Ordinary transport loss suspends only the disconnected responder's authority. Neither a stale timer nor a late disconnect may invalidate a newer session. See [RFC-003](../research/RFC-003.md). The local administrative socket is not part of this protocol.
+Schedule closure at the earliest applicable chain or pin expiry. Check validity synchronously on dispatch, decision and consumption as well as on timer and trust changes. Treat the expiry boundary as invalid. On credential expiry, revocation, backend disablement or scope loss invalidate the affected presentations and grants, preserving shared pending demand for other authorized responders and the local CLI. Close invalid sessions. Ordinary transport loss suspends only the disconnected responder's authority. Neither a stale timer nor a late disconnect may invalidate a newer session. See [RFC-003](../research/RFC-003.md). The local administrative socket is not part of this protocol.
 
 **PROTO-001.** Negotiate `tangguard.v1`. Exchange UTF-8 JSON objects. Require authenticated `hello` → `welcome` → [inventory sync for observers](observation.md) → `ready` before approval dispatch. Backend sends `ready` only after local handlers work. One live session per backend registration; reject duplicates while healthy. Server binds each decision to the current session generation. Never transfer frames or client actions between connections.
 
@@ -35,7 +38,7 @@ Require the original capability and clock checks for bounded grants.
 
 ```json
 {"type":"hello","version":1,"capabilities":["approval"]}
-{"type":"welcome","version":1,"backend_id":"home","session_id":"example-session","installation_id":"server-a"}
+{"type":"welcome","version":1,"backend_id":"AAAAAAAAAAAAAAAAAAAAAA","session_id":"AAAAAAAAAAAAAAAAAAAAAQ","installation_id":"550e8400-e29b-41d4-a716-446655440000","capabilities":["approval"]}
 {"type":"ready"}
 {"type":"approval.request","request_id":"example-request","version":1,"device":{"id":"example-registration","name":"laptop"},"source":"192.0.2.9","requested_at":"2030-01-10T12:00:00Z","expires_at":null}
 {"type":"approval.dispatched","request_id":"example-request","version":1}
