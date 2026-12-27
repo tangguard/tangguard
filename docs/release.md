@@ -380,7 +380,10 @@ remain separate.
    reject the deployment. The comment records a separate risk decision
    in the run's approval history: experimental non-production standalone
    use only, subject to the safeguards in the summary, reassessment within
-   seven days of approval or sooner if circumstances change. Link the
+   30 days of approval while current, sooner on changed circumstances
+   or a shorter risk-specific deadline. Review every candidate separately.
+   On publication mark the previous prerelease superseded in the
+   [risk register](security/accepted-risks.md), retaining its history. Link the
    decision in the release issue. Resolve any other outstanding risks
    separately before approval. Retiring SR-001 requires updating this gate.
 

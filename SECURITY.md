@@ -12,16 +12,29 @@ Do not post exploit details, logs or credentials in issues, PRs or public
 discussion. Please coordinate disclosure with the maintainers while they
 assess impact, prepare a fix and verify it.
 
-## Support during the alpha
+## Support during alpha and beta
 
 See [accepted security risks](docs/security/accepted-risks.md) for known
 issues, affected releases, mitigations and review dates. Report new evidence
 through the private channel above.
 
-Reports are welcome against `main` and the newest published server alpha.
-Fixes target `main` and a subsequent release; older alphas receive no
-backports. This is a volunteer project with no guaranteed response time.
-No alpha is supported for production. Published standalone alphas target experimental use of
+Routine security monitoring covers `main` and only the newest published
+server prerelease. A new alpha or beta supersedes the previous release
+on publication. Fixes target `main` and a subsequent release. Superseded
+versions receive no backports, routine triage or scheduled risk reviews.
+We may still identify affected older versions in advisories and test
+upgrade paths. Historical images, sources, verification evidence and
+security decisions remain available.
+
+The [daily dependency watch](docs/native-monitoring.md) continues.
+Review unchanged accepted risks within 30 days of each decision, sooner
+for higher-risk findings or on relevant advisories, supported fixes,
+changed exposure or new evidence. Assess every release candidate
+independently before publication. Revisit support before the first stable
+release.
+
+This is a volunteer project with no guaranteed response time.
+No alpha or beta is supported for production. Published standalone alphas target experimental use of
 the standalone server with [non-production encrypted volumes](docs/alpha.md#evaluate-a-non-production-volume).
 Keep a separately tested passphrase, current backups and console access.
 Key rotation is unavailable. The [standalone review and recovery trials](docs/research/TG-018.md)

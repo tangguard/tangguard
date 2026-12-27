@@ -12,6 +12,11 @@ The [baseline](../.github/native-watch.json) records observations, **not approve
 
 ## Responding to a failure
 
+Review changes against `main` and the newest published prerelease under
+the [support policy](../SECURITY.md#support-during-alpha-and-beta).
+Daily monitoring continues between manual reassessments. Review relevant
+changes when detected and verify each new release candidate separately.
+
 Run `python3 scripts/native-monitor.py --report` locally with Docker or Podman on AMD64. JSON goes to stdout and tracker details to stderr. Keep details private per [security policy](../SECURITY.md). Investigate failed fetches before trusting results. Compare revisions against the actual installed inventory, check backports, assess exposure and retest before updating. Record private triage and a recheck date for unresolved findings. After review update the observation file via PR. An unresolved difference keeps the daily check red; it cannot write issues or submit updates. Keep the package list in sync with runtime changes.
 
 ## SQLite review · 2026-12-22
@@ -56,7 +61,8 @@ additions reproduces both previous tracker digests:
 No exposure through ordinary supported inputs was identified. This does
 not cover arbitrary SQL or hostile database files. Use trusted coordinated
 backups. The [SR-001 review](security/accepted-risks.md#sr-001--glibc-regular-expression-handling)
-is separate. No package or published image changed. Recheck by 2027-01-03
+is separate. No package or published image changed. Recheck `main` and
+the latest prerelease by 2027-01-26
 or sooner on relevant advisory, package, query, restore or TLS changes.
 
 ## Image scanner evaluation

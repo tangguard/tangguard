@@ -291,8 +291,9 @@ jobs:
 
           Scope: experimental non-production standalone use only, on trusted networks
           with manual recovery, backups and console access. Residual worker memory
-          corruption and possible device-key exposure. Reassess within seven days
-          of approval or sooner if guidance, controls or evidence change.
+          corruption and possible device-key exposure. Reassess within 30 days
+          of approval while current, sooner on new guidance, evidence, changes
+          to controls or a shorter risk deadline. Review each candidate separately.
           Otherwise reject this deployment. Approval alone is insufficient.
           EOF
 
