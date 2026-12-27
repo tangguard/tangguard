@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/error.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "code"],
+  "properties": {
+    "type": {"const": "error"},
+    "code": {"enum": ["invalid_message", "unsupported_version", "unexpected_message",
+                      "timeout", "access_lost", "overloaded", "internal_error"]}
+  }
+}

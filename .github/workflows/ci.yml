@@ -46,6 +46,11 @@ jobs:
       - run: bash scripts/check-build-context docker
       - run: bash scripts/check-build-context podman
       - run: python3 -IB -m unittest discover -s scripts/release/tests
+      - name: Verify v1 protocol fixtures
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/protocol"
+          "$RUNNER_TEMP/protocol/bin/python" -Im pip install --only-binary=:all: --require-hashes -r scripts/protocol-requirements.txt
+          "$RUNNER_TEMP/protocol/bin/python" -IB scripts/check-protocol.py
       - run: ./scripts/dev image
       - run: ./scripts/dev check
       - run: ./scripts/dev cross

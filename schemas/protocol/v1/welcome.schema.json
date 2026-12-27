@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/welcome.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "version", "installation_id", "backend_id", "session_id", "capabilities"],
+  "properties": {
+    "type": {"const": "welcome"},
+    "version": {"const": 1},
+    "installation_id": {"$ref": "common.schema.json#/$defs/uuid"},
+    "backend_id": {"$ref": "common.schema.json#/$defs/id"},
+    "session_id": {"$ref": "common.schema.json#/$defs/id"},
+    "capabilities": {"$ref": "common.schema.json#/$defs/capabilities"},
+    "inventory_etag": {"$ref": "common.schema.json#/$defs/etag"},
+    "stream_id": {"$ref": "common.schema.json#/$defs/uuid"},
+    "current_event_id": {"$ref": "common.schema.json#/$defs/cursor"}
+  },
+  "if": {"properties": {"capabilities": {"contains": {"const": "observe"}}}},
+  "then": {"required": ["inventory_etag", "stream_id", "current_event_id"]},
+  "else": {"not": {"anyOf": [
+    {"required": ["inventory_etag"]},
+    {"required": ["stream_id"]},
+    {"required": ["current_event_id"]}
+  ]}}
+}
