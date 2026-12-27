@@ -15,6 +15,17 @@
       "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
     },
     "cursor": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
+    "generation": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+    "fingerprint": {"type": "string", "maxLength": 64, "pattern": "^[0-9a-f]{64}$"},
+    "deadline": {
+      "type": "string", "maxLength": 20,
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "der": {
+      "description": "Canonical unpadded Base64URL, at most 8192 DER bytes. Check trailing bits and DER separately.",
+      "type": "string", "minLength": 2, "maxLength": 10923,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
     "capabilities": {
       "type": "array", "uniqueItems": true, "maxItems": 3,
       "items": {"enum": ["approval", "observe", "bounded-grant"]},

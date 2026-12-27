@@ -117,8 +117,9 @@ Reject malformed, oversized, ambiguous or unsupported inputs. Verify CSR
 signature and key suitability. Generate a non-CA leaf with only the intended
 authentication purpose; never copy requested privileges, names or extensions.
 Verify the response's key match, chain, purpose, validity and intended origin.
-Do not learn trust from the first network connection. TG-008 must fix bounds,
-encoding and interoperability fixtures before implementation.
+Do not learn trust from the first network connection. Follow the
+[v1 pairing limits and certificate profile](../protocol/pairing.md)
+and [shared interoperability fixtures](../protocol/transport.md#running-the-corpus).
 
 Reject an occupied alias, reused enrollment key or conflicting registration.
 No replay of a CSR can replace a pin, and replaying a response cannot

@@ -26,7 +26,7 @@ When components exist, run Go tests with the race detector, vet, OCI build, Pyth
 
 ## Backend identity checks
 
-Run the [TG-008 revision 1 corpus](protocol/transport.md#running-the-corpus)
+Run the [TG-008 revision 2 corpus](protocol/transport.md#running-the-corpus)
 in full CI. Replay the same raw inputs against each implementation before
 claiming interoperability. The fixture runner models phase transitions;
 it does not establish a TLS connection or measure timeout enforcement.
@@ -60,7 +60,10 @@ Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the productio
 
 ## Managed backend PKI acceptance (M4)
 
-Planned [RFC-007](decisions/0046-managed-backend-pki.md) checks with
+The [pairing](protocol/pairing.md) and [maintenance](protocol/credentials.md)
+fixtures check transfer limits, credential bindings, deadlines and
+interrupted confirmation. Repeat the following
+[RFC-007](decisions/0046-managed-backend-pki.md) checks with
 disposable identities and controlled clocks. [RFC-003](research/RFC-003.md)
 tested manual issuance, not automatic maintenance.
 

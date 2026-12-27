@@ -7,6 +7,6 @@
   "properties": {
     "type": {"const": "error"},
     "code": {"enum": ["invalid_message", "unsupported_version", "unexpected_message",
-                      "timeout", "access_lost", "overloaded", "internal_error"]}
+                      "timeout", "access_lost", "credential_mismatch", "overloaded", "internal_error"]}
   }
 }

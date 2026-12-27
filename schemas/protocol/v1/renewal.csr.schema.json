@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/renewal.csr.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "renewal_id", "csr"],
+  "properties": {
+    "type": {"const": "renewal.csr"},
+    "renewal_id": {"$ref": "common.schema.json#/$defs/id"},
+    "csr": {"$ref": "common.schema.json#/$defs/der"}
+  }
+}

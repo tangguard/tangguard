@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/renewal.request.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "renewal_id", "current_pin", "generation", "expires_at"],
+  "properties": {
+    "type": {"const": "renewal.request"},
+    "renewal_id": {"$ref": "common.schema.json#/$defs/id"},
+    "current_pin": {"$ref": "common.schema.json#/$defs/fingerprint"},
+    "generation": {"$ref": "common.schema.json#/$defs/generation"},
+    "expires_at": {"$ref": "common.schema.json#/$defs/deadline"}
+  }
+}
