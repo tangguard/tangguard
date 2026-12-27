@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/renewal.issued.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "renewal_id", "leaf"],
+  "properties": {
+    "type": {"const": "renewal.issued"},
+    "renewal_id": {"$ref": "common.schema.json#/$defs/id"},
+    "leaf": {"$ref": "common.schema.json#/$defs/der"}
+  }
+}

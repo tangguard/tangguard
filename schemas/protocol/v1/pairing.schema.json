@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/pairing.schema.json",
+  "description": "Decoded local response metadata, never a WebSocket message.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["installation_id", "backend_id", "alias", "origin", "generation"],
+  "properties": {
+    "installation_id": {"$ref": "common.schema.json#/$defs/uuid"},
+    "backend_id": {"$ref": "common.schema.json#/$defs/id"},
+    "alias": {"type": "string", "maxLength": 63, "pattern": "^[a-z][a-z0-9_-]{0,62}$"},
+    "origin": {"type": "string", "maxLength": 265, "pattern": "^wss://[A-Za-z0-9.\\[\\]:-]+$"},
+    "generation": {"$ref": "common.schema.json#/$defs/generation"},
+    "retire_at": {"$ref": "common.schema.json#/$defs/deadline"}
+  }
+}

@@ -1,7 +1,8 @@
 # TangGuard backend protocol — draft v1
 
-Start with the [v1 session lifecycle and fixture runner](transport.md)
-and [failure rules](errors.md). These govern the handshake; application
+Start with [local pairing](pairing.md), the [v1 session lifecycle and fixture runner](transport.md),
+[credential maintenance](credentials.md) and [failure rules](errors.md).
+These govern the handshake and managed identity; other application
 examples remain provisional until their M4 fixtures exist. The server
 owns policy, time and permits. A backend authenticates the operator locally.
 
@@ -116,7 +117,8 @@ M4 must define field constraints, errors, close behavior, compatibility rules an
 [ADR-0046](../decisions/0046-managed-backend-pki.md) permits maintenance
 of the authenticated registration only, even without device roles. No
 network pairing, replacement of lost credentials or general signing API.
-TG-008 must specify bounded frames, timeouts and errors for these steps:
+The [maintenance contract](credentials.md) specifies bounded frames,
+timeouts and errors for these steps:
 
 1. On a ready session the server requests renewal for the current pin.
    Bind the exchange to installation, registration, old pin and a unique

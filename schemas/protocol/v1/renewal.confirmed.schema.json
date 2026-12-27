@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/renewal.confirmed.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "renewal_id", "pin"],
+  "properties": {
+    "type": {"const": "renewal.confirmed"},
+    "renewal_id": {"$ref": "common.schema.json#/$defs/id"},
+    "pin": {"$ref": "common.schema.json#/$defs/fingerprint"}
+  }
+}

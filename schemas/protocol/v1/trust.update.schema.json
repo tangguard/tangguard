@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/trust.update.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "generation", "anchor", "retire_at"],
+  "properties": {
+    "type": {"const": "trust.update"},
+    "generation": {"$ref": "common.schema.json#/$defs/generation"},
+    "anchor": {"$ref": "common.schema.json#/$defs/der"},
+    "retire_at": {"$ref": "common.schema.json#/$defs/deadline"}
+  }
+}

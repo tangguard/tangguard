@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/trust.acknowledge.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "generation", "fingerprint"],
+  "properties": {
+    "type": {"const": "trust.acknowledge"},
+    "generation": {"$ref": "common.schema.json#/$defs/generation"},
+    "fingerprint": {"$ref": "common.schema.json#/$defs/fingerprint"}
+  }
+}

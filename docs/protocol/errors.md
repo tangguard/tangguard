@@ -17,6 +17,7 @@ error. Native framing failures use Close alone.
 | `unsupported_version` | 1002 | Integer greeting version other than 1 |
 | `unexpected_message` | 1002 | Wrong sender, phase or unoffered selection |
 | `access_lost` | 1008 | Invalid registration, paired identity mismatch or revoked session |
+| `credential_mismatch` | 1008 | Conflicting renewal or trust binding, invalid credential or rollback |
 | `timeout` | 1008 | Missed deadline |
 | `overloaded` | 1013 | Session queue exhausted |
 | `internal_error` | 1011 | Local failure prevents safe continuation |
@@ -30,7 +31,8 @@ Retry transient network loss, 409, 503, timeout, overload or internal
 failure with fresh authentication. Draw a jittered delay uniformly from
 half to all of a ceiling initially 1 second, doubling to 60 seconds;
 reset after 60 seconds active. Cancel on shutdown. Stop automatic retries
-on incompatible versions, malformed protocol or trust/identity failures;
+on incompatible versions, malformed protocol or trust/identity failures
+(including `credential_mismatch`);
 require corrected configuration, credentials or software. A lost error
 frame cannot be assumed delivered; treat unexplained policy close 1008
 as terminal. Normal shutdown uses 1000.

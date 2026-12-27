@@ -1,6 +1,6 @@
 {
   "protocol": "tangguard.v1",
-  "revision": 1,
+  "revision": 2,
   "paired": {"installation_id":"550e8400-e29b-41d4-a716-446655440000","backend_id":"AAAAAAAAAAAAAAAAAAAAAA"},
   "inputs": {
     "hello": "{\"type\":\"hello\",\"version\":1,\"capabilities\":[]}",

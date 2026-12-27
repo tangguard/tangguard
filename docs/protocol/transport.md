@@ -1,6 +1,6 @@
 # Backend v1 transport and session lifecycle
 
-TG-008 foundations, fixture revision 1. This is the contract for the
+TG-008 foundations, fixture revision 2. This is the contract for the
 handshake, not a released listener. [Schemas](../../schemas/protocol/v1)
 check decoded structure; the following framing, ordering and identity
 checks are also required. [Errors](errors.md) defines failure behavior.
@@ -21,7 +21,8 @@ including setup and renewal. Reject a duplicate before upgrade with HTTP
 
 | State | Sender → receiver | Input | Next state |
 |---|---|---|---|
-| confirm (staged pin only) | client → server | [Renewal confirmation](README.md#managed-credential-maintenance) | hello only after committed promotion and confirmation response |
+| confirm (staged pin or exact receipt retry) | client → server | [`renewal.confirm`](credentials.md#renewal-and-interruption) | confirming |
+| confirming | server → client | `renewal.confirmed` after durable promotion | hello |
 | hello (current pin) | client → server | `hello` | welcome |
 | welcome | server → client | `welcome` | inventory on cache miss, otherwise ready |
 | inventory | server → client | `device` once per visible registration | inventory |
@@ -120,8 +121,34 @@ session alone. Text is literal after JSON string decoding. `hex` encodes
 raw bytes; `pad` right-pads with ASCII spaces to the specified byte length.
 Use the paired identity in the manifest. Bump revision when changing
 expectations. Review the diff before regenerating `SHA256SUMS` with
-`LC_ALL=C sha256sum testdata/protocol/v1/manifest.json schemas/protocol/v1/*.schema.json > testdata/protocol/v1/SHA256SUMS`
-from the root. Checksums detect drift, not authenticity. Revision 1
-covers greetings and the snapshot boundary without device payloads; later
-slices add confirmation and application transcripts. Timing, sockets
-and resource enforcement need implementation tests in TG-009.
+`LC_ALL=C sha256sum testdata/protocol/v1/*.json schemas/protocol/v1/*.schema.json > testdata/protocol/v1/SHA256SUMS`
+from the root. Checksums detect drift, not authenticity.
+
+Revision 2 retains the foundation cases and adds [credential vectors](../../testdata/protocol/v1/credentials.json).
+Use the [public DER dictionary](../../testdata/protocol/v1/public.json)
+for exact string substitutions in transfer `parts` and message fields
+`csr`, `leaf` and `anchor`. Other strings are literal. Construct transfers
+as prefix + dot-joined parts + dot + checksum + optional suffix. Where
+omitted compute the correct checksum, including for negative cases.
+Use file mode only for `file: true`. `expect` labels the failing check,
+not a wire error. Treat these as repair of the manifest's paired IDs
+with alias `homeassistant`, existing local request `csr` and known
+anchor at generation 1. The fixture accepts the specified origin on
+trusted transfer. A different valid key fails this particular pairing.
+
+Replay `messages` as compact JSON. `active` starts after ordinary readiness
+with the initial `leaf` and `anchor`, at `now`. `fixture` steps model local
+events, not frames: `save-leaf` and `save-anchor` include durable read-back;
+`reconnect-old` and `reconnect-new` drop the connection and authenticate
+afresh with the indicated pin. `expire` advances to the exact renewal
+deadline; `revoke` or `suspend` removes registration authority. Closed/access_lost on
+a locally rejected reconnect denotes lost authority, not a WebSocket
+frame sent before upgrade. `confirm` after lost response models retry of
+the recorded receipt.
+
+The Python runner checks framing, structure and these fixed relationships.
+`./scripts/dev check` independently [verifies the ML-DSA signatures,
+purposes and key bindings](../../internal/protocol/credentials_test.go)
+using Go at fixture time. The two replacement leaves are alternative
+scenarios under different issuers; no private keys are distributed.
+Actual timers, network I/O, persistence and resource limits need TG-009.
