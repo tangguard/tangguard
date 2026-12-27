@@ -42,3 +42,9 @@ Valid operations can instead yield scoped results such as `stale`,
 session open. Return `unavailable` for both unknown and unauthorized
 targets, without echoing private state. Reconcile only authorized state.
 Never resubmit a decision automatically, even after an ambiguous failure.
+
+Use [approval results](approvals.md#conditional-actions) for well-formed
+decision conflicts, including `invalid_bound`. A cap on a denial or clear,
+invalid timestamp or extra action field is `invalid_message`. Missing
+capability, wrong phase or direction is `unexpected_message`. Ignore
+obsolete dispatch acknowledgements; they never change a decision.

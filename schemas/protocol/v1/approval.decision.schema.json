@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/approval.decision.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "session_id", "decision_id", "device_id", "review_version", "target_id", "target_version", "decision", "actor"],
+  "properties": {
+    "type": {"const": "approval.decision"},
+    "session_id": {"$ref": "common.schema.json#/$defs/id"},
+    "decision_id": {"$ref": "common.schema.json#/$defs/id"},
+    "device_id": {"$ref": "common.schema.json#/$defs/id"},
+    "review_version": {"$ref": "common.schema.json#/$defs/version"},
+    "target_id": {"$ref": "common.schema.json#/$defs/id"},
+    "target_version": {"$ref": "common.schema.json#/$defs/version"},
+    "decision": {"enum": ["approve", "deny", "clear"]},
+    "actor": {"$ref": "common.schema.json#/$defs/actor"},
+    "grant_not_after": {"$ref": "common.schema.json#/$defs/instant"}
+  },
+  "if": {"required": ["grant_not_after"]},
+  "then": {"properties": {"decision": {"const": "approve"}}}
+}

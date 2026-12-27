@@ -1,14 +1,13 @@
 # TangGuard backend protocol — draft v1
 
 Start with [local pairing](pairing.md), the [v1 session lifecycle and fixture runner](transport.md),
-[credential maintenance](credentials.md) and [failure rules](errors.md).
-These govern the handshake and managed identity; other application
-examples remain provisional until their M4 fixtures exist. The server
+[credential maintenance](credentials.md), [approval reviews](approvals.md)
+and [failure rules](errors.md). Observation examples remain provisional
+until their M4 fixtures exist. The server
 owns policy, time and permits. A backend authenticates the operator locally.
 
 [ADR-0041](../decisions/0041-source-scoped-decisions.md) requires candidate
-identity and independent source decisions. The single-target examples below
-predate that change. Never infer the selected IP from a device ID or list
+identity and independent source decisions. Never infer the selected IP from a device ID or list
 position. Optional ASN and organization labels are display context only.
 
 **PKI-001.** The backend initiates WSS to a dedicated native Go mTLS listener. Both peers MUST use explicitly provisioned private trust anchors, verify certificate purpose and validity, and reject untrusted chains without falling back to system roots. The backend verifies the server DNS name or IP against its SAN. TangGuard requires a distinct client certificate, mapped to an enabled registration. Never accept identity from a forwarded certificate header or a claimed JSON ID. No plaintext or insecure mode.
@@ -19,70 +18,20 @@ Schedule closure at the earliest applicable chain or pin expiry. Check validity 
 
 **PROTO-001.** Negotiate `tangguard.v1`. Exchange UTF-8 JSON objects. Require authenticated `hello` → `welcome` → [inventory sync for observers](observation.md) → `ready` before approval dispatch. Backend sends `ready` only after local handlers work. One live session per backend registration; reject duplicates while healthy. Server binds each decision to the current session generation. Never transfer frames or client actions between connections.
 
-For [multiple responders](../decisions/0044-backend-permissions.md#one-decision-across-multiple-channels),
-present one shared review independently on each authorized session.
-Scope `approval.dispatched`, retries and reconnect progress to the
-authenticated recipient. An acknowledgement is not a decision or a
-presentation to another recipient. After commit, publish the current
-version and recipient-specific actions to every eligible responder.
-Never use an offline peer's acknowledgement or wait for consensus.
-
-On fresh readiness [reconcile suspended server state](../decisions/0039-authorization-continuity.md).
-TG-008 must distinguish silent reconciliation from new notification dispatch.
-Re-present eligible pending IDs with original timestamps and delivery state;
-accept decisions only after presentation on this session. Mint fresh local
-actions bound to this session. A stable request ID is not an action token.
-Do not alert again after acknowledgement or treat reconciliation as new
-group demand. If silent replacement is unavailable, expose the pending item
-in the backend UI. Never replay a client decision or refresh an issued grant.
-Require the original capability and clock checks for bounded grants.
-
-```json
-{"type":"hello","version":1,"capabilities":["approval"]}
-{"type":"welcome","version":1,"backend_id":"AAAAAAAAAAAAAAAAAAAAAA","session_id":"AAAAAAAAAAAAAAAAAAAAAQ","installation_id":"550e8400-e29b-41d4-a716-446655440000","capabilities":["approval"]}
-{"type":"ready"}
-{"type":"approval.request","request_id":"example-request","version":1,"device":{"id":"example-registration","name":"laptop"},"source":"192.0.2.9","requested_at":"2030-01-10T12:00:00Z","expires_at":null}
-{"type":"approval.dispatched","request_id":"example-request","version":1}
-{"type":"approval.decision","request_id":"example-request","expected_version":1,"decision":"approve","actor":{"id":"example-operator"}}
-{"type":"approval.updated","request_id":"example-request","version":2,"state":"approved","approved_at":"2030-01-10T12:00:05Z","grant_expires_at":"2030-01-10T12:02:05Z","remaining_recoveries":1}
-{"type":"approval.updated","request_id":"example-request","version":3,"state":"consumed","consumed_at":"2030-01-10T12:00:12Z","remaining_recoveries":0}
-```
-
-Each line illustrates a draft frame for a responder without observation. IDs above are placeholders. `approval.dispatched` reports submission, not delivery or consent. A valid decision may precede the acknowledgement once the server dispatched the request. A late acknowledgement never rolls back a decision. Actor is an audit assertion. Never label consumption as a successful disk unlock.
-
-Both request time fields are required. `requested_at` is the original interaction start in UTC (RFC 3339). `expires_at` is either `null` (no absolute pending cap) or a later UTC timestamp for that cap. Neither field slides. The server alone tracks inactivity; no frame is sent per retry. A disconnected backend must discard local actions even without a result.
-
-`device.id` is immutable for the registration and scoped to the authenticated installation. Renaming does not change it. Never reuse it for a replacement. `source` is the canonical observed IP, not a backend assertion. Neither value identifies a boot.
-
 ## Interaction updates
 
-Follow [ADR-0040](../decisions/0040-reversible-decisions.md). Publish scoped
-snapshots on readiness and ordered `approval.updated` events after commit,
-including changes from other frontends. Show authorized actor, decision
-origin and timestamps, remaining permits and grant deadline when applicable.
-Track partial consumption as approved with fewer permits. Denied has no
-expiry; expose recent matching demand and last activity separately. Send
-changes in action availability, not a stream of retries. Cleared, consumed,
-expired and cancelled are terminal. Recent terminal summaries are read-only.
-
-Bind actions to installation, device, session, interaction ID and displayed
-version. Advance version on decision, debit, expiry and changes to actionable
-demand, not routine activity checkpoints. Reject missing or stale
-`expected_version` and incompatible transitions. On conflict return current
-scoped state, never automatically retry. Retire superseded actions. Ignore
-duplicates and reconcile gaps before enabling new actions.
+Reconcile [complete device reviews](approvals.md) after `ready`. Each
+responder has independent notification attempts, acknowledgements and
+permitted actions. All responders and the CLI share the same targets,
+versions and permit budget. The first valid commit wins. Decisions name
+the current session and exact displayed review and target versions.
+Never transfer an action to another session or silently retry it.
 
 ## Optional bounded approval
 
-Negotiate `bounded-grant` in `hello` and confirm it in `welcome.capabilities` before using this form. It only restricts an individual approval; no server receives group membership. For example, an operator decision at 12:00:05 sets a fixed deadline:
-
-```json
-{"type":"approval.decision","request_id":"example-request","expected_version":1,"decision":"approve","actor":{"id":"example-operator"},"grant_not_after":"2030-01-10T12:02:05Z"}
-```
-
-For this form require one forward, a valid pending request and an RFC 3339 UTC deadline. Reject unnegotiated, malformed, expired or deny-with-cap decisions; never ignore the cap or retry uncapped. At acceptance use the lesser of the policy TTL and remaining time to the deadline, subtracting the conservative bound on clock difference between backend and server. Reject nonpositive budgets or uncertain clock bounds. Enforce that budget monotonically and check the absolute deadline again before forwarding. Clock adjustments must never lengthen it. This requires bounded clock error on the two approval peers only, not the boot client. If unavailable, use separately authorized ordinary requests instead.
-
-M4 fixtures must cover negotiation, immutable IDs, delay in transit, skew and rollback, exact expiry, unsupported policies and no downgrade. The Python client must expose the capability, ID and cap without interpreting groups.
+Negotiate `bounded-grant` before using [a fixed UTC ceiling](approvals.md#bounded-approval).
+The Python client exposes the capability, ID and cap without interpreting
+groups. No fallback to an uncapped grant.
 
 ## Session limits and permissions
 
@@ -91,7 +40,7 @@ M4 fixtures must cover negotiation, immutable IDs, delay in transit, skew and ro
 **PERM-001.** Authorize every message against backend identity, operation and assigned devices. `approval.respond` does not confer `device.read` or administrative rights. Minimize status data. Management operations are deferred; reserve explicit scopes, never arbitrary CLI invocation. An actor field cannot expand backend scope.
 
 Follow the [per-device matrix](../decisions/0044-backend-permissions.md#operation-by-device-matrix).
-TG-008 must convey per-device permitted actions, not a session-wide union.
+Each target conveys [recipient-specific actions](approvals.md#conditional-actions).
 
 - `approval.read`: scoped interaction snapshots, updates and delivery
   acknowledgements. Reconciliation does not confer history access.

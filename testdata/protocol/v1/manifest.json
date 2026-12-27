@@ -1,11 +1,12 @@
 {
   "protocol": "tangguard.v1",
-  "revision": 2,
+  "revision": 3,
   "paired": {"installation_id":"550e8400-e29b-41d4-a716-446655440000","backend_id":"AAAAAAAAAAAAAAAAAAAAAA"},
   "inputs": {
     "hello": "{\"type\":\"hello\",\"version\":1,\"capabilities\":[]}",
     "welcome": "{\"type\":\"welcome\",\"version\":1,\"installation_id\":\"550e8400-e29b-41d4-a716-446655440000\",\"backend_id\":\"AAAAAAAAAAAAAAAAAAAAAA\",\"session_id\":\"AAAAAAAAAAAAAAAAAAAAAQ\",\"capabilities\":[]}",
     "ready": "{\"type\":\"ready\"}",
+    "approvals": "{\"type\":\"approvals.synced\"}",
     "synced": "{\"type\":\"devices.synced\"}",
     "observe": "{\"type\":\"hello\",\"version\":1,\"capabilities\":[\"observe\"]}",
     "cache": "{\"type\":\"hello\",\"version\":1,\"capabilities\":[\"observe\"],\"inventory_etag\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}",
@@ -51,6 +52,9 @@
   },
   "transcripts": {
     "maintenance": {"steps":[["client","hello","welcome"],["server","welcome","ready"],["client","ready","active"]]},
+    "approval-sync": {"steps":[["client","all","welcome"],["server","responder","ready"],["client","ready","active"],["server","approvals","active"]]},
+    "early-approvals": {"steps":[["client","all","welcome"],["server","responder","ready"],["server","approvals","closed","unexpected_message",1002]]},
+    "unselected-approvals": {"steps":[["client","all","welcome"],["server","welcome","ready"],["client","ready","active"],["server","approvals","closed","unexpected_message",1002]]},
     "zero-position": {"steps":[["client","cache","welcome"],["server","zero","ready"],["client","ready","active"]]},
     "bounded-selection": {"steps":[["client","all","welcome"],["server","bounded","ready"],["client","ready","active"]]},
     "subset": {"steps":[["client","all","welcome"],["server","responder","ready"],["client","ready","active"]]},
