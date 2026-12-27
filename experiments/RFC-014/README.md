@@ -27,8 +27,16 @@ podman run --rm --network none --read-only --cap-drop=ALL \
   --security-opt=no-new-privileges --entrypoint python \
   -v "$PWD/client.py:/probe.py:ro,z" -v "$lab/server:/server:ro,z" \
   ghcr.io/home-assistant/home-assistant@sha256:c4db5b6ae253e6484e896265cce937feb9abfa4e89eb5b27e744f5fa04d24aeb \
-  -IB /probe.py /server
+  -IB /probe.py /server --ha
 ```
+
+`--ha` checks the real Core multiline text selector against each generated
+envelope. It does not launch a browser. The probe checks file round trips,
+compares nested and segmented Base64URL and measures zlib level 9 and
+(Python 3.14+) Zstandard level 19. Compression uses the same checksum
+overhead and a single stream of raw bytes, with two-byte lengths before
+each bundle component. Random credentials change compressed lengths.
+None of the compressed samples is a supported pairing format.
 
 The two-byte `ok` proves that the server verified the client and accepted
 the pin. A successful client-side handshake alone is insufficient in TLS

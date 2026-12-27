@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 import cryptography
 from cryptography import x509
@@ -33,9 +34,33 @@ def encode(blob):
     return base64.urlsafe_b64encode(blob).rstrip(b"=").decode("ascii")
 
 
-def envelope_size(prefix, blob):
-    text = prefix + encode(blob)
-    return len(text + "." + hashlib.sha256(text.encode("ascii")).hexdigest())
+def envelope(prefix, *parts):
+    text = prefix + ".".join(map(encode, parts))
+    return text + "." + hashlib.sha256(text.encode("ascii")).hexdigest()
+
+
+def compare(directory, name, prefix, parts):
+    wire = envelope(prefix, *parts)
+    path = directory / name
+    path.write_text(wire + "\n", encoding="ascii")
+    body, checksum = path.read_text(encoding="ascii").removesuffix("\n").rsplit(".", 1)
+    assert hashlib.sha256(body.encode("ascii")).hexdigest() == checksum
+    segments = body.removeprefix(prefix).split(".")
+    assert [base64.urlsafe_b64decode(s + "=" * (-len(s) % 4)) for s in segments] == parts
+    print(name, "single encoding:", len(wire))
+    if "--ha" in sys.argv:
+        from homeassistant.helpers.selector import TextSelector
+
+        assert TextSelector({"multiline": True})(wire) == wire
+        print(name, "HA multiline selector preserved input")
+    # Give compression a single stream, including repeated certificate fields.
+    # DER CSR alone needs no lengths; delimit bundle components with uint16.
+    raw = parts[0] if len(parts) == 1 else b"".join(len(p).to_bytes(2, "big") + p for p in parts)
+    print(name, "zlib (9):", len(envelope(prefix, zlib.compress(raw, 9))))
+    if sys.version_info >= (3, 14):
+        from compression import zstd
+
+        print(name, "zstd (19):", len(envelope(prefix, zstd.compress(raw, level=19))))
 
 
 def sizes(directory):
@@ -45,14 +70,18 @@ def sizes(directory):
         return cert.public_bytes(ser.Encoding.DER)
 
     csr = (directory / "first.csr").read_bytes()
-    print("CSR DER, request chars:", len(csr), envelope_size("tgcsr1_", csr))
-    bundle = dict(installation_id="550e8400-e29b-41d4-a716-446655440000",
-                  backend_id="A" * 22, alias="homeassistant", origin="wss://server.example:8443",
-                  leaf=encode(der("first")), anchors=[], generation=1)
+    print("CSR DER:", len(csr))
+    compare(directory, "request", "tgcsr1_", [csr])
+    metadata = dict(installation_id="550e8400-e29b-41d4-a716-446655440000",
+                    backend_id="A" * 22, alias="homeassistant", origin="wss://server.example:8443",
+                    generation=1)
+    parts = [json.dumps(metadata, separators=(",", ":")).encode(), der("first")]
     for root in ("root1", "root2"):
-        bundle["anchors"].append(encode(der(root)))
+        parts.append(der(root))
+        bundle = dict(metadata, leaf=encode(parts[1]), anchors=list(map(encode, parts[2:])))
         data = json.dumps(bundle, separators=(",", ":")).encode()
-        print("anchors, bundle chars:", len(bundle["anchors"]), envelope_size("tgpair1_", data))
+        print(root, "nested encoding:", len(envelope("tgpair1_", data)))
+        compare(directory, root + ".bundle", "tgpair1_", parts)
 
 
 def context(directory, label):

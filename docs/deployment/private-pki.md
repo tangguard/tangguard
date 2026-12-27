@@ -73,13 +73,40 @@ PKCS#10 request. `tgpair1_` carries installation ID, immutable backend ID,
 alias, configured WSS origin, client leaf and chain, and explicit server
 trust anchors. Neither includes a private key.
 
-Use `tgcsr1_<payload>.<checksum>` and `tgpair1_<payload>.<checksum>`.
-Encode the payload as unpadded Base64URL. Append the lowercase 64-digit
-hexadecimal SHA-256 digest of the exact ASCII text before the dot,
-including the versioned prefix. Check size, framing and checksum before
+Use these [single-encoded forms](../research/RFC-014.md#sizes-and-usability):
+
+```text
+tgcsr1_<csr>.<checksum>
+tgpair1_<metadata>.<leaf>.<anchor>.<checksum>
+tgpair1_<metadata>.<leaf>.<current-anchor>.<successor-anchor>.<checksum>
+```
+
+Encode each component before the checksum separately as canonical
+unpadded Base64URL. Use signed PKCS#10 DER for `csr`, compact UTF-8 JSON
+for identity, origin and trust generation metadata, and X.509 DER for
+each certificate. The managed CA signs leaves directly. Include the
+second anchor only during a trust transition. No PEM wrapping, nested
+encoding or compression. Append the lowercase 64-digit hexadecimal
+SHA-256 digest of the exact ASCII text before the **last** dot,
+including the versioned prefix and all internal dots. Check size,
+framing and checksum before
 decoding or acting on either copy. Reject missing or mismatched checksums.
 This detects accidental edits and copy errors, not malicious substitution:
 anyone can recompute the checksum. No extra envelope signature or encryption.
+
+Offer file export and import for both copies alongside paste. For example,
+the planned CLI can take `--request-file` instead of `--request` and emit
+the same single response on standard output:
+
+```bash
+tangguardctl backend pair homeassistant --request-file homeassistant.tgcsr > homeassistant.tgpair
+```
+
+A file carries exactly one ASCII envelope with an optional final LF or
+CRLF outside the checksum. Reject embedded line breaks, extra whitespace
+and additional records. Apply identical bounds and validation to paste
+and files. Never export the private key. Qualify how host wrappers
+read host-side files before shipping this interface.
 
 Transfer both over trusted
 channels: substituting the request can enroll a stranger; substituting the
