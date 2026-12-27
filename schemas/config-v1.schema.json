@@ -7,6 +7,19 @@
   "required": ["version", "recovery", "policies"],
   "properties": {
     "version": { "const": 1 },
+    "history": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_size": {
+          "default": "10MiB",
+          "oneOf": [
+            { "type": "integer", "minimum": 1024, "maximum": 9223372036854775807 },
+            { "type": "string", "pattern": "^[1-9][0-9]*(KiB|MiB|GiB)?$" }
+          ]
+        }
+      }
+    },
     "recovery": {
       "type": "object",
       "additionalProperties": false,

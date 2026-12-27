@@ -328,7 +328,12 @@ func (s *Store) Prepare(f config.File) error {
 					return err
 				}
 			}
-			return upgradeReviews(tx, from)
+			if from < 8 {
+				if err := upgradeReviews(tx, from); err != nil {
+					return err
+				}
+			}
+			return createHistory(tx)
 		}, Ready: func(conn *sql.Conn, source Info) error {
 			got, err := verify(conn, pin)
 			source.Schema = Schema
@@ -361,7 +366,10 @@ func (s *Store) Prepare(f config.File) error {
 	if err := s.prepareLocal(f); err != nil {
 		return err
 	}
-	return s.resumePurges()
+	if err := s.resumePurges(); err != nil {
+		return err
+	}
+	return s.prepareHistory(f.History)
 }
 
 // Unregistered trees remain isolated and cause a visible health failure.

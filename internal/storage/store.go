@@ -43,6 +43,7 @@ type Store struct {
 	devicesDir    os.FileInfo
 	conn          *sql.Conn
 	info          Info
+	historyLimit  int64
 }
 
 func (s *Store) Info() Info {

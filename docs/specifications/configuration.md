@@ -151,9 +151,9 @@ or unattended recovery. Keep the disabled identity pinned until explicit
 local reassignment or removal. This is different from accepting a missing
 or mismatched reference. Connectivity is never a validation condition.
 
-## History retention (M4 design)
+## History retention (schema 9)
 
-The planned top-level setting is not accepted by the standalone loader:
+Optional top-level setting on `main` (not in the published alphas):
 
 ```yaml
 history:
@@ -163,8 +163,10 @@ history:
 Default `10MiB` (10,485,760 bytes) across all devices, regardless of
 observer configuration. Use a positive decimal byte count or a positive
 integer with case-sensitive binary suffix `KiB`, `MiB` or `GiB`. Reject
-fractions, signs, overflow and budgets below one maximum event.
-No age or event-count cutoff. This bounds [logical operational history](storage.md#operational-history-m4-design),
+fractions, signs, leading zeroes, signed 64-bit overflow and budgets
+below one maximum event (1,024 bytes). Reducing this setting permanently
+evicts the oldest entries during startup. Increasing it cannot recover them.
+No age or event-count cutoff. This bounds [logical operational history](storage.md#operational-history-schema-9),
 not database file size, permanent audit or authorization state.
 
 Granting `observe` also grants access to retained events from **before**

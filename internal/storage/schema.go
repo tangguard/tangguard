@@ -12,7 +12,7 @@ import (
 
 const (
 	applicationID = 0x54474c31 // TGL1
-	Schema        = 8
+	Schema        = 9
 	instanceSQL   = `CREATE TABLE instance (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
  id TEXT NOT NULL,
@@ -48,12 +48,16 @@ func (i Info) Valid() bool {
 	return err == nil && uuid.MatchString(i.InstanceID) && i.Schema > 0 && i.Revision >= 0
 }
 
-func create(conn *sql.Conn) (string, error) {
+func newUUID() string {
 	var b [16]byte
 	rand.Read(b[:])
 	b[6] = b[6]&0x0f | 0x40
 	b[8] = b[8]&0x3f | 0x80
-	id := fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
+func create(conn *sql.Conn) (string, error) {
+	id := newUUID()
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	ctx := context.Background()
 	tx, err := conn.BeginTx(ctx, nil)
@@ -63,12 +67,15 @@ func create(conn *sql.Conn) (string, error) {
 	defer tx.Rollback()
 	for _, stmt := range []string{
 		fmt.Sprintf("PRAGMA application_id=%d", applicationID),
-		fmt.Sprintf("PRAGMA user_version=%d", Schema), instanceSQL, eventsSQL, devicesSQL, purgesSQL,
+		instanceSQL, eventsSQL, devicesSQL, purgesSQL,
 		reviewsSQL, interactionsSQL, summariesSQL,
 	} {
 		if _, err := tx.Exec(stmt); err != nil {
 			return "", err
 		}
+	}
+	if err := createHistory(tx); err != nil {
+		return "", err
 	}
 	if _, err := tx.Exec("INSERT INTO instance VALUES(1,?,?,0)", id, now); err != nil {
 		return "", err
@@ -93,6 +100,12 @@ func verify(conn *sql.Conn, pin string) (Info, error) {
 	var healthy string
 	var count int
 	objects := 2
+	if info.Schema >= 9 {
+		objects += len(historyDDL)
+		if !validHistory(conn) {
+			return Info{}, ErrInvalid
+		}
+	}
 	if info.Schema >= 5 {
 		objects += 2
 		definition := interactionsV5

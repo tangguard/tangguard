@@ -121,6 +121,10 @@ func checkNode(n *yaml.Node, field string, depth int) error {
 	}
 	if n.Kind == yaml.ScalarNode {
 		switch field {
+		case "max_size":
+			if n.Style == 0 && decimal.MatchString(n.Value) {
+				return nil
+			}
 		case "version":
 			if n.Style == 0 && decimal.MatchString(n.Value) {
 				return nil
