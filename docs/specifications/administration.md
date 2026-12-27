@@ -109,6 +109,54 @@ tangguardctl config check
 
 Use `config validate --file PATH` for an offline file, `config check` to reread the daemon's configured path against the current registration snapshot. It does not apply the candidate. A single-file container bind mount may still refer to the old inode after a host-side replacement; recreate the mount before relying on new contents.
 
+## Operational history
+
+Run these commands against the running server:
+
+```sh
+tangguardctl history
+tangguardctl history laptop --limit 50 --wide
+tangguardctl history --device-id "$device_id" --json
+tangguardctl status --json
+```
+
+`history` shows the newest 20 retained events across all devices, in
+descending event ID order with UTC timestamps. Use `--limit` for 1–1,000
+events. `--wide` adds event and device IDs, approval mode, decision origin
+and permit counts. Copy the immutable device ID from that view into
+`device_id` for the third example.
+
+A name selects the **current registration**. After a rename, query the
+new name. Earlier events show `desktop → workstation`. Disabled devices
+show `(disabled)`. After purge, use `--device-id` instead of a name to
+find retained events marked `(deleted)`. Reusing the name never transfers
+the old history. An unknown name returns `device_not_found`; a valid ID
+with no retained events returns an empty list.
+
+`requests.consumed` means the last permit was spent. `recovery.succeeded`
+means Tang returned a validated success, not that the client received it,
+unlocked a disk or booted. See the [event catalogue](storage.md#facts-and-ordering).
+Routine pending retries, advertisements and administrative comments are
+excluded. Use `device requests list` for actionable requests.
+
+JSON includes `schema_version: 1`, `instance_id`, `stream_id` and `events`
+even when empty. Each event includes `event_id`, RFC 3339 `occurred_at`,
+`event`, `device_id`, historical `device_name`, `current_name` (null after
+purge) and `device_status` (`enabled`, `disabled` or `deleted`). `source`,
+`mode`, `origin` and `permits` appear when applicable. `--wide` only
+affects text.
+
+`status` reports history separately from recovery readiness. In JSON,
+`history.recording` is `ok`, `degraded` if recording failed at least once
+since startup, or `unavailable` if statistics cannot be read. Check the
+service logs for gaps. Recording continues after a recoverable failure;
+missing events are not reconstructed. Even `ok` cannot guarantee a
+complete log. `history.retained_events` and `history.retained_bytes`
+are omitted when unavailable. `history.max_bytes` is the active logical
+budget (`history.max_size`, default `10MiB`), not disk usage. Oldest
+events are evicted first across all devices. The permanent administrative
+audit is separate.
+
 ## Local recovery decisions
 
 Set `approval: {mode: required}` on a named policy for manual approval.
@@ -156,10 +204,16 @@ Use an exact bodyless GET without query or path normalization for these diagnost
 
 | Route | Result |
 |---|---|
-| `/v1/status` | Active instance and readiness |
+| `/v1/status` | Active instance, readiness and history recording statistics |
 | `/v1/storage/inspect` | Current in-memory instance and revision |
 | `/v1/storage/check` | Recheck the open database, path identity, integrity, schema and audit consistency under serialization |
 | `/v1/config/check` | Validate configured YAML without activating it |
+
+For read-only history use `POST /v1/history` with a compact
+[HistoryRequest](../../internal/storage/history_local.go), for example
+`{"name":"laptop","limit":20}`. Supply at most one of `name` and
+`device_id`. The same content type, request size and canonical encoding
+rules apply as for devices. The client limits history replies to 2 MiB.
 
 For [device administration](devices.md#local-provisioning) use `POST /v1/devices` with `application/json`, a compact [Request](../../internal/storage/devices.go) without trailing newline, maximum 4096 bytes. Actions: create, list, inspect, rename, binding, enable, disable, denials.list, denials.clear, source.add, source.remove, source.set, policy.set, keys.list, purge.preview, purge.commit. A supplied instance pin is checked before mutation. The daemon uses its active configuration. The optional `reason` on mutations is a persistent local audit comment. Only `denials.clear` accepts and requires exactly one of `source` (one IP address) or `all: true`.
 

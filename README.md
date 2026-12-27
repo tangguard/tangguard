@@ -30,6 +30,8 @@ Choose unattended recovery or [manual approval](docs/specifications/administrati
 The first protected attempt returns 403. Approving a request permits a
 later matching retry, by default once within 120 seconds. Source addresses
 are constraints, not device identities: clients behind NAT can share an IP.
+Use [`tangguardctl history`](docs/specifications/administration.md#operational-history)
+to review recent decisions and recovery outcomes.
 External backends and Home Assistant are [planned](ROADMAP.md).
 
 ## When to use TangGuard

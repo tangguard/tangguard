@@ -89,6 +89,15 @@ func TestHistoryRetention(t *testing.T) {
 	if err := s.prepareHistory(f.History); err != nil {
 		t.Fatal(err)
 	}
+	status := s.HistoryStatus()
+	if status.Recording != "ok" || status.HistoryUsage == nil || status.RetainedEvents != 10 ||
+		status.RetainedBytes != budget || status.MaxBytes != budget {
+		t.Fatal(status)
+	}
+	page, err := s.LocalHistory(t.Context(), HistoryRequest{Name: a.Name, Limit: 2})
+	if err != nil || len(page.Events) != 2 || page.Events[0].ID != 149 || page.Events[1].ID != 148 {
+		t.Fatal(page, err)
+	}
 	zero := int64(0)
 	p, err := s.History(a.ID, &zero, 2)
 	if err != nil || p.DiscardedThrough != 140 || p.RetainedBytes != budget || len(p.Events) != 2 || p.Events[0].ID != 141 || p.Events[1].ID != 142 {
@@ -178,6 +187,15 @@ func TestHistorySurvivesPurge(t *testing.T) {
 	p, err = s.History(d.ID, nil, 10)
 	if err != nil || len(p.Events) == 0 || p.Events[0].DeviceName != d.Name {
 		t.Fatal(p, err)
+	}
+	current, err := s.LocalHistory(t.Context(), HistoryRequest{Name: d.Name, Limit: 20})
+	if err != nil || current.Events == nil || len(current.Events) != 0 {
+		t.Fatal("name reuse exposed prior registration", current, err)
+	}
+	old, err := s.LocalHistory(t.Context(), HistoryRequest{DeviceID: d.ID, Limit: 1})
+	if err != nil || len(old.Events) != 1 || old.Events[0].CurrentName != nil ||
+		old.Events[0].Status != "deleted" || old.Events[0].DeviceName != d.Name {
+		t.Fatal(old, err)
 	}
 	if _, err := s.Snapshot(true); err != nil {
 		t.Fatal(err)

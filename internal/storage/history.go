@@ -102,12 +102,13 @@ func historyMetadata(conn *sql.Conn, device string) (HistoryPage, error) {
 	return p, nil
 }
 
-func readHistoryEvent(rows *sql.Rows) (HistoryEvent, int64, error) {
+func readHistoryEvent(rows *sql.Rows, extra ...any) (HistoryEvent, int64, error) {
 	var id, size int64
 	var device string
 	var data []byte
 	var e HistoryEvent
-	if rows.Scan(&id, &device, &data, &size) != nil || size != int64(len(data)) ||
+	fields := []any{&id, &device, &data, &size}
+	if rows.Scan(append(fields, extra...)...) != nil || size != int64(len(data)) ||
 		json.Unmarshal(data, &e) != nil || !e.valid() || e.ID != id || e.DeviceID != device {
 		return HistoryEvent{}, 0, ErrInvalid
 	}
@@ -156,7 +157,7 @@ func validHistory(conn *sql.Conn) bool {
 // first; replay uses an exclusive cursor, including zero, oldest first.
 // The backend layer must check current scope and project only public fields.
 func (s *Store) History(device string, after *int64, limit int) (HistoryPage, error) {
-	if limit < 1 || limit > 1000 || device != "" && !encoded(device, 16) {
+	if limit < 1 || limit > MaxHistoryLimit || device != "" && !encoded(device, 16) {
 		return HistoryPage{}, ErrRequest
 	}
 	s.mu.Lock()

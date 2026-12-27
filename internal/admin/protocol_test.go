@@ -148,6 +148,33 @@ func TestDaemonLifecycle(t *testing.T) {
 	if _, err := DeviceQuery(sock, storage.Request{Action: "rename", Name: "test", NewName: "changed", Pin: "wrong"}); err != storage.ErrPin {
 		t.Fatal(err)
 	}
+	filter := storage.HistoryRequest{Name: "test", Limit: 20}
+	empty, err := HistoryQuery(sock, filter)
+	if err != nil || len(empty.History.Events) != 0 {
+		t.Fatal(empty, err)
+	}
+	id := reply.Devices[0].ID
+	if err := store.RecordHistory(storage.HistoryEvent{DeviceID: id, DeviceName: "former", Kind: "requests.denied",
+		OccurredAt: time.Now().UTC(), Source: "192.0.2.1", Origin: "local"}); err != nil {
+		t.Fatal(err)
+	}
+	page, err := HistoryQuery(sock, filter)
+	if err != nil || len(page.History.Events) != 1 || page.History.StreamID != empty.History.StreamID {
+		t.Fatal(page, err)
+	}
+	event := page.History.Events[0]
+	if event.CurrentName == nil || *event.CurrentName != "test" || event.DeviceName != "former" || event.Status != "disabled" {
+		t.Fatal(event)
+	}
+	filter.Name = "former"
+	if _, err := HistoryQuery(sock, filter); err != storage.ErrNotFound {
+		t.Fatal(err)
+	}
+	status, err := Query(sock, Status)
+	if err != nil || status.HistoryStatus == nil || status.HistoryStatus.HistoryUsage == nil ||
+		status.HistoryStatus.RetainedEvents != 1 || status.Storage.Revision != 1 {
+		t.Fatal(status, err)
+	}
 	if err := os.WriteFile(cfg, []byte("private-canary: rejected"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -235,6 +262,16 @@ func TestSocketOwnership(t *testing.T) {
 }
 
 func TestExactRequests(t *testing.T) {
+	for _, raw := range []string{`{"limit":0}`, `{"limit":1001}`, `{"limit":1,"limit":2}`,
+		`{"name":"test","device_id":"AAAAAAAAAAAAAAAAAAAAAA","limit":1}`, `{"action":"disable","limit":1}`} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest("POST", history, strings.NewReader(raw))
+		req.Header.Set("Content-Type", "application/json")
+		handler{}.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
+			t.Fatal(raw, w.Code)
+		}
+	}
 	for _, tc := range []struct{ method, path, body string }{
 		{"GET", "/v2/status", ""}, {"GET", "/v1/status?a=b", ""}, {"GET", "/v1/%73tatus", ""},
 		{"POST", Status, ""}, {"GET", Check, "secret-canary"},

@@ -22,23 +22,27 @@ import (
 )
 
 const (
-	Status              = "/v1/status"
-	Inspect             = "/v1/storage/inspect"
-	Check               = "/v1/storage/check"
-	ConfigCheck         = "/v1/config/check"
-	devices             = "/v1/devices"
-	protocolVersion     = 1
-	deviceResponseLimit = 8 << 20
+	Status               = "/v1/status"
+	Inspect              = "/v1/storage/inspect"
+	Check                = "/v1/storage/check"
+	ConfigCheck          = "/v1/config/check"
+	devices              = "/v1/devices"
+	history              = "/v1/history"
+	historyResponseLimit = 2 << 20
+	protocolVersion      = 1
+	deviceResponseLimit  = 8 << 20
 )
 
 type Response struct {
-	Version       int              `json:"protocol_version"`
-	Storage       storage.Info     `json:"storage"`
-	SQLite        string           `json:"sqlite_version"`
-	RecoveryReady bool             `json:"recovery_ready"`
-	Error         string           `json:"error,omitempty"`
-	Devices       []storage.Device `json:"devices,omitempty"`
-	Changed       bool             `json:"changed,omitempty"`
+	Version       int                    `json:"protocol_version"`
+	Storage       storage.Info           `json:"storage"`
+	SQLite        string                 `json:"sqlite_version"`
+	RecoveryReady bool                   `json:"recovery_ready"`
+	Error         string                 `json:"error,omitempty"`
+	Devices       []storage.Device       `json:"devices,omitempty"`
+	Changed       bool                   `json:"changed,omitempty"`
+	History       *storage.LocalHistory  `json:"history,omitempty"`
+	HistoryStatus *storage.HistoryStatus `json:"history_status,omitempty"`
 }
 
 type handler struct {
@@ -49,8 +53,8 @@ type handler struct {
 }
 
 func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.RequestURI == devices && r.Method == http.MethodPost {
-		h.device(w, r)
+	if (r.RequestURI == devices || r.RequestURI == history) && r.Method == http.MethodPost {
+		h.post(w, r)
 		return
 	}
 	if r.Method != http.MethodGet || r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
@@ -75,6 +79,9 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	} else {
 		res.Storage = info
 		res.RecoveryReady = true
+		if r.RequestURI == Status {
+			res.HistoryStatus = h.store.HistoryStatus()
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
@@ -95,20 +102,29 @@ func (h handler) validConfig(path string) bool {
 	return h.store.ValidateConfig(f) == nil
 }
 
-func (h handler) device(w http.ResponseWriter, r *http.Request) {
+func (h handler) post(w http.ResponseWriter, r *http.Request) {
 	var req storage.Request
+	var filter storage.HistoryRequest
+	var target any = &req
+	if r.RequestURI == history {
+		target = &filter
+	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 4097))
-	if err != nil || len(raw) > 4096 || r.Header.Get("Content-Type") != "application/json" || json.Unmarshal(raw, &req) != nil {
+	if err != nil || len(raw) > 4096 || r.Header.Get("Content-Type") != "application/json" || json.Unmarshal(raw, target) != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	canonical, _ := json.Marshal(req)
-	if !bytes.Equal(raw, canonical) {
+	canonical, _ := json.Marshal(target)
+	if !bytes.Equal(raw, canonical) || r.RequestURI == history && !filter.Valid() {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	res := Response{Version: protocolVersion, SQLite: sqlite.Version()}
-	res.Devices, res.Changed, err = h.store.Devices(r.Context(), h.active, req)
+	if r.RequestURI == history {
+		res.History, err = h.store.LocalHistory(r.Context(), filter)
+	} else {
+		res.Devices, res.Changed, err = h.store.Devices(r.Context(), h.active, req)
+	}
 	if err == nil && res.Changed && (req.Action == "requests.approve" || req.Action == "requests.deny") {
 		x := res.Devices[0].Requests[0]
 		h.logger.Info("local recovery decision", "origin", "local", "device", req.Name,
@@ -205,6 +221,24 @@ func Query(socket, endpoint string) (Response, error) {
 	return query(socket, endpoint, nil)
 }
 
+func HistoryQuery(socket string, filter storage.HistoryRequest) (Response, error) {
+	if !filter.Valid() {
+		return Response{}, storage.ErrRequest
+	}
+	raw, err := json.Marshal(filter)
+	if err != nil {
+		return Response{}, storage.ErrRequest
+	}
+	res, err := query(socket, history, raw)
+	if err != nil {
+		return Response{}, err
+	}
+	if !res.History.ValidFor(filter) {
+		return Response{}, ErrProtocol
+	}
+	return res, nil
+}
+
 func DeviceQuery(socket string, req storage.Request) (Response, error) {
 	if !req.Valid() {
 		return Response{}, storage.ErrRequest
@@ -256,6 +290,9 @@ func query(socket, endpoint string, body []byte) (Response, error) {
 	var limit int64 = 4096
 	if body != nil {
 		limit = deviceResponseLimit
+		if endpoint == history {
+			limit = historyResponseLimit
+		}
 		resp, err = client.Post("http://admin"+endpoint, "application/json", bytes.NewReader(body))
 	} else {
 		resp, err = client.Get("http://admin" + endpoint)
@@ -275,8 +312,11 @@ func query(socket, endpoint string, body []byte) (Response, error) {
 	if err != nil || !bytes.Equal(raw, append(canonical, '\n')) {
 		return Response{}, ErrProtocol
 	}
+	if result.History != nil && endpoint != history || result.HistoryStatus != nil && endpoint != Status {
+		return Response{}, ErrProtocol
+	}
 	switch {
-	case endpoint == devices && resp.StatusCode == http.StatusUnprocessableEntity:
+	case (endpoint == devices || endpoint == history) && resp.StatusCode == http.StatusUnprocessableEntity:
 		for _, e := range []error{storage.ErrRequestStale, storage.ErrRequestLimit, storage.ErrDenialLimit, storage.ErrLegacyDenial, storage.ErrEnabled, storage.ErrPending, storage.ErrMissingAck, storage.ErrStale, storage.ErrRequest, storage.ErrDisabled, storage.ErrConflict, storage.ErrKeys, storage.ErrNotFound, storage.ErrConfig, storage.ErrPin, storage.ErrInvalid, storage.ErrUnsafe, storage.ErrWrite, storage.ErrMissing, storage.ErrUncertain} {
 			if result.Error == e.Error() {
 				return Response{}, e

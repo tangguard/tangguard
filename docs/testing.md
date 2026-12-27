@@ -124,6 +124,12 @@ during history commit after the last debit. `./scripts/test-worker`
 also interrupts after a real confined Tang response, before recording it.
 Neither interruption may refund a permit or synthesize success.
 
+[Local history tests](../internal/storage/history_test.go) cover selection
+after purge and name reuse, bounded reads and usage after eviction.
+`./scripts/dev runtime-check` compares the CLI's default page with status,
+checks the recovery listener rejects the administration route and verifies
+the protected event sequence across restart with disposable Clevis clients.
+
 Full [ADR-0045](decisions/0045-observer-history.md) qualification targets:
 
 - **Storage and CLI:** migrate a populated schema 8 store. Compare every

@@ -46,6 +46,7 @@ func storageCommand(action string, opts storageOptions, out, diag io.Writer) int
 	pinned := pin != ""
 	engine := sqlite.Version()
 	var recoveryReady bool
+	var history *storage.HistoryStatus
 	var info storage.Info
 	var changed bool
 	var err error
@@ -101,6 +102,7 @@ func storageCommand(action string, opts storageOptions, out, diag io.Writer) int
 			err = storage.ErrPin
 		}
 		info, engine, recoveryReady, pinned = reply.Storage, reply.SQLite, reply.RecoveryReady, true
+		history = reply.HistoryStatus
 	}
 	if err != nil {
 		if jsonOutput {
@@ -125,14 +127,21 @@ func storageCommand(action string, opts storageOptions, out, diag io.Writer) int
 	if action == "status" || action == "config-check" {
 		if jsonOutput {
 			err = json.NewEncoder(out).Encode(struct {
-				Schema        int    `json:"schema_version"`
-				InstanceID    string `json:"instance_id"`
-				AdminReady    bool   `json:"admin_ready"`
-				RecoveryReady bool   `json:"recovery_ready"`
-				ConfigChecked bool   `json:"config_checked"`
-			}{1, info.InstanceID, true, recoveryReady, action == "config-check"})
+				Schema        int                    `json:"schema_version"`
+				InstanceID    string                 `json:"instance_id"`
+				AdminReady    bool                   `json:"admin_ready"`
+				RecoveryReady bool                   `json:"recovery_ready"`
+				ConfigChecked bool                   `json:"config_checked"`
+				History       *storage.HistoryStatus `json:"history,omitempty"`
+			}{1, info.InstanceID, true, recoveryReady, action == "config-check", history})
 		} else {
 			_, err = fmt.Fprintf(out, "Instance ID: %s\nAdministration ready: true\nRecovery ready: %t\nConfiguration checked: %t\n", info.InstanceID, recoveryReady, action == "config-check")
+			if err == nil && history != nil {
+				_, err = fmt.Fprintf(out, "History recording: %s\n", history.Recording)
+				if err == nil && history.HistoryUsage != nil {
+					_, err = fmt.Fprintf(out, "History retained: %d events, %d of %d bytes\n", history.RetainedEvents, history.RetainedBytes, history.MaxBytes)
+				}
+			}
 		}
 	} else if jsonOutput {
 		err = json.NewEncoder(out).Encode(struct {
