@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -34,16 +35,18 @@ var (
 )
 
 type Store struct {
-	authorization *Authorization
-	workers       admission
-	mu            sync.Mutex
-	dir           string
-	lock          *os.File
-	file          os.FileInfo
-	devicesDir    os.FileInfo
-	conn          *sql.Conn
-	info          Info
-	historyLimit  int64
+	authorization   *Authorization
+	workers         admission
+	mu              sync.Mutex
+	dir             string
+	lock            *os.File
+	file            os.FileInfo
+	devicesDir      os.FileInfo
+	conn            *sql.Conn
+	info            Info
+	historyLimit    int64
+	historyLogger   *slog.Logger
+	historyDegraded bool
 }
 
 func (s *Store) Info() Info {

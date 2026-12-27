@@ -31,6 +31,8 @@ const (
 
 type lease struct {
 	id     string
+	name   string
+	source string
 	class  traffic
 	ctx    context.Context
 	fd     *os.File
@@ -128,8 +130,11 @@ func (s *Store) Exchange(ctx context.Context, f config.File, id string, source n
 	if err != nil {
 		return worker.Response{}, err
 	}
-	defer s.workers.release(l)
-	return p.Run(l.ctx, l.fd)
+	response, err := p.Run(l.ctx, l.fd)
+	if failure := s.finishExchange(l, response.Status, err); failure != nil {
+		return worker.Response{}, failure
+	}
+	return response, err
 }
 
 func (s *Store) admit(ctx context.Context, f config.File, id string, source netip.Addr, p worker.Prepared) (*lease, error) {
@@ -201,6 +206,7 @@ func (s *Store) pin(ctx context.Context, d Device, source netip.Addr, a config.A
 	if err != nil {
 		return nil, err
 	}
+	l.name, l.source = d.Name, source.String()
 	l.fd, err = s.openGeneration(d)
 	if err == nil {
 		err = l.ctx.Err()

@@ -47,7 +47,8 @@ across the database and all referenced generations.
 ## Operational history (schema 9)
 
 The [storage layer](../../internal/storage/history.go) implements the
-stream, retention and bounded reads. Live event producers, operator
+stream, retention and bounded reads. The [recorder](../../internal/storage/recording.go)
+captures committed request changes and recovery outcomes. Operator
 commands and remote delivery follow separately under
 [TG-019](https://github.com/tangguard/tangguard/issues/155) and TG-009.
 
@@ -95,6 +96,18 @@ progress but is not final consumption. Exclude advertisements, pending
 403s, repeated denied traffic and rejected probes. Never infer a worker
 outcome from a debit, absent response or interrupted operation.
 
+`origin` distinguishes `local` and `backend` decisions without naming
+an actor. `permits` counts the remaining allowance on approval, revocation
+or grant expiry, and the total spent on final consumption. A denial
+retained across a policy edit is not a new decision. Clearing a legacy
+device-wide denial is not an exact-IP event.
+
+For admitted POSTs, record a validated Tang 200 as success, and a Tang
+error status, worker timeout or known worker failure as failure. Client
+cancellation or administrative interruption without a result produces
+no outcome. Use the registration name at worker completion. A success
+does not prove client receipt, a volume unlock or a completed boot.
+
 ### Retention and failure boundaries
 
 Charge each row its deterministic compact UTF-8 event representation
@@ -125,6 +138,14 @@ events. A crash or unwritable store can prevent even a gap marker; do
 not promise a complete audit from this stream. A failed rollback,
 uncertain commit or unhealthy shared store still triggers existing
 storage safeguards. A separate table is not a separate failure domain.
+
+The daemon stages request facts with the authorization batch, including
+startup reconciliation, shared checkpoints and device edits. After the
+outer commit, write them under the same store lock in separate transactions
+of at most 128 events. Release a completed worker's reservation before
+taking that lock so a concurrent drain can finish. On recording failure
+the daemon logs one warning per store lifetime and continues attempting
+new events. It does not reconstruct missing rows after restart.
 
 Plan `tangguardctl history [DEVICE]` with `--limit` (default 20, maximum
 1,000), `--wide` and `--json`. Resolve a name to its current immutable

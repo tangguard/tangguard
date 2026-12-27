@@ -54,6 +54,7 @@ func changedOne(result sql.Result) error {
 type batchWriter struct {
 	tx               *sql.Tx
 	header, activity *sql.Stmt
+	events           []HistoryEvent
 }
 
 func (w *batchWriter) writeBatch(id string, b auth.Batch, clock auth.Clock, legacy bool) error {
@@ -67,6 +68,8 @@ func (w *batchWriter) writeBatch(id string, b auth.Batch, clock auth.Clock, lega
 			}
 		} else if err := writeInteraction(w.tx, id, c, clock, legacy); err != nil {
 			return err
+		} else if !legacy {
+			w.capture(id, c, clock.UTC)
 		}
 	}
 	return nil

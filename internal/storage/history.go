@@ -220,13 +220,16 @@ func (s *Store) RotateHistoryStream(expected int64) error {
 func (s *Store) RecordHistory(e HistoryEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if e.ID != 0 {
+	if e.ID != 0 || e.DeviceName == "" {
 		return ErrRequest
 	}
 	if s.historyLimit == 0 {
 		return ErrConfig
 	}
-	_, err := s.writeHistory(s.historyLimit, &e)
+	_, err := s.writeHistory(s.historyLimit, []HistoryEvent{e})
+	if err == ErrUncertain && s.conn != nil {
+		return s.poison()
+	}
 	return err
 }
 
@@ -241,6 +244,9 @@ func (s *Store) prepareHistory(h config.History) error {
 	}
 	for p.RetainedBytes > limit {
 		p.RetainedBytes, err = s.writeHistory(limit, nil)
+		if err == ErrUncertain {
+			return s.poison()
+		}
 		if err != nil {
 			return err
 		}
@@ -249,9 +255,9 @@ func (s *Store) prepareHistory(h config.History) error {
 	return nil
 }
 
-// Startup shrink may span transactions. A single append fits in one
-// bounded eviction batch because every canonical envelope exceeds 32 bytes.
-func (s *Store) writeHistory(limit int64, e *HistoryEvent) (int64, error) {
+// A nil batch performs one startup shrink step. Leave retirement to the
+// caller: a debit may still hold a reservation which poison would drain.
+func (s *Store) writeHistory(limit int64, events []HistoryEvent) (int64, error) {
 	if s.conn == nil {
 		return 0, ErrUncertain
 	}
@@ -259,15 +265,33 @@ func (s *Store) writeHistory(limit int64, e *HistoryEvent) (int64, error) {
 	if err != nil {
 		return 0, ErrWrite
 	}
-	size, err := appendAndTrim(tx, limit, e)
+	var size int64
+	if events == nil {
+		size, err = appendAndTrim(tx, limit, nil)
+	}
+	for i := range events {
+		e := &events[i]
+		if e.DeviceName == "" {
+			if i > 0 && events[i-1].DeviceID == e.DeviceID {
+				e.DeviceName = events[i-1].DeviceName
+			} else if err = tx.QueryRow("SELECT name FROM devices WHERE id=?", e.DeviceID).Scan(&e.DeviceName); err != nil {
+				err = ErrWrite
+				break
+			}
+		}
+		size, err = appendAndTrim(tx, limit, e)
+		if err != nil {
+			break
+		}
+	}
 	if err != nil {
 		if tx.Rollback() != nil {
-			return 0, s.poison()
+			return 0, ErrUncertain
 		}
 		return 0, err
 	}
 	if tx.Commit() != nil {
-		return 0, s.poison()
+		return 0, ErrUncertain
 	}
 	return size, nil
 }

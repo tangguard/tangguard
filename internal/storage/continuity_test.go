@@ -42,6 +42,9 @@ func crashNow() {
 // operation returns. Never close the store or run its shutdown flush.
 func crashWriter(t *testing.T, op string) {
 	l := reopenFixture(t, os.Getenv("TG_CRASH_DATA"), os.Getenv("TG_CRASH_PIN"), 2)
+	if err := l.s.prepareHistory(l.f.History); err != nil {
+		t.Fatal(err)
+	}
 	l.start()
 	l.env.Session = "original"
 	l.do(auth.Observe)
@@ -53,12 +56,12 @@ func crashWriter(t *testing.T, op string) {
 		}
 	}
 	switch op {
-	case "debit", "final", "response", "disable", "reverse":
+	case "debit", "final", "history", "response", "disable", "reverse":
 		l.do(auth.Approve)
 		if op == "reverse" {
 			l.do(auth.Present)
 		}
-		if op == "final" || op == "response" {
+		if op == "final" || op == "history" || op == "response" {
 			held, err := l.admit(t.Context())
 			if err != nil {
 				t.Fatal(err)
@@ -69,9 +72,14 @@ func crashWriter(t *testing.T, op string) {
 		l.advance(30 * time.Second)
 		l.do(auth.Observe)
 	}
-	if os.Getenv("TG_CRASH_BEFORE") == "yes" {
+	if os.Getenv("TG_CRASH_BEFORE") == "yes" || op == "history" {
 		if err := l.s.conn.Raw(func(driver any) error {
+			commits := 0
 			driver.(*sqlite3.SQLiteConn).RegisterCommitHook(func() int {
+				commits++
+				if op == "history" && commits == 1 {
+					return 0 // allow final debit, interrupt the separate history commit
+				}
 				crashNow()
 				return 1
 			})
@@ -97,7 +105,7 @@ func crashWriter(t *testing.T, op string) {
 		}
 	case "dirty":
 		// Interrupt between matching activity and its next checkpoint.
-	case "debit", "final", "response":
+	case "debit", "final", "history", "response":
 		if op == "response" {
 			dir := filepath.Join(l.s.dir, "devices", l.d.ID, "generations", l.d.Generation)
 			body, err := runJOSE(t.Context(), dir, "jwk", "pub", "-i", "ECMR.jwk")
@@ -119,7 +127,7 @@ func crashWriter(t *testing.T, op string) {
 	default:
 		t.Fatal(op)
 	}
-	if os.Getenv("TG_CRASH_BEFORE") == "yes" {
+	if os.Getenv("TG_CRASH_BEFORE") == "yes" || op == "history" {
 		t.Fatal("missed commit hook")
 	}
 	crashNow()
@@ -130,13 +138,13 @@ func TestAuthorizationCrash(t *testing.T) {
 		crashWriter(t, op)
 		return
 	}
-	ops := []string{"dispatch", "ack", "approve", "deny", "reverse", "debit", "final", "disable", "checkpoint", "dirty"}
+	ops := []string{"dispatch", "ack", "approve", "deny", "reverse", "debit", "final", "history", "disable", "checkpoint", "dirty"}
 	if os.Getenv("TG_WORKER_FIXTURE") == "1" {
 		ops = append(ops, "response")
 	}
 	for _, op := range ops {
 		for _, point := range []string{"before", "after"} {
-			if (op == "dirty" || op == "response") && point == "before" {
+			if (op == "dirty" || op == "response" || op == "history") && point == "before" {
 				continue
 			}
 			t.Run(op+"/"+point, func(t *testing.T) {
@@ -158,7 +166,12 @@ func TestAuthorizationCrash(t *testing.T) {
 				l := reopenFixture(t, dir, info.InstanceID, 2)
 				l.env.Clock.UTC = l.env.Clock.UTC.Add(45 * time.Second)
 				l.start()
-				if after && (op == "final" || op == "response") {
+				if after && (op == "final" || op == "history" || op == "response") {
+					if op == "history" {
+						expectHistory(t, l.s, "requests.created", "requests.approved")
+					} else {
+						expectHistory(t, l.s, "requests.created", "requests.approved", "requests.consumed")
+					}
 					l.env.Session = "replacement"
 					l.refuse(t.Context(), ErrDenied)
 					last, ok, err := l.a.Latest(l.d.ID, "home")

@@ -363,13 +363,14 @@ func (s *Store) Prepare(f config.File) error {
 	if err := s.ValidateConfig(f); err != nil {
 		return err
 	}
+	// Startup reconciliation may itself expire or revoke live work.
+	if err := s.prepareHistory(f.History); err != nil {
+		return err
+	}
 	if err := s.prepareLocal(f); err != nil {
 		return err
 	}
-	if err := s.resumePurges(); err != nil {
-		return err
-	}
-	return s.prepareHistory(f.History)
+	return s.resumePurges()
 }
 
 // Unregistered trees remain isolated and cause a visible health failure.

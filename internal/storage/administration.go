@@ -146,6 +146,17 @@ func (s *Store) changeDevice(ctx context.Context, f config.File, ds []Device, d 
 	if err != nil {
 		return nil, false, err
 	}
+	if before.Name != d.Name {
+		// Renames don't drain workers. Keep the name at completion, even
+		// if the device is purged before the outcome acquires Store.mu.
+		s.workers.mu.Lock()
+		for l := range s.workers.active {
+			if l.id == d.ID {
+				l.name = d.Name
+			}
+		}
+		s.workers.mu.Unlock()
+	}
 	return []Device{*d}, true, nil
 }
 
@@ -168,17 +179,22 @@ func (s *Store) editInteraction(event Event, e auth.Event, r auth.Record, denial
 		event.Reason += fmt.Sprintf(".denials%d", denials)
 	}
 	var attempted bool
+	var w batchWriter
 	err := s.update(s.info.Revision, event, func(tx *sql.Tx) error {
 		if err := edit(tx); err != nil {
 			return err
 		}
-		a.outer = &batchWriter{tx: tx}
+		w.tx = tx
+		a.outer = &w
 		defer func() { a.outer = nil }()
 		attempted = true
 		_, err := a.apply(id, e, expected)
 		return err
 	})
 	if err != nil && attempted && s.conn != nil {
+		return s.poison()
+	}
+	if err == nil && s.recordFacts(w.events) != nil {
 		return s.poison()
 	}
 	return err

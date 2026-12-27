@@ -247,7 +247,6 @@ func (a *Authorization) latest(id, backend string) (Summary, bool, error) {
 
 func (a *Authorization) persist(id string, b auth.Batch, clock auth.Clock, legacy bool) error {
 	s := a.store
-	write := func(tx *sql.Tx) error { return (&batchWriter{tx: tx}).writeBatch(id, b, clock, legacy) }
 	if a.outer != nil {
 		for _, c := range b.Changes {
 			switch c.Op {
@@ -261,16 +260,27 @@ func (a *Authorization) persist(id string, b auth.Batch, clock auth.Clock, legac
 	if err := s.checkPath(); err != nil {
 		return err
 	}
+	var w batchWriter
+	write := func(tx *sql.Tx) error {
+		w.tx = tx
+		return w.writeBatch(id, b, clock, legacy)
+	}
+	audit := func(ev Event) error {
+		if err := s.update(s.info.Revision, ev, write); err != nil {
+			return err
+		}
+		return s.recordFacts(w.events)
+	}
 	for _, c := range b.Changes {
 		if c.Op == auth.LocalApprove || c.Op == auth.LocalDeny {
 			ev := deviceEvent("approval."+string(c.Op), id, a.localComment)
 			ev.Reason = "local"
-			return s.update(s.info.Revision, ev, write)
+			return audit(ev)
 		}
 		if c.Op == auth.Deny || c.Op == auth.Clear || (c.Op == auth.Approve && c.Before.Phase == auth.Denied) {
 			ev := deviceEvent("approval."+string(c.Op), id, nil)
 			ev.Reason = "backend"
-			return s.update(s.info.Revision, ev, write)
+			return audit(ev)
 		}
 	}
 	tx, err := s.conn.BeginTx(context.Background(), nil)
@@ -281,7 +291,10 @@ func (a *Authorization) persist(id string, b auth.Batch, clock auth.Clock, legac
 	if err := write(tx); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return s.recordFacts(w.events)
 }
 
 // Flush is also the barrier for coordinated backups. A batch advances
@@ -317,6 +330,9 @@ func (a *Authorization) flush() error {
 		}
 	}
 	if tx.Commit() != nil {
+		return s.poison()
+	}
+	if err := s.recordFacts(a.outer.events); err != nil {
 		return s.poison()
 	}
 	return nil
