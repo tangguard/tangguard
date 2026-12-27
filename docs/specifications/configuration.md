@@ -126,7 +126,7 @@ mapping of strict booleans, all defaulting to `false`:
 
 | Flag | Effect | Constraint |
 |---|---|---|
-| `observe` | Synchronize visible inventory and receive live and retained recovery and request events | Either approval mode |
+| `observe` | Synchronize visible inventory, receive [read-only Tang key advisories](../decisions/0047-observer-key-maintenance.md) and access live and retained recovery and request events | Either approval mode |
 | `respond` | Review requests, approve, deny and reverse this backend's decisions | Requires `approval.mode: required` |
 | `allow_override` | Also reverse decisions by other responders or the local CLI | Requires `respond: true` |
 

@@ -30,7 +30,15 @@ Repeat [RFC-003](../experiments/RFC-003/README.md) with the actual listener and 
 
 ## Maintenance and restored credentials
 
-Use a fake clock immediately before and at the warning, due and historical review dates. Compare `device list`, `device inspect`, `device keys list`, their JSON and scoped status for protected and unattended policies. Verify default and custom intervals, opt-out, invalid durations, unknown dates, rename, policy changes, restored timestamps and overlapping generations. No warning changes successful exit codes, mutates inventory or blocks recovery. Reject status outside `device.read` scope.
+Use a fake clock immediately before and at the warning, due and historical review dates. Compare `device list`, `device inspect`, `device keys list`, their JSON and scoped status for protected and unattended policies. Verify default and custom intervals, opt-out, invalid durations, unknown dates, rename, policy changes, restored timestamps and overlapping generations. No warning changes successful exit codes, mutates inventory or blocks recovery.
+
+For [ADR-0047](decisions/0047-observer-key-maintenance.md), give one backend
+observation on A and response with override on B. Require only A's status
+after readiness, including with a matching inventory tag and no event
+subscription. Advance across a warning boundary without recovery traffic.
+Check the tag and cursor stay unchanged. Remove observation with an update
+queued: discard it and withdraw status. Check that neither an approval
+message nor an unauthorized error discloses B's maintenance schedule.
 
 Exercise [RFC-005](https://github.com/tangguard/home-assistant/issues/1) with a restored backend, duplicate and disconnected originals, retired pins and partial renewals. Confirm no prior decision can be replayed and no cross-installation cleanup occurs.
 
