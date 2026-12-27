@@ -123,6 +123,9 @@ func TestHistoryRecordingGap(t *testing.T) {
 		t.Fatal("permit refunded", err)
 	}
 	expectHistory(t, s, "requests.created", "requests.created")
+	if got := s.HistoryStatus(); got.Recording != "degraded" || got.HistoryUsage == nil || got.RetainedEvents != 2 {
+		t.Fatal("lost gap diagnostic", got)
+	}
 }
 
 func TestHistoryUnattended(t *testing.T) {

@@ -211,6 +211,16 @@ else
 fi
 interop create
 interop manual
+inside tangguardctl status --json >"$lab/status"
+inside tangguardctl history --json | python3 -c '
+import json,sys
+page = json.load(sys.stdin)
+assert page["schema_version"] == 1 and page["stream_id"] and page["instance_id"]
+events = page["events"]
+h = json.load(open(sys.argv[1]))["history"]
+assert h["recording"] == "ok" and 0 < h["retained_bytes"] <= h["max_bytes"]
+assert len(events) == min(20, h["retained_events"]) and len(events) >= 3
+assert all(a["event_id"] > b["event_id"] for a,b in zip(events,events[1:]))' "$lab/status"
 "$engine" logs "$name" >"$lab/daemon.log" 2>&1
 grep -q '"origin":"local".*"decision":"denied"' "$lab/daemon.log"
 grep -q '"origin":"local".*"decision":"approved"' "$lab/daemon.log"
@@ -231,6 +241,7 @@ kid=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["exchange_
 test "$(probe "/d/$id/rec/$kid" -H 'Content-Type: application/jwk+json' -d '{}')" = 400
 test "$(probe "/d/$id//adv")" = 404
 test "$(probe /v1/status)" = 404
+test "$(probe /v1/history)" = 404
 inside tangguardctl device set alpha --enabled false >/dev/null
 interop disabled
 test "$(probe "/d/$id/adv")" = 403
@@ -245,6 +256,15 @@ stop
 start
 interop restart
 interop manual-resume
+inside tangguardctl history manual --wide --limit 3 | grep -Fq 'requests.consumed'
+inside tangguardctl history manual --json | python3 -c '
+import json,sys
+events = json.load(sys.stdin)["events"]
+assert [e["event"] for e in events] == ["requests.created", "recovery.succeeded",
+    "requests.consumed", "requests.approved", "requests.denied", "requests.created"]
+assert all(e["current_name"] == "manual" and e["device_status"] == "enabled" for e in events)
+assert events[1]["mode"] == "required" and events[3]["origin"] == "local"
+assert "fixture" not in json.dumps(events)'
 stop
 cp "$lab/instance.env" "$lab/saved.env"
 printf 'TANGGUARD_INSTANCE_ID=%s\n' "$pin" >"$lab/instance.env"

@@ -48,9 +48,9 @@ across the database and all referenced generations.
 
 The [storage layer](../../internal/storage/history.go) implements the
 stream, retention and bounded reads. The [recorder](../../internal/storage/recording.go)
-captures committed request changes and recovery outcomes. Operator
-commands and remote delivery follow separately under
-[TG-019](https://github.com/tangguard/tangguard/issues/155) and TG-009.
+captures committed request changes and recovery outcomes. The
+[local CLI](administration.md#operational-history) reads through the
+administration socket. Remote delivery follows separately under TG-009.
 
 [ADR-0045](../decisions/0045-observer-history.md) keeps permanent audit
 records separate from `operational_events`. Migrate transactionally under
@@ -147,7 +147,7 @@ taking that lock so a concurrent drain can finish. On recording failure
 the daemon logs one warning per store lifetime and continues attempting
 new events. It does not reconstruct missing rows after restart.
 
-Plan `tangguardctl history [DEVICE]` with `--limit` (default 20, maximum
+Use `tangguardctl history [DEVICE]` with `--limit` (default 20, maximum
 1,000), `--wide` and `--json`. Resolve a name to its current immutable
 registration. Alternatively `--device-id` selects a specific registration
 even after purge. Show newest first with UTC timestamps, annotate renames,

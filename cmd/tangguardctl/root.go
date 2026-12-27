@@ -101,7 +101,7 @@ func (v strictValue) Set(s string) error {
 	if v.flag.Changed && v.flag.Name != "allow-source" {
 		return errUsage
 	}
-	if s == "" || s == "-h" || strings.HasPrefix(s, "--") && v.flag.Name != "confirm-device-id" {
+	if s == "" || s == "-h" || strings.HasPrefix(s, "--") && v.flag.Name != "confirm-device-id" && v.flag.Name != "device-id" {
 		return errUsage
 	}
 	if s == "--help" || v.flag.Name == "socket" && !filepath.IsAbs(s) {
@@ -201,9 +201,9 @@ func newRoot() *cobra.Command {
 	store.AddCommand(newStorageCommand("inspect", "inspect", "Show installation identity and schema"),
 		newStorageCommand("check", "check", "Check storage integrity"))
 	addGroup(root, "start", "Getting started:",
-		newStorageCommand("status", "status", "Show server health and recovery readiness"),
+		newStorageCommand("status", "status", "Show server readiness and operational history usage"),
 		newStorageCommand("init", "init", "Initialize an installation and generate deployment files"))
-	addGroup(root, "admin", "Administration:", cfg, store, newDeviceCommand(deviceCommand, purgeCommand))
+	addGroup(root, "admin", "Administration:", cfg, store, newDeviceCommand(deviceCommand, purgeCommand), newHistoryCommand())
 	addGroup(root, "info", "Additional commands:", v)
 	root.SetHelpCommandGroupID("info")
 	root.SetCompletionCommandGroupID("info")

@@ -26,10 +26,14 @@ commands below. For Compose use `docker compose exec tangguard tangguardctl`.
     device requests list demo
     device requests approve demo REQUEST_ID
     device requests deny demo REQUEST_ID
+    history demo --wide
 
 Replace the example address with the verified client address. Choose
 approve OR deny after checking the source and request ID. The starter's
 unattended policy skips approval. Existing custom policies may differ.
+`history` shows recent events across devices, newest first. Check `status`
+for recording gaps and storage use. A successful response does not prove
+the client unlocked its disk.
 
 ## Shell integration
 

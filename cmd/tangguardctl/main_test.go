@@ -20,6 +20,7 @@ func TestContextualHelp(t *testing.T) {
 		{"--help", "tangguardctl [command]"},
 		{"init -h", "--host-directory"},
 		{"storage check --help", "--offline"},
+		{"history --help", "--device-id"},
 		{"config validate --help", "--file"},
 		{"device", "requests"},
 		{"device create --help", "192.168.0.2/32"},
@@ -49,6 +50,8 @@ func TestStaticCompletion(t *testing.T) {
 		want string
 	}{
 		{[]string{"__complete", "device", "requests", ""}, "approve\t"},
+		{[]string{"__completeNoDesc", "history", "--"}, "--limit\n"},
+		{[]string{"__completeNoDesc", "history", ""}, ":4\n"},
 		{[]string{"__completeNoDesc", "device", "create", "nas", "--"}, "--allow-source\n"},
 		{[]string{"__completeNoDesc", "device", "inspect", ""}, ":4\n"},
 		{[]string{"__completeNoDesc", "init", dir, ""}, ":4\n"},
