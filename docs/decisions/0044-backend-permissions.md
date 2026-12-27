@@ -11,6 +11,8 @@ This is the M4 design, not a feature of the published alphas.
 
 [ADR-0045](0045-observer-history.md) revises historical access and adds
 the minimal observer inventory. Responder continuity rules still apply.
+[ADR-0047](0047-observer-key-maintenance.md) supersedes the exclusion of
+read-only Tang key maintenance advisories for observers below.
 
 ## Context
 

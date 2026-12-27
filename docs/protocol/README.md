@@ -95,9 +95,10 @@ TG-008 must convey per-device permitted actions, not a session-wide union.
   and reverse the same responder's decisions within this assignment.
 - `approval.override`: with read and respond, additionally reverse a
   decision by the CLI or another responder within the current assignment.
-- `recovery.observe`: receive minimal current inventory and retained or
-  live `recovery.*` and `requests.*` facts for currently observed devices,
-  unattended or protected. No general `device.read` or decision rights.
+- `recovery.observe`: receive minimal current inventory, [Tang key
+  advisories](#key-maintenance-status) and retained or live `recovery.*`
+  and `requests.*` facts for currently observed devices, unattended or
+  protected. No general `device.read` or decision rights.
 
 Recheck scope at presentation, send, replay, decision and grant use.
 Withdraw affected state and controls on loss of access. Never queue
@@ -147,7 +148,16 @@ The client must never install system-wide trust or transmit private keys.
 
 ## Key maintenance status
 
-Draft per-device status fragment, shared with CLI JSON. Require `device.read` for the specific registration; do not attach maintenance to approval requests. Provide a snapshot on readiness and refresh on changes including warning, due and review boundaries. Withdraw on loss of scope or session. No key material, thumbprints, recovery URLs or usage history.
+Draft per-device status fragment, shared with CLI JSON. Under
+[ADR-0047](../decisions/0047-observer-key-maintenance.md), require
+`recovery.observe` for this registration. Do not attach status to approval
+requests. No key material, thumbprints, recovery URLs or usage history.
+
+Send current status after `ready` even on an inventory cache hit, then
+for newly visible devices and on changes including warning, due and review
+boundaries. Use bounded messages and recheck scope at send. Drop queued
+updates on withdrawal. Remove status with the device and mark it unavailable
+on disconnect. No event subscription is required.
 
 ```json
 {"device_id":"example-registration","key_maintenance":{"signing":{"state":"upcoming","due_at":"2030-01-31T00:00:00Z"},"exchange":{"state":"upcoming","due_at":"2030-01-31T00:00:00Z"},"retained_exchange_count":1,"review_due_count":0,"earliest_review_at":"2030-02-01T00:00:00Z"}}

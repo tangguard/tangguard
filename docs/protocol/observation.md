@@ -39,6 +39,11 @@ the complete visible objects above, sorted by immutable ID. Include
 effective permissions. Exclude hidden data, requests, history, activity
 times and session state. The tag is never authorization evidence.
 
+[Tang key maintenance status](README.md#key-maintenance-status) uses the
+same observation permission but arrives separately after readiness.
+Advisory changes do not invalidate `inventory_etag`, advance the event
+sequence or require history replay.
+
 For replacement, stage a fresh inventory, one bounded `device` frame
 per registration. Enforce time, byte and entry limits sized for 1,024
 devices. Reject duplicate IDs and malformed or out-of-order frames.
