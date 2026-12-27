@@ -21,6 +21,12 @@ For each admission add a record here or link a version-controlled record in the 
 - Approved upstream owner, channel, supported range, exact pin/lock location, authenticity checks, license and redistribution obligations.
 - Direct and transitive inventory reference including linked or bundled code, required regression tests, replacement strategy and approval link. Track exact resolved versions in the build inventory rather than copying every lock entry here.
 
+### RFC-014 research only
+
+See the [isolated TLS probe inventory](research/RFC-014.md#research-inputs).
+Tier 2 Python credential tooling in disposable tests, no production
+admission. No new Go dependency.
+
 ### TG-008 protocol fixture verification
 
 [Protocol work](https://github.com/tangguard/tangguard/issues/16), Tier 2,

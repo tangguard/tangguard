@@ -31,6 +31,13 @@ in full CI. Replay the same raw inputs against each implementation before
 claiming interoperability. The fixture runner models phase transitions;
 it does not establish a TLS connection or measure timeout enforcement.
 
+Repeat [RFC-014](../experiments/RFC-014/README.md) with the shipped
+listener and real Python client. Require hybrid exchange and ML-DSA-65
+through the full chain, including renewal and repair. Exercise classical
+peers, incompatible TLS builds, process policy changes, a retired anchor
+and an invalid staged pin. Verify no retry downgrades and no impact on
+local or unattended recovery. Include both HA installation types and ARM64.
+
 Repeat [RFC-003](../experiments/RFC-003/README.md) with the actual listener and async client. Exercise built-in and enterprise chains including intermediates, missing and unsuitable EKUs, system-only trust, incorrect SANs, unregistered leaves and replacement pins. Rotate roots in both directions. Revoke during pending and granted states; test exact expiry, permission changes, suspended registrations, stale timers after reconnect and cached TLS sessions. Confirm no decision or protected forward survives invalidation. Saturate the independent handshake budget and verify real unattended exchange still works. Check clock uncertainty disables bounded approvals without downgrading an existing decision.
 
 ## Maintenance and restored credentials
