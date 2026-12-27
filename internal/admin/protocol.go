@@ -147,6 +147,7 @@ func serve(ctx context.Context, public net.Listener, socket string, active confi
 	if !auth.HostClock().Trusted {
 		logger.Error("protected recovery unavailable; check host time and CLOCK_BOOTTIME access")
 	}
+	store.SetHistoryLogger(logger)
 	if err := store.Prepare(active); err != nil {
 		logger.Error("storage, JOSE or registration preflight failed", "reason", err.Error())
 		return err

@@ -114,8 +114,17 @@ not results from the standalone alphas.
 
 ## Observer history acceptance (M4–M6)
 
-These are planned checks for [ADR-0045](decisions/0045-observer-history.md),
-not measured results. Use disposable fixtures only.
+Use disposable fixtures only. The [recording tests](../internal/storage/recording_test.go)
+cover partial and final debits, competing retries, renames, unattended
+outcomes, delayed expiry and recovery after an aborted history write.
+The [local decision tests](../internal/storage/requests_test.go) check
+reversals, cancellation, stale selectors and audit rollback. The
+[crash fixture](../internal/storage/continuity_test.go) kills the writer
+during history commit after the last debit. `./scripts/test-worker`
+also interrupts after a real confined Tang response, before recording it.
+Neither interruption may refund a permit or synthesize success.
+
+Full [ADR-0045](decisions/0045-observer-history.md) qualification targets:
 
 - **Storage and CLI:** migrate a populated schema 8 store. Compare every
   administrative revision, summary, denial and binding before and after.

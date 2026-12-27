@@ -158,6 +158,9 @@ func TestProtectedCommitBoundary(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l := protectedGrant(t, 1)
+			if err := l.s.prepareHistory(l.f.History); err != nil {
+				t.Fatal(err)
+			}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			clock := l.a.clock
@@ -192,6 +195,9 @@ func TestProtectedCommitBoundary(t *testing.T) {
 				t.Fatal("leaked lease")
 			}
 			l.restart()
+			if tc.after {
+				expectHistory(t, l.s, "requests.consumed")
+			}
 			last, ok, err := l.a.Latest(l.d.ID, "home")
 			if err != nil || (ok && last.Outcome == "consumed") != tc.after {
 				t.Fatal(last, ok, err)
@@ -363,13 +369,19 @@ func TestProtectedWorkerFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.post = l.prepare(l.d.Exchange, body)
+	if err := l.s.prepareHistory(l.f.History); err != nil {
+		t.Fatal(err)
+	}
 	held := l.race()
 	resp, err := l.post.Run(held.ctx, held.fd)
-	l.s.workers.release(held)
+	if failure := l.s.finishExchange(held, resp.Status, err); failure != nil {
+		t.Fatal(failure)
+	}
 	if err != nil || resp.Status != 200 || resp.ContentType != worker.JWK {
 		t.Fatal("confined worker", resp.Status, err)
 	}
 	l.restart()
+	expectHistory(t, l.s, "requests.consumed", "recovery.succeeded")
 	l.env.Session = "new"
 	l.refuse(t.Context(), ErrDenied)
 }

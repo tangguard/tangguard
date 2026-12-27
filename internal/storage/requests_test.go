@@ -184,6 +184,12 @@ func TestLocalRequestSelection(t *testing.T) {
 	if err := s.conn.QueryRowContext(ctx, `SELECT count(*) FROM administrative_events WHERE resource_id=? AND reason='local' AND comment='verified by phone' AND operation IN ('approval.local-approve','approval.local-deny')`, d.ID).Scan(&n); err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
+	events := expectHistory(t, s, "requests.created", "requests.created", "requests.approved",
+		"requests.cancelled", "requests.revoked", "requests.denied", "requests.approved", "requests.consumed")
+	if events[2].Source != second || events[2].Origin != "local" || events[3].Source != first ||
+		events[4].Permits != 1 || events[5].Origin != "local" {
+		t.Fatal(events)
+	}
 }
 
 func TestLocalRestartAndExpiry(t *testing.T) {
@@ -230,6 +236,7 @@ func TestLocalRestartAndExpiry(t *testing.T) {
 	if err != nil || ds[0].Requests[0].ID == id {
 		t.Fatal("reused expired ID", err)
 	}
+	expectHistory(t, next, "requests.created", "requests.expired", "requests.created")
 	gen := filepath.Join(dir, "devices", d.ID, "generations", d.Generation)
 	if err := os.Chmod(gen, 0700); err != nil {
 		t.Fatal(err)
@@ -313,6 +320,10 @@ func TestLocalDecisionRace(t *testing.T) {
 	if first != ErrRequestStale || second != nil || s.Info().Revision != before+1 {
 		t.Fatal("expected one committed decision", first, second)
 	}
+	page, err := s.History(d.ID, nil, 3)
+	if err != nil || len(page.Events) != 2 || (page.Events[0].Kind != "requests.approved" && page.Events[0].Kind != "requests.denied") {
+		t.Fatal(page, err)
+	}
 }
 
 func TestLocalAuditFailure(t *testing.T) {
@@ -349,4 +360,5 @@ func TestLocalAuditFailure(t *testing.T) {
 	if err != nil || next.Info() != info || rows[0].Requests[0].ID != id || rows[0].Requests[0].Status != auth.Pending {
 		t.Fatal("grant escaped rollback", err)
 	}
+	expectHistory(t, next, "requests.created")
 }
