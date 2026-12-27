@@ -117,13 +117,21 @@ another real Clevis recovery. This exercises the per-device cap;
 the [release qualification](https://github.com/tangguard/tangguard/issues/74)
 also requires bursts on the complete recovery path and native platform tests.
 
-For the optional fleet test run `TANGGUARD_FLEET_BURST=1 ./scripts/dev runtime-check`.
-It provisions 98 more registrations, submits one parallel HTTP recovery probe
-per device using a public P-521 point, retries only 503 responses in bounded
-client batches and checks a real Clevis decryption afterward. It reports the
-slowest curl transfer per batch and, where available with the memory limit
-enforced, the server cgroup peak. This measures HTTP worker responses, not
-100 simultaneous initramfs boots.
+For fleet qualification run `TANGGUARD_FLEET_BURST=1 ./scripts/dev runtime-check`
+or manually dispatch **Go verification** on GitHub (leave `collect_sources`
+off for this test). Ordinary PR runs keep the shorter runtime check.
+The fleet fixture provisions 98 more registrations and sets a 32 KiB
+history budget to force eviction. Each of three waves submits one parallel
+HTTP recovery probe per device using a public P-521 point, alongside a
+history read. Retry only 503 responses, at most 20 batches per wave.
+Check for one success event per device in each wave, independently sum
+the compact event bytes, then require a real Clevis decryption. Compare
+the retained page across container replacement and check storage integrity.
+
+Record first-attempt successes, temporary refusals, slowest curl transfer
+per batch and, where available with the memory limit enforced, the server
+cgroup peak. These are HTTP worker responses, not 100 simultaneous
+initramfs boots. See [TG-019 results](testing.md#tg-019-server-qualification).
 
 With no arguments the entrypoint executes `tangguard` as PID 1. Arguments
 go directly to `tangguardctl`, for example `podman run --rm localhost/tangguard:dev version`.

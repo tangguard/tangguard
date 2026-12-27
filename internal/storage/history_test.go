@@ -3,6 +3,7 @@ package storage
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 )
@@ -200,4 +201,75 @@ func TestHistorySurvivesPurge(t *testing.T) {
 	if _, err := s.Snapshot(true); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Keep evicting while a consumer is offline. Compare every charged byte
+// and each device's cursor with an independent, in-memory retained suffix.
+func TestHistoryRollingWindow(t *testing.T) {
+	s, f, a, _ := localFixture(t)
+	ds, _, err := s.Devices(t.Context(), f, Request{Action: "create", Name: "second", Disabled: true, Volumes: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.History.MaxSize = "1KiB"
+	if err := s.prepareHistory(f.History); err != nil {
+		t.Fatal(err)
+	}
+	type row struct {
+		event HistoryEvent
+		size  int
+	}
+	var retained []row
+	discarded := map[string]int64{}
+	total := 0
+	var latencies []time.Duration
+	for i := range 512 {
+		e := historyFact(a)
+		if i%7 == 0 {
+			e = historyFact(ds[0])
+			e.Source = "2001:db8:1234:5678::1"
+		}
+		// With no byte pressure, age alone cannot expire the previous row.
+		e.OccurredAt = e.OccurredAt.AddDate(0, i, 0)
+		start := time.Now()
+		if err := s.RecordHistory(e); err != nil {
+			t.Fatal(err)
+		}
+		latencies = append(latencies, time.Since(start))
+		e.ID = int64(i + 1)
+		data, err := json.Marshal(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		retained = append(retained, row{e, len(data)})
+		total += len(data)
+		for total > 1024 {
+			old := retained[0]
+			discarded[old.event.DeviceID] = old.event.ID
+			total -= old.size
+			retained = retained[1:]
+		}
+		if i%32 != 1 && i != 511 {
+			continue
+		}
+		for _, id := range []string{a.ID, ds[0].ID} {
+			var cursor int64
+			page, err := s.History(id, &cursor, 20)
+			if err != nil || page.DiscardedThrough != discarded[id] || page.RetainedBytes != int64(total) || page.CurrentEventID != e.ID {
+				t.Fatal(i, id, page, err)
+			}
+			var want []HistoryEvent
+			for _, r := range retained {
+				if r.event.DeviceID == id {
+					want = append(want, r.event)
+				}
+			}
+			if !slices.Equal(page.Events, want) {
+				t.Fatal("wrong replay suffix", i, page.Events, want)
+			}
+		}
+	}
+	slices.Sort(latencies)
+	t.Logf("%d appends at 1 KiB: median %s, p95 %s, max %s", len(latencies), latencies[len(latencies)/2],
+		latencies[len(latencies)*95/100], latencies[len(latencies)-1])
 }
