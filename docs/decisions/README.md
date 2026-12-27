@@ -49,3 +49,4 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0045 · Separate inventory, operational history and approval actions](0045-observer-history.md) — Accepted design
 - [0046 · Pair client-generated keys locally and automate certificate maintenance](0046-managed-backend-pki.md) — Accepted design
 - [0047 · Include Tang key maintenance status in observation](0047-observer-key-maintenance.md) — Accepted design
+- [0048 · Require post-quantum protection on the managed backend channel](0048-backend-pq.md) — Accepted design

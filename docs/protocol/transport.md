@@ -9,7 +9,10 @@ checks are also required. [Errors](errors.md) defines failure behavior.
 
 Use the paired `wss` origin, HTTP/1.1 GET `/`, no query, redirects,
 cookies or ambient credentials. Apply [PKI-001](README.md) before
-upgrade. Require RFC 6455 version 13 and offer and select exactly
+upgrade. Require the [managed v1 profile](../decisions/0048-backend-pq.md):
+TLS 1.3 with `X25519MLKEM768` and ML-DSA-65 mutual authentication.
+Enforce this at the listener before application negotiation, including
+staged-pin confirmation. Require RFC 6455 version 13 and offer and select exactly
 `tangguard.v1`. Reject missing or different selection. Offer and negotiate
 no extensions, including compression. No fallback or in-band downgrade.
 Reserve one connection atomically per immutable backend registration,

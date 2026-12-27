@@ -4,6 +4,12 @@
 envelopes below are proposed, not available in the standalone releases.
 No CA is needed for unattended or local-only operation without observers.
 
+For managed v1 use [ADR-0048](../decisions/0048-backend-pq.md) throughout
+enrollment, renewal, repair and CA rotation. Require ML-DSA-65 credentials
+and TLS 1.3 hybrid `X25519MLKEM768`. Check actual library support before
+pairing. The [compatibility matrix](../research/RFC-014.md) explains why
+some Python clients depend on the authenticated server to enforce the group.
+
 ## Initialization
 
 Use the existing `backend.listen` and `backend.public_url` settings.

@@ -1,3 +1,5 @@
+//go:build go1.27
+
 // Disposable loopback interop probe. Run only from client.py's scratch directory.
 package main
 
