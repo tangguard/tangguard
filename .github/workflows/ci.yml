@@ -46,7 +46,6 @@ jobs:
             PYTHONPATH=/src/out/libs python -PB /src/client.py /src/out/server
             cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events'
   preflight:
-    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
