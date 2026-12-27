@@ -16,7 +16,37 @@ permissions:
   contents: read
 
 jobs:
+  rfc014:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Constrained standalone TLS lab
+        working-directory: experiments/RFC-014
+        run: |
+          python=docker.io/library/python@sha256:82b100fe5a2c095d1a0fa420414f8a0aff2703543f886fa20938c1b75aceeb20
+          builder=public.ecr.aws/docker/library/golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50
+          mkdir out
+          docker run --rm --network none -v "$PWD:/src:ro" -v "$PWD/out:/out" -w /src -e CGO_ENABLED=0 "$builder" go build -o /out/server main.go
+          cat >requirements.txt <<'EOF'
+          cryptography==50.0.2 --hash=sha256:e105ab60406787da31fccc883fc0f733af1efd78f0136a4599692c4083a73d0c
+          cffi==2.1.1 --hash=sha256:aeae0e330c9f6acd681f647d46cefd30c29f93e3392882e792e82080c9691399
+          pycparser==3.12 --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
+          EOF
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" "$python" python -Im pip download --only-binary=:all: --require-hashes --platform manylinux_2_34_x86_64 --platform manylinux2014_x86_64 -r /src/requirements.txt -d /out
+          docker run --rm --network none -v "$PWD:/src:ro" -v "$PWD/out:/out" "$python" python -Im pip install --only-binary=:all: --require-hashes --no-index --find-links=/out -r /src/requirements.txt -t /out/libs
+          docker run --rm --network none --cpus=1 --memory=256m --memory-swap=256m --read-only --tmpfs /tmp:rw,noexec,size=8m --cap-drop=ALL --security-opt=no-new-privileges -v "$PWD:/src:ro" "$python" sh -ec '
+            cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.swap.max
+            test "$(cat /sys/fs/cgroup/cpu.max)" = "100000 100000"
+            test "$(cat /sys/fs/cgroup/memory.max)" = 268435456
+            test "$(cat /sys/fs/cgroup/memory.swap.max)" = 0
+            PYTHONPATH=/src/out/libs python -PB /src/client.py /src/out/server
+            cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events'
   preflight:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
