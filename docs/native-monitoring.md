@@ -29,6 +29,36 @@ not cover malicious database files. Keep restore inputs trusted. Recheck
 by 2026-12-28 or earlier on a package, advisory, query or restore-path
 change. Updating the observation does not patch the library.
 
+## Published alphas · 2026-12-27
+
+The [December 26 watch](https://github.com/tangguard/tangguard/actions/runs/51956231991)
+reported changed observations. All monitored Debian candidates match the
+published Alpha 1 and Alpha 2 SPDX inventories on AMD64 and ARM64. Tang
+and JOSE upstream release tags are unchanged. Removing only the following
+additions reproduces both previous tracker digests:
+
+- [OpenSSL](https://security-tracker.debian.org/tracker/CVE-2026-120664)
+  (2 → 3): the issue requires certificate verification that continues
+  past errors. The published alphas use libcrypto through JOSE but do
+  not terminate TLS or implement that verification callback. An external
+  TLS proxy needs its own assessment.
+- [SQLite](https://security-tracker.debian.org/tracker/source-package/sqlite3)
+  (31 → 50): `CVE-2026-159445`–`159460` and `CVE-2026-159502`–`159504`.
+  The application does not use the affected shell helpers, optional
+  extensions, virtual tables, changesets, key-value VFS, nested views
+  or multi-database commits. FTS5 and session support are present in
+  Debian's library; availability is not application use. The normal
+  `PRAGMA integrity_check` is distinct from the incremental extension.
+  On `main`, schema 9 uses one generated value, `length(payload)`, with
+  no generated-column chain. The new history queries do not introduce
+  a path to the previously reviewed SQLite features either.
+
+No exposure through ordinary supported inputs was identified. This does
+not cover arbitrary SQL or hostile database files. Use trusted coordinated
+backups. The [SR-001 review](security/accepted-risks.md#sr-001--glibc-regular-expression-handling)
+is separate. No package or published image changed. Recheck by 2027-01-03
+or sooner on relevant advisory, package, query, restore or TLS changes.
+
 ## Image scanner evaluation
 
 Trivy can match [Debian package vulnerabilities](https://trivy.dev/latest/docs/coverage/os/debian/) using distribution advisories. This would complement the watch by scanning the actual final image, including packages outside this list. It does not establish malware absence. Defer adoption to the TG-004 image review: compare both architectures to the SPDX inventory, test a known fixed backport and a stale or unavailable database, and keep findings private. Require a verified immutable scanner artifact and verified database provenance, isolated execution without secrets or a container socket, and no mutable setup actions. The [2026 compromise](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23) affected release artifacts and action tags. Review the scanner and its update chain before granting build-time trust.
