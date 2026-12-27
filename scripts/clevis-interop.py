@@ -1,6 +1,7 @@
 """Disposable client transport for check-runtime. Never execute a LUKS command."""
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -174,26 +175,61 @@ def sustained(alpha, urls):
     decrypt(alpha)
 
 
+def history():
+    cmd = [engine, "exec", container, "tangguardctl", "history", "--limit", "1000", "--json"]
+    events = json.loads(subprocess.check_output(cmd, timeout=15))["events"]
+    require(events and all(a["event_id"] == b["event_id"] + 1
+                           for a, b in zip(events, events[1:])), "non-contiguous retained page")
+    return events
+
+
 def fleet():
     alpha = json.loads((lab / "alpha").read_text())
-    urls = [recovery_url(alpha), recovery_url(json.loads((lab / "beta").read_text()))]
+    beta = json.loads((lab / "beta").read_text())
+    urls = [recovery_url(alpha), recovery_url(beta)]
+    ids = {alpha["device_id"], beta["device_id"]}
     for i in range(98):
         record = device(
             "create", f"burst-{i}", "--volumes", "1", "--policy", "unattended", "--allow-source", "127.0.0.1/32"
         )
         urls.append(recovery_url(record))
-    require(len(set(urls)) == 100, "duplicate fleet URL")
+        ids.add(record["device_id"])
+    require(len(ids) == len(set(urls)) == 100, "duplicate fleet registration")
     if os.environ.get("TANGGUARD_SUSTAINED") == "1":
         sustained(alpha, [urls[0]] * len(urls))
         sustained(alpha, urls)
-    for _ in range(20):
-        codes = batch(alpha, urls)
-        require(set(codes) <= {200, 503}, "unexpected fleet result")
-        urls = [url for url, code in zip(urls, codes) if code == 503]
-        if not urls:
-            decrypt(alpha)
-            return
-    raise RuntimeError("fleet retries exhausted")
+    # Only retry temporary refusals. Each accepted POST must have exactly
+    # one outcome, even while an administrator reads across eviction.
+    cursor = history()[0]["event_id"]
+    with ThreadPoolExecutor(max_workers=1) as reader:
+        for wave in range(3):
+            pending = urls
+            snapshot = reader.submit(history)
+            for attempt in range(20):
+                codes = batch(alpha, pending)
+                require(set(codes) <= {200, 503}, "unexpected fleet result")
+                pending = [url for url, code in zip(pending, codes) if code == 503]
+                if not pending:
+                    break
+            require(not pending, "fleet retries exhausted")
+            page = history()
+            require(cursor <= snapshot.result()[0]["event_id"] <= cursor + 100, "invalid reader snapshot")
+            fresh = [e for e in page if e["event_id"] > cursor]
+            require(len(fresh) == 100 and {e["device_id"] for e in fresh} == ids and
+                    all(e["event"] == "recovery.succeeded" and e["mode"] == "none" for e in fresh),
+                    "missing, duplicate or unexpected fleet outcome")
+            cursor += 100
+            print("Fleet wave", wave + 1, "batches:", attempt + 1, "verified outcomes:", len(fresh))
+    require(page[-1]["event_id"] > 1, "no eviction")
+    cmd = [engine, "exec", container, "tangguardctl", "status", "--json"]
+    usage = json.loads(subprocess.check_output(cmd, timeout=15))["history"]
+    # Only the two query-time annotations are outside the stored envelope.
+    total = sum(len(json.dumps({k: v for k, v in e.items() if k not in ("current_name", "device_status")},
+                               separators=(",", ":")).encode()) for e in page)
+    require(usage["recording"] == "ok" and usage["retained_events"] == len(page) and
+            0 < total == usage["retained_bytes"] <= usage["max_bytes"] == 32768, "incorrect history accounting")
+    print("Fleet retained:", len(page), "events,", usage["retained_bytes"], "bytes")
+    decrypt(alpha)
 
 
 def manual():
