@@ -51,6 +51,8 @@ jobs:
       - run: ./scripts/dev cross
       - run: ./scripts/dev vulncheck
       - run: ./scripts/dev runtime-check
+        env:
+          TANGGUARD_FLEET_BURST: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
       - run: ./scripts/dev runtime-inventory
       - run: ./scripts/dev runtime-notices
       - if: github.event_name == 'workflow_dispatch' && inputs.collect_sources

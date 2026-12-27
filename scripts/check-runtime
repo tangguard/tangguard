@@ -120,6 +120,10 @@ if [[ $runtime == docker ]]; then
     "$engine" compose -f "$lab/compose.yaml" config --quiet
 fi
 run "${install[@]}" --entrypoint cat "$image" config.yaml >"$lab/config.yaml"
+if [[ ${TANGGUARD_FLEET_BURST:-} == 1 ]]; then
+    # Keep one full HTTP wave but force eviction during the fleet run.
+    sed -i '1i history: {max_size: 32KiB}' "$lab/config.yaml"
+fi
 chmod 0444 "$lab/config.yaml"
 state+=(-v "$lab/config.yaml:/etc/tangguard/config.yaml:ro,Z")
 reject "${state[@]}" "$image"
@@ -200,15 +204,18 @@ inside sh -ec '
     test "$(grep -h " 0A " "$@" | wc -l)" -eq 1
     grep -Eq ":2382 +[^ ]+ +0A " "$@"'
 # shellcheck disable=SC2016 # Expanded inside the image.
-if inside sh -ec '
+check_limits() {
+    if inside sh -ec '
     read -r quota period </sys/fs/cgroup/cpu.max
     test "$quota" = "$period"
     test "$(cat /sys/fs/cgroup/memory.max)" = 268435456'; then
-    echo "Verified cgroup limits: 1 CPU, 256 MiB"
-else
-    echo "Runtime limits not verified: check cgroup v2 delegation" >&2
-    if [[ ${GITHUB_ACTIONS:-} == true && $runtime == docker ]]; then exit 1; fi
-fi
+        echo "Verified cgroup limits: 1 CPU, 256 MiB"
+    else
+        echo "Runtime limits not verified: check cgroup v2 delegation" >&2
+        if [[ ${GITHUB_ACTIONS:-} == true && $runtime == docker ]]; then exit 1; fi
+    fi
+}
+check_limits
 interop create
 interop manual
 inside tangguardctl status --json >"$lab/status"
@@ -314,10 +321,21 @@ run "${state[@]}" --entrypoint sh "$image" -ec '
 start
 interop restored
 if [[ ${TANGGUARD_FLEET_BURST:-} == 1 ]]; then
+    check_limits
+    # Retire the manual-resume candidate so its timer cannot add an
+    # unrelated event during the measured waves or replacement.
+    inside tangguardctl device set manual --enabled false >/dev/null
     interop fleet
     if inside test -r /sys/fs/cgroup/memory.peak && [[ $(inside cat /sys/fs/cgroup/memory.max) == 268435456 ]]; then
         echo "Server cgroup peak bytes: $(inside cat /sys/fs/cgroup/memory.peak)"
     fi
+    # Compare complete retained pages, including stream and device identity.
+    before=$(inside tangguardctl history --limit 1000 --json | sha256sum)
+    stop
+    start
+    test "$(inside tangguardctl history --limit 1000 --json | sha256sum)" = "$before"
+    inside tangguardctl storage check >/dev/null
+    echo "Retained history and integrity verified after replacement"
 fi
 inside tangguardctl device set alpha --allow-source 2001:db8::1/128 >/dev/null
 stop

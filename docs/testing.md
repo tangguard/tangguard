@@ -9,8 +9,9 @@ and key restoration. Cross-device POSTs returned 404. A simulated trusted
 proxy forwarded an allowed IPv6 address. In the fleet run, 100 distinct
 registrations returned 200 in one batch (slowest 270 ms); 100 requests to
 one device yielded five successes and 95 temporary refusals, followed by
-successful decryption. Local cgroup limits were not enforced. Constrained
-fleet tests, real proxy TLS and boot qualification remain release gates.
+successful decryption. Local cgroup limits were not enforced. See the later
+[constrained HTTP run](#tg-019-server-qualification). Real proxy TLS
+and boot qualification remain release gates.
 
 | Requirements | Evidence required |
 |---|---|
@@ -129,6 +130,48 @@ after purge and name reuse, bounded reads and usage after eviction.
 `./scripts/dev runtime-check` compares the CLI's default page with status,
 checks the recovery listener rejects the administration route and verifies
 the protected event sequence across restart with disposable Clevis clients.
+
+### TG-019 server qualification
+
+On 2026-12-27 the [hosted AMD64 Docker run](https://github.com/tangguard/tangguard/actions/runs/52081917262/job/161040938050)
+verified cgroup v2 limits of one CPU and 256 MiB on the server container
+before the [fleet test](development.md#runtime-image). With a 32 KiB
+history budget, concurrent history reads and 100 distinct unattended
+registrations, the three waves produced:
+
+| Wave | First attempt HTTP 200 | HTTP 503, all succeeded on next attempt | Slowest first-batch transfer |
+|---|---:|---:|---:|
+| 1 | 79 | 21 | 508 ms |
+| 2 | 99 | 1 | 661 ms |
+| 3 | 93 | 7 | 608 ms |
+
+All 300 successes had exactly one corresponding outcome when checked at
+the end of their wave. After eviction, 173 events occupied 32,658 logical
+bytes. Peak server cgroup memory was 24,809,472 bytes (23.7 MiB). A real
+Clevis decryption succeeded after the probes. The full retained page
+matched across replacement and `storage check` passed. This measures
+bounded retries on loopback, not a guarantee of first-attempt availability,
+simultaneous boots or timing on a particular operator's storage.
+
+Local disposable AMD64 Podman checks:
+
+- The [stalled reader](../internal/admin/history_test.go) blocked a history
+  response write. A protected POST and local denial committed and evicted
+  rows before the reader resumed with its original snapshot.
+- [Writer faults](../internal/storage/history_fault_test.go) capped the
+  disposable SQLite database with `max_page_count` and separately failed
+  history commit and rollback after the last debit. The uncertain writer
+  retired, and reopening preserved the committed prefix and spent permit.
+  This tests database exhaustion, not host filesystem or journal exhaustion.
+  A [recoverable history error](../internal/storage/recording_test.go)
+  instead reported degradation and allowed later recording.
+- `TestHistoryRollingWindow` compared two device cursors and retained bytes
+  against an independent suffix over 512 appends at 1 KiB. Local append
+  times including eviction were 0.91 ms median, 1.52 ms p95, 2.64 ms maximum
+  in one non-race run without enforced cgroup limits. These are observations,
+  not thresholds.
+
+### Integrated qualification targets
 
 Full [ADR-0045](decisions/0045-observer-history.md) qualification targets:
 
