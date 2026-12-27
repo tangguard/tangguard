@@ -50,16 +50,16 @@
       "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
     },
     "openssl": {
-      "count": 2,
-      "sha256": "4d271743bbea7811258855cae2da84e375a88baccb7cdb8c059f19907fdf4aed"
+      "count": 3,
+      "sha256": "e16c893e6b727e30ca03eaa298f434f0336e58c4440ff35d4851ab6c59e299f8"
     },
     "shadow": {
       "count": 3,
       "sha256": "54e7a46735b91539c386b96f1e5533b57484a70f53891a5cc87e6b4cb5abd130"
     },
     "sqlite3": {
-      "count": 31,
-      "sha256": "6a86a33b8e176f90f267ea287c3e1b88ad0fad22dda5ba0a212a52374ea00339"
+      "count": 50,
+      "sha256": "6d23d6361306932c6db349985ff2aae0b2f042f10c53e317f98f7078c56d3f52"
     },
     "tang": {
       "count": 0,

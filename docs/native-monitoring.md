@@ -12,6 +12,11 @@ The [baseline](../.github/native-watch.json) records observations, **not approve
 
 ## Responding to a failure
 
+Review changes against `main` and the newest published prerelease under
+the [support policy](../SECURITY.md#support-during-alpha-and-beta).
+Daily monitoring continues between manual reassessments. Review relevant
+changes when detected and verify each new release candidate separately.
+
 Run `python3 scripts/native-monitor.py --report` locally with Docker or Podman on AMD64. JSON goes to stdout and tracker details to stderr. Keep details private per [security policy](../SECURITY.md). Investigate failed fetches before trusting results. Compare revisions against the actual installed inventory, check backports, assess exposure and retest before updating. Record private triage and a recheck date for unresolved findings. After review update the observation file via PR. An unresolved difference keeps the daily check red; it cannot write issues or submit updates. Keep the package list in sync with runtime changes.
 
 ## SQLite review · 2026-12-22
@@ -28,6 +33,37 @@ demonstrated route from ordinary client or administrator input; it does
 not cover malicious database files. Keep restore inputs trusted. Recheck
 by 2026-12-28 or earlier on a package, advisory, query or restore-path
 change. Updating the observation does not patch the library.
+
+## Published alphas · 2026-12-27
+
+The [December 26 watch](https://github.com/tangguard/tangguard/actions/runs/51956231991)
+reported changed observations. All monitored Debian candidates match the
+published Alpha 1 and Alpha 2 SPDX inventories on AMD64 and ARM64. Tang
+and JOSE upstream release tags are unchanged. Removing only the following
+additions reproduces both previous tracker digests:
+
+- [OpenSSL](https://security-tracker.debian.org/tracker/CVE-2026-120664)
+  (2 → 3): the issue requires certificate verification that continues
+  past errors. The published alphas use libcrypto through JOSE but do
+  not terminate TLS or implement that verification callback. An external
+  TLS proxy needs its own assessment.
+- [SQLite](https://security-tracker.debian.org/tracker/source-package/sqlite3)
+  (31 → 50): `CVE-2026-159445`–`159460` and `CVE-2026-159502`–`159504`.
+  The application does not use the affected shell helpers, optional
+  extensions, virtual tables, changesets, key-value VFS, nested views
+  or multi-database commits. FTS5 and session support are present in
+  Debian's library; availability is not application use. The normal
+  `PRAGMA integrity_check` is distinct from the incremental extension.
+  On `main`, schema 9 uses one generated value, `length(payload)`, with
+  no generated-column chain. The new history queries do not introduce
+  a path to the previously reviewed SQLite features either.
+
+No exposure through ordinary supported inputs was identified. This does
+not cover arbitrary SQL or hostile database files. Use trusted coordinated
+backups. The [SR-001 review](security/accepted-risks.md#sr-001--glibc-regular-expression-handling)
+is separate. No package or published image changed. Recheck `main` and
+the latest prerelease by 2027-01-26
+or sooner on relevant advisory, package, query, restore or TLS changes.
 
 ## Image scanner evaluation
 
