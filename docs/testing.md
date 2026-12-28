@@ -123,10 +123,25 @@ not results from the standalone alphas.
   neither on D. Test multiple observers and local-only approval. Reject
   duplicate aliases, unknown flags, empty grants, non-boolean values,
   override without response, response on unattended policies, the old
-  `approval.backend` field at M4 activation and unresolved assignments
+  `approval.backend` field at M4 activation and missing device policies
   without partial activation. Verify an enrolled but unassigned identity
   cannot enumerate devices. Reject forged actor, device and capability
   claims, group expansion, management requests and cross-installation IDs.
+- Assign both recovery modes before enrolling the configured alias. Verify
+  local approval, unattended recovery and zero effective remote access.
+  Compare `backend access` text and JSON with pairing previews, including
+  empty policies, disabled devices, history disclosure and local override.
+  Confirm activation without reassignment. Change YAML and device policy
+  independently and verify access follows each activation without repair.
+- Exercise decline, blank input, EOF, no terminal, dry run and explicit
+  `--yes`. Keep stdout clean for file transfer. Change the CSR, assignment,
+  permissions or registration between preview and commit; reject stale
+  confirmation without issuance. Check recovery proceeds during the prompt.
+- Repair a credential, then separately remove and re-enroll the same alias.
+  Only repair preserves the ID. Require fresh confirmation and presentation.
+  Verify no transfer of old actions, grants, decision ownership, delivery
+  progress or checkpoints to the new ID, even with override. Preserve
+  denials and apply current observation rights to retained history.
 - Give Home Assistant all three flags and Slack only `respond`. Acknowledge
   one notification and fail the other. Verify independent attempt budgets
   through restart, no duplicate acknowledged alerts and no history for
@@ -144,8 +159,8 @@ not results from the standalone alphas.
   advance approval, lost scope, disabled devices and spent permit refunds.
 - Disconnect and restart during a grant. Remote use requires fresh readiness
   and original deadlines; CLI decisions and local grants remain independent.
-  Suspend or revoke with messages queued; reject old actions and aliased
-  replacements. Verify denial survives. Removing observation alone must
+  Suspend or revoke with messages queued; reject old actions and
+  unconfirmed replacements. Verify denial survives. Removing observation alone must
   neither revoke a grant nor stall recovery.
 - Boot a disposable unattended host with its observer offline. On reconnect
   reconcile authorized outcomes, never actions. Permit retained history

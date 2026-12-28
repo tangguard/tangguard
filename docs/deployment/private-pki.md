@@ -46,9 +46,11 @@ YAML, CLI responses and the backend protocol.
    Going back to change the name before registration updates the command.
    Run it through trusted local administration. Check the alias and request
    against the originating flow. The CLI argument determines the registered
-   name, not the CSR. TangGuard validates the checksum and CSR, issues a
-   client leaf and commits the registration, pin and audit before returning
-   one `tgpair1_…` string. No network request can create a registration.
+   name, not the CSR. TangGuard validates the checksum and CSR. Review and
+   [confirm the proposed access](#review-access-before-enrollment) locally.
+   TangGuard then issues a client leaf and commits the registration,
+   pin and audit before returning one `tgpair1_…` string. No network
+   request can create a registration.
 3. **Validate and connect.** Paste the response into the same flow. Verify
    its checksum, require the returned alias to match the chosen name, check
    the certificate against the flow's private key and validate the chain
@@ -62,9 +64,64 @@ YAML, CLI responses and the backend protocol.
 4. **Confirm setup.** Show the connected server and registered name.
    Report device counts only from authorized inventory; do not infer
    the full responder scope from the observed set.
-   Assign [policy permissions](../specifications/configuration.md#backend-access-m4-design)
-   locally. Pairing alone grants no device access. An unassigned integration
+   Existing [policy permissions](../specifications/configuration.md#backend-access-m4-design)
+   for the alias apply immediately. An unassigned integration
    must still be able to connect and maintain its own credentials.
+
+### Review access before enrollment
+
+Under [ADR-0049](../decisions/0049-confirmed-backend-access.md), use
+`tangguardctl backend access NAME [--json]` before or after enrollment.
+No CSR is needed. Report registration status, configured and effective
+access separately, and whether the listener is enabled. Show every matching
+policy, including policies with no devices, all three flags, and each
+assigned device's name, immutable ID and enabled state. Count distinct
+devices. Report zero access explicitly. An offline backend can still have
+permissions; a suspended, revoked or absent registration cannot use them.
+Disabled devices remain observable but cannot be approved for recovery.
+
+`backend pair` uses the same resolver for a **proposed** access summary.
+For example, before first enrollment (IDs abbreviated for illustration):
+
+```text
+Enroll backend: homeassistant (not enrolled)
+Effective now: 0 devices. After enrollment: 2 devices.
+
+POLICY       OBSERVE  RESPOND  OVERRIDE  DEVICES
+monitored    yes      no       no        ha-server (Aw…, enabled)
+protected    yes      yes      yes       laptop (BA…, enabled)
+spare        yes      no       no        none
+
+Observation includes inventory, key advisories and retained and future events.
+Response allows approval, denial and reversal of this backend's decisions.
+Override also allows eligible reversals of other responders' and local decisions.
+These permissions also apply to future devices assigned to these policies.
+
+Enroll backend 'homeassistant'? [y/N]:
+```
+
+Describe only applicable permissions. For `--replace`, identify the
+existing registration, explain invalidation of prior credentials and
+show any remaining administrative block. Never generate `--yes` in an
+integration's copyable command. Send the complete review and prompt to
+stderr; reserve successful pairing stdout for the single response line.
+Require affirmative terminal input. Decline, empty input, EOF or no
+interactive terminal cancels without issuance or mutation. For unattended
+administration `--yes` explicitly authorizes the operation without reading
+input; it bypasses no validation or administrative block.
+
+`backend pair NAME --dry-run` with the same request and operation validates
+and previews only; no prompt, issuance, key reservation or response.
+Reject combining `--dry-run` and `--yes`. Never treat an earlier dry run
+as confirmation. Do not truncate or commit on an incomplete preview.
+
+The daemon binds the preview to the installation, operation, alias,
+registration ID, status and credential revision (or absence), validated
+CSR digest, active
+configuration and affected policy/device snapshot. Release locks during
+the prompt. Recompute and compare under serialization before commit,
+including for `--yes`. On change reject without activation or response;
+require a fresh review. Never trust a client-supplied permission list.
 
 ### Transfer format and replay
 
@@ -195,8 +252,11 @@ tangguardctl backend pair homeassistant --replace --request tgcsr1_EXAMPLE.CHECK
 Confirm the intended immutable registration locally. Atomically invalidate
 old and staged credentials and register only the fresh leaf. Explicitly
 authorize reactivation of a revoked identity; never bypass suspension.
-Replacement preserves identity and assignments. Destructive `backend remove`
-requires resolving assignments first. Reusing an alias never inherits them.
+Replacement preserves identity and uses current YAML permissions.
+Destructive `backend remove` ends the registration and invalidates its
+credentials without editing policies. The alias becomes unenrolled.
+Pairing that name again requires new confirmation and a fresh registration
+ID. No old decisions, grants or sessions transfer to it.
 
 For lost CA material, restore a verified coordinated backup if safe.
 If trust expired without a successor, explicitly establish new trust.

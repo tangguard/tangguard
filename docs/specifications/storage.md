@@ -7,15 +7,17 @@ Normative detail for [CFG-001, STATE-001 and CLI-001](operations.md). [RFC-004](
 | Authority | Contents |
 |---|---|
 | Read-only `/etc/tangguard/config.yaml` | Listeners, backend origin, trust settings, resource limits and named policies |
-| Local `/var/lib/tangguard/state.db` | Instance and schema identity, revision, devices, sources, policy assignments and overrides, key inventories, backend identities and role pins, prohibitions, administrative audit records |
+| Local `/var/lib/tangguard/state.db` | Instance and schema identity, revision, devices, sources, policy assignments and overrides, key inventories, backend identities and responder continuity, prohibitions, administrative audit records |
 | Private durable files | `devices/<id>/generations/<generation>/` containing native JWKs; separate private PKI directory |
 | `state.db` authorization records (planned) | Current pending interaction and delivery progress or bounded grant and remaining permits, per [ADR-0039](../decisions/0039-authorization-continuity.md) |
 | Memory and `/run/tangguard` | Session, uncommitted activity, worker reservations, transient demand, rate limits and administrative socket; never back up |
 
-Use immutable IDs for relationships, not aliases. Pin a backend policy reference to its registered identity at assignment. Reusing an alias must not silently authorize a replacement backend. Validate every effective policy and scope, including on restore. Assignment to a new policy invalidates live authority, not existing prohibitions.
+Use immutable IDs for durable relationships. Validate every effective policy and scope, including on restore. Assignment to a new policy invalidates live authority, not existing prohibitions.
 
-For [M4 backend access](../decisions/0044-backend-permissions.md), pin
-each role's identity. For responders distinguish a reconnect from removal
+For [M4 backend access](../decisions/0049-confirmed-backend-access.md),
+resolve YAML roles by the authenticated registration's alias. Do not
+store per-device role pins. Never reuse a registration ID after removal.
+For responders distinguish a reconnect from removal
 followed by re-addition, even for the same ID. Retain the last
 decision's authenticated origin and assignment for reversal checks. Never
 infer ownership from an actor string. If continuity cannot be established,
