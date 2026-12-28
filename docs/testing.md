@@ -26,10 +26,19 @@ When components exist, run Go tests with the race detector, vet, OCI build, Pyth
 
 ## Backend identity checks
 
-Run the [TG-008 revision 2 corpus](protocol/transport.md#running-the-corpus)
+Run the [TG-008 revision 3 corpus](protocol/transport.md#running-the-corpus)
 in full CI. Replay the same raw inputs against each implementation before
 claiming interoperability. The fixture runner models phase transitions;
 it does not establish a TLS connection or measure timeout enforcement.
+
+Replay [protected reviews](protocol/approvals.md) against the shipping
+server and clients. Force races between responders, the CLI, expiry,
+debits and withdrawal. Verify one commit per version, no alert on silent
+reconciliation and no use of expired controls. The compact maximum-count
+fixture is 42,347 bytes with eight pending candidates, 64 denials, 255
+volumes, long IPv6 addresses, full actor IDs and a terminal summary.
+Check actual serializer sizes and stream a full fleet through a stalled
+recipient without blocking another responder or recovery.
 
 Repeat [RFC-014](../experiments/RFC-014/README.md) with the shipped
 listener and real Python client. Require hybrid exchange and ML-DSA-65

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/approval.dispatched.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "session_id", "device_id", "notice_id"],
+  "properties": {
+    "type": {"const": "approval.dispatched"},
+    "session_id": {"$ref": "common.schema.json#/$defs/id"},
+    "device_id": {"$ref": "common.schema.json#/$defs/id"},
+    "notice_id": {"$ref": "common.schema.json#/$defs/id"}
+  }
+}

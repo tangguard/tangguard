@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/approval.review.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "device", "review_version", "delivery", "notice", "targets", "terminal"],
+  "properties": {
+    "type": {"const": "approval.review"},
+    "device": {
+      "type": "object", "additionalProperties": false, "required": ["id", "name", "volumes"],
+      "properties": {
+        "id": {"$ref": "common.schema.json#/$defs/id"},
+        "name": {"$ref": "common.schema.json#/$defs/deviceName"},
+        "volumes": {"$ref": "common.schema.json#/$defs/volumes"}
+      }
+    },
+    "review_version": {"$ref": "common.schema.json#/$defs/version"},
+    "delivery": {"enum": ["notify", "update", "reconcile"]},
+    "notice": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/notice"}]},
+    "targets": {"type": "array", "maxItems": 72, "items": {"$ref": "#/$defs/target"}},
+    "terminal": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/terminal"}]}
+  },
+  "$defs": {
+    "notice": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "attempts", "acknowledged"],
+      "properties": {
+        "id": {"$ref": "common.schema.json#/$defs/id"},
+        "attempts": {"type": "integer", "minimum": 0, "maximum": 3},
+        "acknowledged": {"type": "boolean"}
+      }
+    },
+    "origin": {
+      "oneOf": [
+        {"const": "local"},
+        {
+          "type": "object", "additionalProperties": false, "required": ["backend_id", "actor"],
+          "properties": {
+            "backend_id": {"$ref": "common.schema.json#/$defs/id"},
+            "actor": {"$ref": "common.schema.json#/$defs/actor"}
+          }
+        }
+      ]
+    },
+    "target": {
+      "type": "object",
+      "required": ["target_id", "target_version", "source", "key_id", "requested_at", "last_activity_at", "state", "actions"],
+      "properties": {
+        "target_id": {"$ref": "common.schema.json#/$defs/id"},
+        "target_version": {"$ref": "common.schema.json#/$defs/version"},
+        "source": {"type": "string", "minLength": 2, "maxLength": 39, "pattern": "^[0-9a-f:.]+$"},
+        "key_id": {"$ref": "common.schema.json#/$defs/id"},
+        "requested_at": {"$ref": "common.schema.json#/$defs/instant"},
+        "last_activity_at": {"$ref": "common.schema.json#/$defs/instant"},
+        "state": {"enum": ["pending", "approved", "denied"]},
+        "actions": {"type": "array", "uniqueItems": true, "maxItems": 2, "items": {"enum": ["approve", "deny", "clear"]}}
+      },
+      "if": {"properties": {"state": {"const": "pending"}}},
+      "then": {
+        "required": ["expires_at"],
+        "properties": {
+          "expires_at": {"oneOf": [{"type": "null"}, {"$ref": "common.schema.json#/$defs/instant"}]},
+          "actions": {"items": {"enum": ["approve", "deny"]}}
+        }
+      },
+      "else": {
+        "required": ["origin", "decided_at", "spent_permits", "remaining_permits"],
+        "properties": {
+          "origin": {"$ref": "#/$defs/origin"},
+          "decided_at": {"$ref": "common.schema.json#/$defs/instant"},
+          "spent_permits": {"type": "integer", "minimum": 0, "maximum": 254},
+          "remaining_permits": {"$ref": "common.schema.json#/$defs/volumes"}
+        },
+        "if": {"properties": {"state": {"const": "approved"}}},
+        "then": {
+          "required": ["grant_expires_at", "suspended"],
+          "properties": {
+            "grant_expires_at": {"$ref": "common.schema.json#/$defs/instant"},
+            "suspended": {"type": "boolean"},
+            "actions": {"items": {"const": "deny"}}
+          }
+        },
+        "else": {
+          "required": ["recent"],
+          "properties": {
+            "recent": {"type": "boolean"},
+            "actions": {"items": {"enum": ["approve", "clear"]}}
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "terminal": {
+      "type": "object", "additionalProperties": false,
+      "required": ["target_id", "target_version", "state", "ended_at", "spent_permits", "origin"],
+      "properties": {
+        "target_id": {"$ref": "common.schema.json#/$defs/id"},
+        "target_version": {"$ref": "common.schema.json#/$defs/version"},
+        "state": {"enum": ["consumed", "expired", "cancelled", "cleared"]},
+        "ended_at": {"$ref": "common.schema.json#/$defs/instant"},
+        "spent_permits": {"type": "integer", "minimum": 0, "maximum": 255},
+        "origin": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/origin"}]}
+      }
+    }
+  }
+}

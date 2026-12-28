@@ -7,6 +7,7 @@ import ipaddress
 import json
 from pathlib import Path
 import re
+import runpy
 
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
@@ -14,6 +15,7 @@ from referencing import Registry, Resource
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "https://tangguard.invalid/protocol/v1/"
+APPROVALS = runpy.run_path(str(ROOT / "scripts/protocol-approvals.py"))
 SENDER = {"hello": "client", "welcome": "server", "devices.synced": "server", "ready": "client"}
 MAINTENANCE = {
     "renewal.request": "server", "renewal.csr": "client", "renewal.issued": "server",
@@ -70,7 +72,7 @@ def schemas():
             raise ValueError(path)
         registry = registry.with_resource(doc["$id"], Resource.from_contents(doc))
         docs[path.name.removesuffix(".schema.json")] = doc
-    if set(docs) != set(SENDER) | set(MAINTENANCE) | {"common", "error", "pairing"}:
+    if set(docs) != set(SENDER) | set(MAINTENANCE) | set(APPROVALS["SENDERS"]) | {"common", "error", "pairing"}:
         raise ValueError("unexpected schema inventory")
     return {name: Draft202012Validator(doc, registry=registry)
             for name, doc in docs.items() if name != "common"}
@@ -112,6 +114,14 @@ def receive(sender, data, state, validators, paired, offer, covered, credentials
     if kind == "error":
         covered.add(kind)
         return fatal(msg["code"])
+    if kind in APPROVALS["SENDERS"]:
+        if state != "active" or "approvals" not in offer:
+            return fatal("unexpected_message")
+        try:
+            result = offer["approvals"].receive(sender, msg)
+        except ValueError:
+            return fatal("invalid_message")
+        return fatal(result) if result in CLOSE else ["active"]
     if kind in MAINTENANCE:
         expected = {"renewal.confirm": "confirm", "renewal.confirmed": "confirming"}.get(kind, "active")
         if sender != MAINTENANCE[kind] or state != expected:
@@ -135,6 +145,9 @@ def receive(sender, data, state, validators, paired, offer, covered, credentials
             return fatal("unexpected_message")
         if any(msg[key] != paired[key] for key in ("installation_id", "backend_id")):
             return fatal("access_lost")
+        if "approval" in msg["capabilities"]:
+            context = dict(msg, now=credentials.now.strftime("%Y-%m-%dT%H:%M:%SZ"))
+            offer["approvals"] = APPROVALS["Session"](context, msg, {})
         covered.add(kind)
         if msg.get("inventory_etag") != offer.get("inventory_etag") and "observe" in msg["capabilities"]:
             return ["inventory"]
@@ -306,7 +319,7 @@ def main():
     if checksums != (directory / "SHA256SUMS").read_text(encoding="ascii"):
         raise ValueError("fixture or schema changed: review revision and checksums")
     manifest = decode((directory / "manifest.json").read_text(encoding="utf-8"))
-    if manifest["revision"] != 2 or manifest["protocol"] != "tangguard.v1":
+    if manifest["revision"] != 3 or manifest["protocol"] != "tangguard.v1":
         raise ValueError("unknown fixture revision")
     public = decode((directory / "public.json").read_text(encoding="utf-8"))
     extra = decode((directory / "credentials.json").read_text(encoding="utf-8"))
@@ -359,9 +372,10 @@ def main():
             if actual != want:
                 raise ValueError(f"{name}: {state} {sender} {key}: got {actual}, want {want}")
             state = actual[0]
-    if used != inputs.keys() or covered != validators.keys():
+    if used != inputs.keys() or covered != validators.keys() - APPROVALS["SENDERS"].keys():
         raise ValueError("unused fixture or unexercised schema")
-    print(f"v1 revision 2: {len(extra['transfers'])} transfers, {len(inputs)} inputs, {len(cases)} transcripts passed")
+    count = APPROVALS["verify"](directory, validators, decode)
+    print(f"v1 revision 3: {len(extra['transfers'])} transfers, {len(cases)} existing and {count} approval transcripts passed")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # Backend v1 transport and session lifecycle
 
-TG-008 foundations, fixture revision 2. This is the contract for the
+TG-008 foundations, fixture revision 3. This is the contract for the
 handshake, not a released listener. [Schemas](../../schemas/protocol/v1)
 check decoded structure; the following framing, ordering and identity
 checks are also required. [Errors](errors.md) defines failure behavior.
@@ -152,3 +152,23 @@ purposes and key bindings](../../internal/protocol/credentials_test.go)
 using Go at fixture time. The two replacement leaves are alternative
 scenarios under different issuers; no private keys are distributed.
 Actual timers, network I/O, persistence and resource limits need TG-009.
+
+Revision 3 adds [approval scenarios](../../testdata/protocol/v1/approvals.json).
+Start each after `ready`, before `approvals.synced`, with the specified
+backend, session, UTC `now`, 120-second inactivity and `approval` unless
+overridden. Default to continuous response scope without override and
+unknown relative clock error. Messages are complete JSON objects;
+`maximum` refers to [this raw frame](../../testdata/protocol/v1/approval-max.json)
+without the file LF. Steps are `[sender, message, expectation]`. `ok`
+accepts a frame, `ignored` discards an obsolete acknowledgement. For a
+decision the expectation predicts the [result status](approvals.md#conditional-actions);
+explicit result frames check correlation. Protocol errors use the
+[standard close mapping](errors.md). `peer-` selects the named second
+session with independent notification state. Server snapshots supply
+commits from the CLI, peer or recovery path.
+
+`fixture` inputs are `[operation, value]`: `elapsed` advances both clocks
+in seconds, `clock-rollback` moves UTC back and removes clock assurance,
+`reconnect` starts fresh readiness under the given session ID, `scope`
+changes visibility, `suspend` and `revoke` end authority. These exercise
+the wire contract; run real serialized races against the TG-009 server.
