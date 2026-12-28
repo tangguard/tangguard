@@ -1,6 +1,6 @@
 # Backend v1 transport and session lifecycle
 
-TG-008 foundations, fixture revision 3. This is the contract for the
+TG-008 foundations, fixture revision 4. This is the contract for the
 handshake, not a released listener. [Schemas](../../schemas/protocol/v1)
 check decoded structure; the following framing, ordering and identity
 checks are also required. [Errors](errors.md) defines failure behavior.
@@ -172,3 +172,23 @@ in seconds, `clock-rollback` moves UTC back and removes clock assurance,
 `reconnect` starts fresh readiness under the given session ID, `scope`
 changes visibility, `suspend` and `revoke` end authority. These exercise
 the wire contract; run real serialized races against the TG-009 server.
+
+Revision 4 adds [observation and combined sessions](../../testdata/protocol/v1/observation.json).
+Use the manifest step format from `hello`. `messages` adds compact JSON
+objects or literal wire strings to the manifest and credential inputs.
+`cache` lists previously committed `device` messages, default empty.
+The foundation's empty inventory tags now use the [v1 digest](observation.md#inventory-before-readiness).
+Each transcript is independent and can stop at an intermediate state.
+
+`consumers` are local checkpoint scenarios within the paired identity:
+each `[message, expectation]` checks saved positions on welcome, a
+stream reset or how to handle an event. `import: true` starts at zero
+and suppresses automations through the original initialization boundary;
+`deliver` includes ordinary reconnect replay. These are not wire replies.
+
+For `fleet_etag`, copy the `host` device 1,024 times. Replace `id` by
+the 16-byte big-endian index (0–1,023) encoded as a v1 ID and `name`
+by its 63-digit zero-padded decimal representation. Check the digest
+under `observer`, subscribe live in eight batches of 128 in index order
+at position 1052, then reject another distinct device. This is a logical
+capacity test; check actual backpressure and deadlines in TG-009.

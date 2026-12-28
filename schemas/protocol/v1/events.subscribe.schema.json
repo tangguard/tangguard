@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/events.subscribe.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "devices"],
+  "properties": {
+    "type": {"const": "events.subscribe"},
+    "devices": {
+      "type": "object",
+      "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
+      "minProperties": 1,
+      "maxProperties": 128,
+      "additionalProperties": {"oneOf": [{"$ref": "common.schema.json#/$defs/cursor"}, {"type": "null"}]}
+    }
+  }
+}

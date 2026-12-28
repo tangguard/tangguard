@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/event.schema.json",
+  "type": "object",
+  "required": ["type", "device_id", "event_id", "occurred_at", "replayed", "source", "event"],
+  "properties": {
+    "type": {"const": "event"},
+    "device_id": {"$ref": "common.schema.json#/$defs/id"},
+    "event_id": {"$ref": "common.schema.json#/$defs/version"},
+    "occurred_at": {"$ref": "common.schema.json#/$defs/instant"},
+    "replayed": {"type": "boolean"},
+    "source": {"type": "string", "minLength": 2, "maxLength": 39, "pattern": "^[0-9a-f:.]+$"},
+    "event": {
+      "enum": ["requests.created", "requests.approved", "requests.denied", "requests.cleared", "requests.cancelled", "requests.expired", "requests.revoked", "requests.consumed", "recovery.succeeded", "recovery.failed"]
+    }
+  },
+  "unevaluatedProperties": false,
+  "oneOf": [
+    {"properties": {"event": {"enum": ["requests.created", "requests.cancelled"]}}},
+    {
+      "properties": {
+        "event": {"enum": ["requests.approved"]},
+        "origin": {"enum": ["local", "backend"]},
+        "permits": {"$ref": "common.schema.json#/$defs/volumes"}
+      },
+      "required": ["origin", "permits"]
+    },
+    {
+      "properties": {"event": {"enum": ["requests.denied", "requests.cleared"]}, "origin": {"enum": ["local", "backend"]}},
+      "required": ["origin"]
+    },
+    {
+      "properties": {"event": {"enum": ["requests.expired"]}, "permits": {"$ref": "common.schema.json#/$defs/volumes"}}
+    },
+    {
+      "properties": {
+        "event": {"enum": ["requests.revoked"]},
+        "origin": {"enum": ["local", "backend"]},
+        "permits": {"$ref": "common.schema.json#/$defs/volumes"}
+      },
+      "required": ["permits"]
+    },
+    {
+      "properties": {"event": {"enum": ["requests.consumed"]}, "permits": {"$ref": "common.schema.json#/$defs/volumes"}},
+      "required": ["permits"]
+    },
+    {
+      "properties": {"event": {"enum": ["recovery.succeeded", "recovery.failed"]}, "mode": {"enum": ["none", "required"]}},
+      "required": ["mode"]
+    }
+  ]
+}

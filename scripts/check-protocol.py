@@ -16,6 +16,7 @@ from referencing import Registry, Resource
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "https://tangguard.invalid/protocol/v1/"
 APPROVALS = runpy.run_path(str(ROOT / "scripts/protocol-approvals.py"))
+OBSERVATION = runpy.run_path(str(ROOT / "scripts/protocol-observation.py"))
 SENDER = {"hello": "client", "welcome": "server", "devices.synced": "server", "ready": "client"}
 MAINTENANCE = {
     "renewal.request": "server", "renewal.csr": "client", "renewal.issued": "server",
@@ -72,7 +73,8 @@ def schemas():
             raise ValueError(path)
         registry = registry.with_resource(doc["$id"], Resource.from_contents(doc))
         docs[path.name.removesuffix(".schema.json")] = doc
-    if set(docs) != set(SENDER) | set(MAINTENANCE) | set(APPROVALS["SENDERS"]) | {"common", "error", "pairing"}:
+    expected = set(SENDER) | set(MAINTENANCE) | set(APPROVALS["SENDERS"]) | set(OBSERVATION["SENDERS"])
+    if set(docs) != expected | {"common", "error", "pairing"}:
         raise ValueError("unexpected schema inventory")
     return {name: Draft202012Validator(doc, registry=registry)
             for name, doc in docs.items() if name != "common"}
@@ -114,6 +116,17 @@ def receive(sender, data, state, validators, paired, offer, covered, credentials
     if kind == "error":
         covered.add(kind)
         return fatal(msg["code"])
+    if kind in OBSERVATION["SENDERS"]:
+        if "observer" not in offer:
+            return fatal("unexpected_message")
+        try:
+            result = offer["observer"].receive(sender, msg, state, len(data))
+        except ValueError:
+            return fatal("invalid_message")
+        if result in CLOSE:
+            return fatal(result)
+        covered.add(kind)
+        return [result]
     if kind in APPROVALS["SENDERS"]:
         if state != "active" or "approvals" not in offer:
             return fatal("unexpected_message")
@@ -149,9 +162,18 @@ def receive(sender, data, state, validators, paired, offer, covered, credentials
             context = dict(msg, now=credentials.now.strftime("%Y-%m-%dT%H:%M:%SZ"))
             offer["approvals"] = APPROVALS["Session"](context, msg, {})
         covered.add(kind)
-        if msg.get("inventory_etag") != offer.get("inventory_etag") and "observe" in msg["capabilities"]:
-            return ["inventory"]
+        if "observe" in msg["capabilities"]:
+            hit = msg["inventory_etag"] == offer.get("inventory_etag")
+            cache = offer.get("cache", []) if hit else None
+            offer["observer"] = OBSERVATION["Session"](msg, cache, APPROVALS["instant"])
+            if not hit:
+                return ["inventory"]
         return ["ready"]
+    if kind == "devices.synced":
+        try:
+            offer["observer"].synced()
+        except ValueError:
+            return fatal("invalid_message")
     covered.add(kind)
     return ["active" if kind == "ready" else "ready"]
 
@@ -319,7 +341,7 @@ def main():
     if checksums != (directory / "SHA256SUMS").read_text(encoding="ascii"):
         raise ValueError("fixture or schema changed: review revision and checksums")
     manifest = decode((directory / "manifest.json").read_text(encoding="utf-8"))
-    if manifest["revision"] != 3 or manifest["protocol"] != "tangguard.v1":
+    if manifest["revision"] != 4 or manifest["protocol"] != "tangguard.v1":
         raise ValueError("unknown fixture revision")
     public = decode((directory / "public.json").read_text(encoding="utf-8"))
     extra = decode((directory / "credentials.json").read_text(encoding="utf-8"))
@@ -346,12 +368,18 @@ def main():
     if cases.keys() & extra["transcripts"].keys():
         raise ValueError("duplicate transcript")
     cases.update(extra["transcripts"])
+    observation = decode((directory / "observation.json").read_text(encoding="utf-8"))
+    if cases.keys() & observation["transcripts"].keys() or inputs.keys() & observation["messages"].keys():
+        raise ValueError("duplicate observation vector")
+    cases.update(observation["transcripts"])
+    for key, msg in observation["messages"].items():
+        inputs[key] = msg if isinstance(msg, str) else json.dumps(msg, separators=(",", ":"))
     for name, case in cases.items():
         credentials = Credentials(public, now)
         state = case.get("start", "hello")
         if state not in ("hello", "confirm", "active") or not case["steps"]:
             raise ValueError(name)
-        offer = {}
+        offer = {"cache": [observation["messages"][key]["device"] for key in case.get("cache", [])]}
         for sender, key, *want in case["steps"]:
             if state == "closed":
                 raise ValueError(f"{name}: step after close")
@@ -375,7 +403,10 @@ def main():
     if used != inputs.keys() or covered != validators.keys() - APPROVALS["SENDERS"].keys():
         raise ValueError("unused fixture or unexercised schema")
     count = APPROVALS["verify"](directory, validators, decode)
-    print(f"v1 revision 3: {len(extra['transfers'])} transfers, {len(cases)} existing and {count} approval transcripts passed")
+    OBSERVATION["fleet"](observation, validators, APPROVALS["instant"])
+    OBSERVATION["checkpoints"](observation)
+    print(f"v1 revision 4: {len(extra['transfers'])} transfers, {len(cases) + count} transcripts "
+          f"({len(observation['transcripts'])} observation), fleet bounds passed")
 
 
 if __name__ == "__main__":
