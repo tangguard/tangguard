@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/device.removed.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "device_id"],
+  "properties": {"type": {"const": "device.removed"}, "device_id": {"$ref": "common.schema.json#/$defs/id"}}
+}

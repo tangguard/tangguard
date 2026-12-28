@@ -48,3 +48,13 @@ decision conflicts, including `invalid_bound`. A cap on a denial or clear,
 invalid timestamp or extra action field is `invalid_message`. Missing
 capability, wrong phase or direction is `unexpected_message`. Ignore
 obsolete dispatch acknowledgements; they never change a decision.
+
+For [observation](observation.md), reject malformed or duplicate batch
+entries, inconsistent snapshots, unsolicited device data, mismatched
+result contents and out-of-order event positions as `invalid_message`.
+Missing negotiation, wrong phase or sender, concurrent control batches
+and unsolicited batch results are `unexpected_message`. Return per-ID
+`events.result` statuses for valid control requests. `cursor_ahead`
+requires explicit reinitialization of that cursor. Retention and
+recording gaps do not terminate subscriptions. On an unusable local
+cache discard it and reconnect without a tag.

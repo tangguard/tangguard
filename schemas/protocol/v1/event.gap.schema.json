@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/event.gap.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "device_id", "reason"],
+  "properties": {
+    "type": {"const": "event.gap"},
+    "device_id": {"$ref": "common.schema.json#/$defs/id"},
+    "reason": {"enum": ["recording", "retention"]},
+    "requested_after": {"$ref": "common.schema.json#/$defs/cursor"},
+    "discarded_through": {"$ref": "common.schema.json#/$defs/version"}
+  },
+  "if": {"properties": {"reason": {"const": "retention"}}},
+  "then": {"required": ["requested_after", "discarded_through"]},
+  "else": {"maxProperties": 3}
+}

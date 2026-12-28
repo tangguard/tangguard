@@ -1,9 +1,9 @@
-# TangGuard backend protocol — draft v1
+# TangGuard backend protocol — v1
 
 Start with [local pairing](pairing.md), the [v1 session lifecycle and fixture runner](transport.md),
-[credential maintenance](credentials.md), [approval reviews](approvals.md)
-and [failure rules](errors.md). Observation examples remain provisional
-until their M4 fixtures exist. The server
+[credential maintenance](credentials.md), [approval reviews](approvals.md),
+[observation and replay](observation.md) and [failure rules](errors.md).
+This contract precedes the listener and client implementations. The server
 owns policy, time and permits. A backend authenticates the operator locally.
 
 [ADR-0041](../decisions/0041-source-scoped-decisions.md) requires candidate
@@ -59,7 +59,9 @@ decisions for replay or wait for observer delivery on the recovery path.
 Observer messages cannot acknowledge an approval presentation.
 See [RFC-013 inventory, checkpoints and gaps](observation.md).
 
-M4 must define field constraints, errors, close behavior, compatibility rules and shared positive and negative fixtures before client releases. Pin a reviewed protocol revision across repositories.
+Consumers must pin the reviewed server commit and fixture revision 4,
+verify `testdata/protocol/v1/SHA256SUMS` and replay the
+[shared corpus](transport.md#running-the-corpus) before release.
 
 ## Managed credential maintenance
 
@@ -102,7 +104,7 @@ The client must never install system-wide trust or transmit private keys.
 
 ## Key maintenance status
 
-Draft per-device status fragment, shared with CLI JSON. Under
+Use [device.maintenance](observation.md#maintenance-updates). Under
 [ADR-0047](../decisions/0047-observer-key-maintenance.md), require
 `recovery.observe` for this registration. Do not attach status to approval
 requests. No key material, thumbprints, recovery URLs or usage history.
@@ -112,9 +114,5 @@ for newly visible devices and on changes including warning, due and review
 boundaries. Use bounded messages and recheck scope at send. Drop queued
 updates on withdrawal. Remove status with the device and mark it unavailable
 on disconnect. No event subscription is required.
-
-```json
-{"device_id":"example-registration","key_maintenance":{"signing":{"state":"upcoming","due_at":"2030-01-31T00:00:00Z"},"exchange":{"state":"upcoming","due_at":"2030-01-31T00:00:00Z"},"retained_exchange_count":1,"review_due_count":0,"earliest_review_at":"2030-02-01T00:00:00Z"}}
-```
 
 Use the [server's policy states](../security-defaults.md). Timestamps are RFC 3339 UTC or null when unknown, disabled or inapplicable. `review_due_count` is null for disabled or indeterminate review, zero for known none due. Never infer retirement eligibility. These fields grant no authority to rotate keys.

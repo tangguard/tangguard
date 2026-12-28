@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/device.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "device"],
+  "properties": {"type": {"const": "device"}, "device": {"$ref": "#/$defs/device"}},
+  "$defs": {
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "enabled", "volumes", "approval", "permissions"],
+      "properties": {
+        "id": {"$ref": "common.schema.json#/$defs/id"},
+        "name": {"$ref": "common.schema.json#/$defs/deviceName"},
+        "enabled": {"type": "boolean"},
+        "volumes": {"$ref": "common.schema.json#/$defs/volumes"},
+        "approval": {"enum": ["none", "required"]},
+        "permissions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["observe", "respond", "allow_override"],
+          "properties": {"observe": {"const": true}, "respond": {"type": "boolean"}, "allow_override": {"type": "boolean"}}
+        }
+      }
+    }
+  }
+}

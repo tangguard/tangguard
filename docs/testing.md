@@ -26,10 +26,19 @@ When components exist, run Go tests with the race detector, vet, OCI build, Pyth
 
 ## Backend identity checks
 
-Run the [TG-008 revision 3 corpus](protocol/transport.md#running-the-corpus)
+Run the [TG-008 revision 4 corpus](protocol/transport.md#running-the-corpus)
 in full CI. Replay the same raw inputs against each implementation before
 claiming interoperability. The fixture runner models phase transitions;
 it does not establish a TLS connection or measure timeout enforcement.
+
+Repeat [observation](protocol/observation.md) with a 1,024-device
+inventory, a stalled subscriber and independent responders. Compare
+the actual inventory digest, persisted consumer checkpoints and replay
+flags. Recover the observer host while it is offline; require delivery
+on resume even when no previous event followed initialization. Interrupt
+initial import, evict rows between pages, withdraw rights with writes
+queued and rotate the stream on fenced restore. Confirm that replay
+never enables consent or reveals historical device names.
 
 Replay [protected reviews](protocol/approvals.md) against the shipping
 server and clients. Force races between responders, the CLI, expiry,

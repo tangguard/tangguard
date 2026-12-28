@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/device.added.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "device", "current_event_id"],
+  "properties": {
+    "type": {"const": "device.added"},
+    "device": {"$ref": "device.schema.json#/$defs/device"},
+    "current_event_id": {"$ref": "common.schema.json#/$defs/cursor"}
+  }
+}

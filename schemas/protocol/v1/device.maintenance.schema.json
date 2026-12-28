@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tangguard.invalid/protocol/v1/device.maintenance.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "device_id", "key_maintenance"],
+  "properties": {
+    "type": {"const": "device.maintenance"},
+    "device_id": {"$ref": "common.schema.json#/$defs/id"},
+    "key_maintenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["signing", "exchange", "retained_exchange_count", "review_due_count", "earliest_review_at"],
+      "properties": {
+        "signing": {"$ref": "#/$defs/role"},
+        "exchange": {"$ref": "#/$defs/role"},
+        "retained_exchange_count": {"$ref": "common.schema.json#/$defs/cursor"},
+        "review_due_count": {"oneOf": [{"$ref": "common.schema.json#/$defs/cursor"}, {"type": "null"}]},
+        "earliest_review_at": {"oneOf": [{"$ref": "common.schema.json#/$defs/instant"}, {"type": "null"}]}
+      }
+    }
+  },
+  "$defs": {
+    "role": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "due_at"],
+      "properties": {
+        "state": {"enum": ["current", "upcoming", "due", "unknown", "disabled"]},
+        "due_at": {"oneOf": [{"$ref": "common.schema.json#/$defs/instant"}, {"type": "null"}]}
+      },
+      "if": {"properties": {"state": {"enum": ["unknown", "disabled"]}}},
+      "then": {"properties": {"due_at": {"type": "null"}}},
+      "else": {"properties": {"due_at": {"$ref": "common.schema.json#/$defs/instant"}}}
+    }
+  }
+}
