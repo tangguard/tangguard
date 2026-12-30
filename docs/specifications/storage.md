@@ -76,6 +76,14 @@ remove do not load signing keys. Revoke and remove bind confirmation to
 the exact operation and immutable identity at one revision. A stale
 preview cannot affect a new registration under the same alias.
 
+The [TLS pin index](../../internal/storage/backend_tls.go) is an immutable
+in-memory view of active registrations rebuilt from the journal at startup.
+Backend mutations withdraw it during commit and publish the updated view
+only after success. Writer loss clears it. Handshakes never acquire the
+writer or access key files. Check the pin, generation, public key and
+validity during verification and again after proof of possession. An
+authenticated registration alone grants no device authority.
+
 Each change and its administrative event share a revision and commit
 atomically. The audit reason includes a digest of the installation,
 revision and change fields to detect inconsistent records; this is not

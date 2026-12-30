@@ -15,6 +15,23 @@ and TLS 1.3 hybrid `X25519MLKEM768`. Check actual library support before
 pairing. The [compatibility matrix](../research/RFC-014.md) explains why
 some Python clients depend on the authenticated server to enforce the group.
 
+## Listener on main
+
+The daemon opens `backend.listen` at startup only with a configured
+listener and valid managed credentials. It accepts up to 16 concurrent
+handshakes, each with a five-second deadline. It closes excess sockets
+immediately. A successful handshake ends with TLS close, without HTTP
+upgrade or application data. `sessions_available` remains false.
+
+The daemon embeds Go 1.27.5's process-wide `tlsauth=pq` default for
+[OpenSSL compatibility](../research/RFC-014.md). Do not override it.
+The backend is the daemon's only TLS endpoint. Recheck this assumption
+and repeat interoperability tests on toolchain changes. Bind failure,
+conflicting TLS policy or unavailable credentials leave the backend
+offline and log a startup error. Check the bind address and `backend list`,
+correct the problem and restart. Local administration and recovery
+remain independent.
+
 ## Initialization
 
 Use the existing `backend.listen` and `backend.public_url` settings.
@@ -23,7 +40,8 @@ the installation CA and server credentials. Policy aliases alone do not
 enable this. Include the [private PKI directory](../specifications/storage.md#managed-backend-credentials-m4-design)
 in every coordinated backup. For an existing installation
 enabling backends later, use an explicit local `tangguardctl backend init`
-once. Do not change the no-overwrite behavior of `tangguardctl init`.
+once, then restart to load the credentials. Repeating `tangguardctl init`
+does not modify an existing installation.
 Disabling the listener preserves the identity. No external PKI settings
 or certificate maintenance commands are required for managed operation.
 

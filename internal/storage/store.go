@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -44,6 +45,7 @@ type Store struct {
 	devicesDir      os.FileInfo
 	pkiDir          os.FileInfo
 	backendOrigin   string
+	backendPins     atomic.Pointer[backendPins]
 	conn            *sql.Conn
 	info            Info
 	historyLimit    int64
@@ -60,6 +62,7 @@ func (s *Store) Info() Info {
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.backendPins.Store(nil)
 	s.workers.drain("")
 	var err error
 	if s.authorization != nil && s.conn != nil {
@@ -348,6 +351,7 @@ func (s *Store) update(expected int64, event Event, change func(*sql.Tx) error) 
 }
 
 func (s *Store) poison() error {
+	s.backendPins.Store(nil)
 	s.workers.drain("")
 	s.conn.Close()
 	s.conn = nil

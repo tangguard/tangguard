@@ -288,12 +288,23 @@ func (s *Store) commitBackendLocked(expected Info, c backendChange) error {
 		}
 	}
 	event := Event{Operation: c.operation, ResourceType: c.resource(), ResourceID: c.id, Reason: c.reason(expected.InstanceID, expected.Revision+1)}
-	return s.update(expected.Revision, event, func(tx *sql.Tx) error {
+	// No network handshake may observe an old pin after the durable
+	// transition. Withhold the index across commit, including uncertainty.
+	previous := s.backendPins.Swap(nil)
+	err = s.update(expected.Revision, event, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO backend_changes VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
 			expected.Revision+1, c.operation, c.id, c.alias, k.Generation, c.anchorPin, c.serverPin,
 			k.Pin, k.KeyDigest, k.ValidFrom, k.ValidUntil)
 		return err
 	})
+	if previous != nil && s.conn != nil {
+		if err == nil {
+			s.backendPins.Store(activePins(state))
+		} else {
+			s.backendPins.Store(previous)
+		}
+	}
+	return err
 }
 
 // BackendSnapshot is local-only. The active role view is not proof of

@@ -48,7 +48,9 @@ func TestFleetResponseBudget(t *testing.T) {
 }
 
 func (w readyWriter) Write(b []byte) (int, error) {
-	w <- struct{}{}
+	if strings.Contains(string(b), "local administration and recovery ready") {
+		w <- struct{}{}
+	}
 	return len(b), nil
 }
 
@@ -62,6 +64,11 @@ func socketPath(t *testing.T) string {
 }
 
 func TestDaemonLifecycle(t *testing.T) {
+	t.Run("standalone", func(t *testing.T) { daemonLifecycle(t, false) })
+	t.Run("backend awaiting initialization", func(t *testing.T) { daemonLifecycle(t, true) })
+}
+
+func daemonLifecycle(t *testing.T, backend bool) {
 	root := t.TempDir()
 	info, _, err := storage.Init(root, "")
 	if err != nil {
@@ -82,6 +89,9 @@ func TestDaemonLifecycle(t *testing.T) {
 	active, err := config.ReadFile(cfg)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if backend {
+		active.Backend = &config.Listener{Listen: "127.0.0.1:9443", PublicURL: "wss://server.example"}
 	}
 	public, err := recovery.Listen("127.0.0.1:0")
 	if err != nil {

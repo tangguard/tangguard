@@ -1,5 +1,7 @@
 //go:build linux
 
+//go:debug tlsauth=pq
+
 package main
 
 import (
