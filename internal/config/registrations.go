@@ -82,7 +82,7 @@ func (f File) resolve(s *Snapshot, existing bool) (map[string]Assignment, error)
 	clear(aliases)
 	for i, b := range s.Backends {
 		field := fmt.Sprintf("backends[%d]", i)
-		if backends[b.ID] || b.ID == "" || !namePattern.MatchString(b.Alias) || aliases[b.Alias] {
+		if backends[b.ID] || b.ID == "" || !ValidBackendAlias(b.Alias) || aliases[b.Alias] {
 			return nil, invalid(field, "invalid or duplicate identity or alias")
 		}
 		if b.State != Active && b.State != Suspended && b.State != Revoked {

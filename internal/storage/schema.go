@@ -12,7 +12,7 @@ import (
 
 const (
 	applicationID = 0x54474c31 // TGL1
-	Schema        = 9
+	Schema        = 10
 	instanceSQL   = `CREATE TABLE instance (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
  id TEXT NOT NULL,
@@ -74,7 +74,7 @@ func create(conn *sql.Conn) (string, error) {
 			return "", err
 		}
 	}
-	if err := createHistory(tx); err != nil {
+	if err := upgradeState(tx, 8); err != nil {
 		return "", err
 	}
 	if _, err := tx.Exec("INSERT INTO instance VALUES(1,?,?,0)", id, now); err != nil {
@@ -84,6 +84,22 @@ func create(conn *sql.Conn) (string, error) {
 		return "", err
 	}
 	return id, tx.Commit()
+}
+
+// Fresh installations and provisional upgrades share the schema 8 base.
+// Never reinitialize an existing history stream during later upgrades.
+func upgradeState(tx *sql.Tx, from int) error {
+	if from < 8 {
+		if err := upgradeReviews(tx, from); err != nil {
+			return err
+		}
+	}
+	if from < 9 {
+		if err := createHistory(tx); err != nil {
+			return err
+		}
+	}
+	return createBackends(tx)
 }
 
 func verify(conn *sql.Conn, pin string) (Info, error) {
@@ -100,6 +116,12 @@ func verify(conn *sql.Conn, pin string) (Info, error) {
 	var healthy string
 	var count int
 	objects := 2
+	if info.Schema >= 10 {
+		objects += len(backendDDL)
+		if !validBackends(conn) {
+			return Info{}, ErrInvalid
+		}
+	}
 	if info.Schema >= 9 {
 		objects += len(historyDDL)
 		if !validHistory(conn) {

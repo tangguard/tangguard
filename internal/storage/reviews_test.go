@@ -87,10 +87,7 @@ func TestReviewMigration(t *testing.T) {
 					t.Fatal("replaced source before readiness")
 				}
 				err := l.s.Migrate(Migration{From: 6, To: Schema, Apply: func(tx *sql.Tx) error {
-					if err := upgradeReviews(tx, 6); err != nil {
-						return err
-					}
-					return createHistory(tx)
+					return upgradeState(tx, 6)
 				},
 					Ready: func(conn *sql.Conn, source Info) error {
 						got, err := verify(conn, source.InstanceID)

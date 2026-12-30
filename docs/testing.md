@@ -26,6 +26,15 @@ When components exist, run Go tests with the race detector, vet, OCI build, Pyth
 
 ## Backend identity checks
 
+The [schema 10 tests](../internal/storage/backends_test.go) use synthetic
+public references. Verify failed and successful schema 9 promotion, retained
+history and Tang keys, interrupted initialization, stale and competing
+enrollments, suspension across revocation, explicit repair, removal and
+fresh alias reuse. Reject repeated keys, pins and IDs. Inject a failed
+audit insert, reopen and check the prior credential; reject a changed
+alias inconsistent with the audit. Repeat with real issuance and TLS
+when those paths are available.
+
 Run the [TG-008 revision 4 corpus](protocol/transport.md#running-the-corpus)
 in full CI. Replay the same raw inputs against each implementation before
 claiming interoperability. The fixture runner models phase transitions;
