@@ -52,7 +52,7 @@ func Listen(address string, store *storage.Store) (*Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Listener{listener: l, identity: identity, protocol: protocol{unavailable, pingInterval, pongTimeout}}, nil
+	return &Listener{listener: l, identity: identity, protocol: protocol{establish, pingInterval, pongTimeout}}, nil
 }
 
 func (l *Listener) handshake(ctx context.Context, raw net.Conn, deadline time.Time) (*tls.Conn, storage.BackendRegistration, error) {

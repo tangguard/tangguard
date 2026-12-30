@@ -86,15 +86,14 @@ policies:
 
 ## Backend access (M4 design)
 
-**Remote sessions are not available yet.** The loader and editor schema accept the
-[ADR-0044](../decisions/0044-backend-permissions.md) roles below. This
-build warns at startup when backend settings are present. A top-level
+The loader and editor schema accept the
+[ADR-0044](../decisions/0044-backend-permissions.md) roles below. A top-level
 `backend` listener enables [managed PKI initialization](../deployment/private-pki.md#initialization)
 on fresh `init`. [Local enrollment](administration.md#backend-pairing) is available.
 On `main`, the daemon now binds `backend.listen` at startup with
 [managed mutual TLS](../deployment/private-pki.md#listener-on-main).
-It supports WebSocket upgrade and framing. Application greetings do not
-establish sessions yet. Use local approval for protected devices.
+Paired clients can establish WebSocket sessions. Remote approvals and
+observation are not yet enabled. Use local approval for protected devices.
 
 ```yaml
 policies:
