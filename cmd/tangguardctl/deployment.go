@@ -41,7 +41,7 @@ interactive=yes
 if [ "$1" = backend ] && [ "$2" = pair ]; then
     for arg do
         case "$arg" in
-            -h|--help) exec @ENGINE@ exec tangguard tangguardctl backend pair --help ;;
+            -h|--help) set -- backend pair --help; break ;;
             --yes|--dry-run) interactive=no ;;
         esac
     done

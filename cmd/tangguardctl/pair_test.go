@@ -127,6 +127,11 @@ func TestHostPairFile(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, engine), []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0700); err != nil {
 			t.Fatal(err)
 		}
+		cmd := exec.Command("sh", "-c", strings.ReplaceAll(hostWrapper, "@ENGINE@", engine), "wrapper", "backend", "pair", "--request-file", "missing", "--help")
+		cmd.Env = []string{"PATH=" + dir + ":/usr/bin:/bin"}
+		if got, err := cmd.Output(); err != nil || string(got) != "exec\ntangguard\ntangguardctl\nbackend\npair\n--help\n" {
+			t.Fatal(engine, err)
+		}
 		for _, suffix := range []string{"", "\n", "\r\n", "\n\n", "\x00", "\r", strings.Repeat("X", 11003)} {
 			if err := os.WriteFile(path, []byte(text+suffix), 0600); err != nil {
 				t.Fatal(err)
