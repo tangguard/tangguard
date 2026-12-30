@@ -86,10 +86,11 @@ policies:
 
 ## Backend access (M4 design)
 
-**Configuration support only.** The loader and editor schema accept the
+**Remote sessions are not available yet.** The loader and editor schema accept the
 [ADR-0044](../decisions/0044-backend-permissions.md) roles below. This
-build warns at startup when backend settings are present. It does not
-open a WSS listener, enroll backends or deliver remote observations or
+build warns at startup when backend settings are present. A top-level
+`backend` listener enables [managed PKI initialization](../deployment/private-pki.md#initialization)
+on fresh `init`. The daemon does not yet open WSS, enroll backends or deliver remote observations or
 decisions. Use local approval for protected devices.
 
 ```yaml

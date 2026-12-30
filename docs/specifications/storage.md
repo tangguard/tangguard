@@ -39,11 +39,35 @@ Persist original generation times by device and role and the supersession time f
 
 Schema 10 implements the [local registration journal](../../internal/storage/backends.go).
 It stores public references, not private keys or certificate bodies.
-The standalone daemon does not yet issue certificates or accept backend
-connections. An empty journal requires no CA. A committed initialization
+An empty journal requires no CA. A committed initialization
 `begin` without `publish` records an interrupted operation, not permission
 to create another CA. Publication identifies the first trust generation
 and its CA and server certificate pins.
+
+On fresh `init` with a top-level `backend` listener, create the installation
+CA and server credentials inside the unpublished installation. An existing
+installation never generates credentials during startup, migration or a
+repeat `init`. The separate explicit initialization path is internal until
+the backend CLI lands.
+
+The [PKI writer](../../internal/storage/pki.go) creates `pki/.staging`
+exclusively, syncs its files and directory, renames it to `pki/1` and
+syncs the parent. Both directories use mode 0700. `ca.der`, `server.der`
+and their PKCS#8 keys `ca.pk8`, `server.pk8` are single-link 0400 files.
+Reopen through the pinned directory, check the exact inventory, verify
+keys, pins, installation identity, certificate profile, validity and
+configured SAN before committing publication. Never load a CA from the
+system store or adopt unreferenced files. `storage check` reports an
+incomplete or damaged generation; offline inspection has no listener
+origin to compare. A backend inventory fault blocks issuance while
+independent local recovery remains available with healthy device state.
+
+The [issuer](../../internal/pki/credentials.go) uses `crypto/x509` random
+serials independent of database revisions. Validate the signed empty-subject
+CSR, reject previously used keys, sign for client authentication only,
+and verify the [response](../protocol/pairing.md) before committing.
+Release the response only after the pin and audit commit. These internal
+operations are not yet exposed via the CLI or a network listener.
 
 Each change and its administrative event share a revision and commit
 atomically. The audit reason includes a digest of the installation,

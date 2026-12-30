@@ -117,7 +117,8 @@ func TestBackendLifecycle(t *testing.T) {
 		if want == nil {
 			before.Revision++
 		}
-		if got, err := s.Snapshot(true); err != nil || got != before {
+		// This fixture has synthetic pins and no filesystem credentials.
+		if got, err := verify(s.conn, before.InstanceID); err != nil || got != before {
 			t.Fatal("audit or revision mismatch", got, err)
 		}
 	}

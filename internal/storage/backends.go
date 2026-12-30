@@ -250,6 +250,10 @@ func readBackends(conn *sql.Conn) (backendState, error) {
 func (s *Store) commitBackend(expected Info, c backendChange) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.commitBackendLocked(expected, c)
+}
+
+func (s *Store) commitBackendLocked(expected Info, c backendChange) error {
 	if s.conn == nil {
 		return ErrUncertain
 	}
