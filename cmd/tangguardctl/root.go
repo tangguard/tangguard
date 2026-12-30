@@ -203,7 +203,7 @@ func newRoot() *cobra.Command {
 	addGroup(root, "start", "Getting started:",
 		newStorageCommand("status", "status", "Show server readiness and operational history usage"),
 		newStorageCommand("init", "init", "Initialize an installation and generate deployment files"))
-	addGroup(root, "admin", "Administration:", cfg, store, newDeviceCommand(deviceCommand, purgeCommand), newHistoryCommand())
+	addGroup(root, "admin", "Administration:", cfg, store, newDeviceCommand(deviceCommand, purgeCommand), newBackendCommand(), newHistoryCommand())
 	addGroup(root, "info", "Additional commands:", v)
 	root.SetHelpCommandGroupID("info")
 	root.SetCompletionCommandGroupID("info")

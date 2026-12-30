@@ -87,6 +87,13 @@ Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the productio
 
 ## Managed backend PKI acceptance (M4)
 
+[Local socket tests](../internal/admin/protocol_test.go) cover explicit
+initialization, wrong installation pins, unchanged retries, missing keys,
+unknown aliases and malformed commands. [Access tests](../internal/storage/pki_test.go)
+check pre-enrollment, active, disabled-device, suspended and revoked
+views, including empty policies. [CLI output](../cmd/tangguardctl/backend_test.go)
+preserves explicit zero access in text and JSON.
+
 [Profile and transfer tests](../internal/pki/credentials_test.go) exercise
 the 36 public transfers, real ML-DSA-65 signatures, DNS and IP SANs,
 key mismatch, requested extensions and validity boundaries.

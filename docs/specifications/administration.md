@@ -21,6 +21,48 @@ Use exact command names and separate flag values with a space. Repeat
 `--allow-source` for multiple CIDRs. Help goes to stdout; invalid usage
 goes to stderr with exit 2. Operational errors exit 1.
 
+## Backend initialization and inspection
+
+On `main`, use the running daemon's local administration socket. Each
+command accepts `--socket PATH` and `--json`. The daemon uses its active
+configuration; restart after changing YAML. Remote sessions and pairing
+are not available yet. To review a policy alias, no listener is required:
+
+```sh
+tangguardctl backend access homeassistant
+tangguardctl backend list --json
+```
+
+`access NAME` reports each matching policy's configured permissions,
+including policies without devices. It lists assigned device names, IDs,
+enabled states and effective permissions at the same storage revision.
+Counts include each device once. Disabled devices can retain observation.
+An unenrolled, suspended or revoked alias, or a disabled listener, gives
+zero effective access. Roles alone do not prove authentication or readiness.
+See [permission review](../deployment/private-pki.md#review-access-before-enrollment).
+
+On an existing installation, configure `backend.listen` and
+`backend.public_url`, restart, then run `tangguardctl backend init`.
+This creates the [managed credentials](storage.md#managed-backend-credentials-m4-design)
+once. Include `data/pki` in coordinated backups. Repeating the command
+verifies existing credentials. A missing listener returns
+`invalid_configuration`; damaged or interrupted PKI returns
+`invalid_key_inventory` and requires reconciliation. Never delete keys
+to retry initialization.
+
+`list` shows enrolled aliases, IDs, state, independent suspension and
+credential expiry. `show NAME` adds the credential revision and, when
+present, issuer generation, validity start and SHA-256 certificate pin.
+An unknown alias returns `backend_not_found` for `show` but is a valid
+preview for `access`.
+
+JSON schema version 1 includes `instance_id`, `revision`, `changed`,
+`listener_configured`, optional `origin`, `sessions_available`, `pki`
+(`uninitialized`, `ready` or `invalid`), `generation` and `registrations`.
+`access` adds `alias`, `enrolled`, `configured_devices`, `effective_devices`
+and `policies` inside the `access` object. Empty collections are arrays.
+Times are UTC. A supplied `TANGGUARD_INSTANCE_ID` must match before mutation.
+
 ## Optional shell completion
 
 Fresh `init` deployments include `shell/` with executable wrappers (0700)

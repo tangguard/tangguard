@@ -281,7 +281,71 @@ func TestSocketOwnership(t *testing.T) {
 	l.Close()
 }
 
+func TestBackendSocket(t *testing.T) {
+	root := t.TempDir()
+	info, _, err := storage.Init(root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := storage.Open(filepath.Join(root, "data"), info.InstanceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	f, err := config.ReadFile(filepath.Join(root, "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Backend = &config.Listener{Listen: ":9443", PublicURL: "wss://server.example"}
+	sock := socketPath(t)
+	l, err := listen(sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := http.Server{Handler: handler{store: s, active: f}}
+	go server.Serve(l)
+	defer server.Close()
+	r := storage.BackendRequest{Action: "init", Pin: "550e8400-e29b-41d4-a716-446655440000"}
+	if _, err := BackendQuery(sock, r); err != storage.ErrPin || s.Info() != info {
+		t.Fatal("pin", err)
+	}
+	r.Pin = info.InstanceID
+	for _, changed := range []bool{true, false} {
+		got, err := BackendQuery(sock, r)
+		if err != nil || got.Changed != changed || got.Storage.Revision != 2 || got.Backend.Origin != f.Backend.PublicURL {
+			t.Fatal("init", err)
+		}
+	}
+	if _, err := BackendQuery(sock, storage.BackendRequest{Action: "show", Alias: "home"}); err != storage.ErrBackendNotFound {
+		t.Fatal(err)
+	}
+	if got, err := BackendQuery(sock, storage.BackendRequest{Action: "list"}); err != nil || len(got.Backend.Registrations) != 0 {
+		t.Fatal(err)
+	}
+	if got, err := BackendQuery(sock, storage.BackendRequest{Action: "access", Alias: "home"}); err != nil || got.Backend.Access.Effective != 0 {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, "data", "pki", "1", "ca.pk8")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BackendQuery(sock, r); err != storage.ErrKeys || s.Info().Revision != 2 {
+		t.Fatal("damaged PKI", err)
+	}
+	if got, err := BackendQuery(sock, storage.BackendRequest{Action: "list"}); err != nil || got.Backend.PKI != "invalid" {
+		t.Fatal(err)
+	}
+}
+
 func TestExactRequests(t *testing.T) {
+	for _, raw := range []string{`{"action":"init","alias":"home"}`, `{"action":"init","action":"init"}`, `{"action":"show"}`, `{"action":"pair"}`, `{"action":"access","alias":"Home"}`} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest("POST", backends, strings.NewReader(raw))
+		req.Header.Set("Content-Type", "application/json")
+		handler{}.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest || w.Body.Len() != 0 {
+			t.Fatal(raw, w.Code)
+		}
+	}
 	for _, raw := range []string{`{"limit":0}`, `{"limit":1001}`, `{"limit":1,"limit":2}`,
 		`{"name":"test","device_id":"AAAAAAAAAAAAAAAAAAAAAA","limit":1}`, `{"action":"disable","limit":1}`} {
 		w := httptest.NewRecorder()

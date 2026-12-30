@@ -102,6 +102,61 @@ func TestManagedBackendInitAndIssue(t *testing.T) {
 	}
 }
 
+func TestBackendAdminAccess(t *testing.T) {
+	s, f, d, _ := localFixture(t)
+	role := config.Permissions{Observe: true, Respond: true, AllowOverride: true}
+	f.Policies[d.Policy] = config.Policy{Approval: config.Approval{Mode: "required"}, Backends: map[string]config.Permissions{"home": role}}
+	f.Policies["zzspare"] = config.Policy{Approval: config.Approval{Mode: "none"}, Backends: map[string]config.Permissions{"home": {Observe: true}}}
+	init := BackendRequest{Action: "init"}
+	if _, _, _, err := s.BackendAdmin(f, init); err != ErrConfig {
+		t.Fatal(err)
+	}
+	check := func(want config.Permissions, enabled bool) {
+		t.Helper()
+		before := s.Info()
+		info, b, changed, err := s.BackendAdmin(f, BackendRequest{Action: "access", Alias: "home"})
+		if err != nil || changed || info != before || s.Info() != before || b.ListenerConfigured != (f.Backend != nil) {
+			t.Fatal("snapshot", err)
+		}
+		a := b.Access
+		if a.Configured != 1 || (a.Effective == 1) != (want != (config.Permissions{})) || len(a.Policies) != 2 || len(a.Policies[1].Devices) != 0 {
+			t.Fatal(a)
+		}
+		p := a.Policies[0]
+		if p.Configured != role || len(p.Devices) != 1 || p.Devices[0] != (BackendDevice{d.Name, d.ID, enabled, want}) {
+			t.Fatal(p)
+		}
+	}
+	check(config.Permissions{}, true)
+	f.Backend = &config.Listener{Listen: ":9443", PublicURL: "wss://server.example"}
+	if _, _, changed, err := s.BackendAdmin(f, init); err != nil || !changed {
+		t.Fatal(err)
+	}
+	check(config.Permissions{}, true)
+	if _, err := s.issueBackend(s.Info(), f, "pair", "home", "", testRequest(t)); err != nil {
+		t.Fatal(err)
+	}
+	check(role, true)
+	_, show, _, err := s.BackendAdmin(f, BackendRequest{Action: "show", Alias: "home"})
+	if err != nil || len(show.Registrations) != 1 {
+		t.Fatal(err)
+	}
+	b := show.Registrations[0]
+	if b.State != config.Active || len(b.Pin) != 64 || b.ValidUntil == "" || b.CredentialRevision != s.Info().Revision {
+		t.Fatal(b)
+	}
+	if _, _, err := s.Devices(t.Context(), f, Request{Action: "disable", Name: d.Name}); err != nil {
+		t.Fatal(err)
+	}
+	check(config.Permissions{Observe: true}, false)
+	for _, op := range []string{"suspend", "revoke"} {
+		if err := s.commitBackend(s.Info(), backendChange{operation: op, id: b.ID, alias: b.Alias}); err != nil {
+			t.Fatal(err)
+		}
+		check(config.Permissions{}, false)
+	}
+}
+
 func TestBackendPKIFailClosed(t *testing.T) {
 	for _, fault := range []string{"interrupted", "unpublished", "missing", "corrupt", "permissive", "hardlink", "symlink", "extra", "origin"} {
 		t.Run(fault, func(t *testing.T) {

@@ -13,9 +13,9 @@ type Policy struct {
 }
 
 type Permissions struct {
-	Observe       bool `yaml:"observe"`
-	Respond       bool `yaml:"respond"`
-	AllowOverride bool `yaml:"allow_override"`
+	Observe       bool `yaml:"observe" json:"observe"`
+	Respond       bool `yaml:"respond" json:"respond"`
+	AllowOverride bool `yaml:"allow_override" json:"allow_override"`
 }
 
 func (p Permissions) validate(field, mode string) error {
