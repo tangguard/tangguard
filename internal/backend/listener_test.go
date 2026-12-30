@@ -250,12 +250,6 @@ func TestListenerShutdown(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	if err := conn.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
-		t.Fatal(err)
-	}
-	if n, err := conn.Read(make([]byte, 1)); n != 0 || !errors.Is(err, io.EOF) {
-		t.Fatal("TLS-only close", n, err)
-	}
 	cancel()
 	select {
 	case err := <-done:

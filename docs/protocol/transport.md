@@ -89,9 +89,15 @@ reads. Allow 5 seconds each for TLS, upgrade, initial confirmation if
 needed, `hello` and each write. Start a single 30-second readiness
 deadline at completion of `hello`, including `welcome`, inventory and
 `ready`. Neither progress nor control traffic resets setup deadlines.
-Each peer sends a native Ping every 30 seconds from upgrade with a fresh
-8-byte nonce and requires a matching Pong within 10 seconds. Answer Pings
-during setup and application processing.
+Each peer sends a native Ping every 30 seconds from upgrade, with one
+outstanding at a time. Send 1–125 opaque bytes, unique within this
+connection in that direction. A counter or an eight-byte value is fine.
+Require an exact byte-for-byte Pong within 10 seconds; unsolicited,
+stale or different Pongs do not reset the deadline. Answer peer Pings
+by echoing the payload unchanged during setup and application processing.
+This is a transport health check. A paired peer can predict a counter;
+never infer application readiness, delivery, acknowledgement or authority
+from a Pong. See the [v1 heartbeat revision](https://github.com/tangguard/tangguard/issues/17#issuecomment-8232274438).
 
 Limit a message to 65,536 bytes. Limit replacement to 1,024 devices,
 1,024 bytes each (1 MiB aggregate device payload). Stream from a bounded

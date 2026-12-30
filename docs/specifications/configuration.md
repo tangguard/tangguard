@@ -93,8 +93,8 @@ build warns at startup when backend settings are present. A top-level
 on fresh `init`. [Local enrollment](administration.md#backend-pairing) is available.
 On `main`, the daemon now binds `backend.listen` at startup with
 [managed mutual TLS](../deployment/private-pki.md#listener-on-main).
-It closes authenticated connections before HTTP upgrade. Use local
-approval for protected devices.
+It supports WebSocket upgrade and framing. Application greetings do not
+establish sessions yet. Use local approval for protected devices.
 
 ```yaml
 policies:

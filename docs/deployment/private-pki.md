@@ -20,8 +20,18 @@ some Python clients depend on the authenticated server to enforce the group.
 The daemon opens `backend.listen` at startup only with a configured
 listener and valid managed credentials. It accepts up to 16 concurrent
 handshakes, each with a five-second deadline. It closes excess sockets
-immediately. A successful handshake ends with TLS close, without HTTP
-upgrade or application data. `sessions_available` remains false.
+immediately. The [WebSocket transport](../protocol/transport.md) accepts
+up to 16 concurrent upgrades and 64 upgraded connections, one per
+registration. Use the paired authority, `GET /`, `Connection: Upgrade`,
+`Upgrade: websocket`, version 13 and only `tangguard.v1`. Omit browser
+Origin, credentials, cookies and extensions. Send at most 8 KiB of
+request headers including the request line. A second connection receives
+409; capacity exhaustion after TLS returns 503.
+
+This intermediate build closes on the first valid text frame (1013) or
+after five seconds without one (1008). It never sends `welcome`.
+`sessions_available` remains false. Wait for application support before
+configuring a reconnecting client.
 
 The daemon embeds Go 1.27.5's process-wide `tlsauth=pq` default for
 [OpenSSL compatibility](../research/RFC-014.md). Do not override it.

@@ -30,6 +30,7 @@ APPLICATION = {
     "LICENSE-go-sqlite3": "go-sqlite3/LICENSE",
     "LICENSE-cobra": "cobra/LICENSE.txt",
     "LICENSE-pflag": "pflag/LICENSE",
+    "LICENSE-websocket": "coder-websocket/LICENSE.txt",
     "go-yaml/LICENSE": "go-yaml/LICENSE",
     "go-yaml/LICENSE-MIT": "go-yaml/LICENSE-MIT",
     "go-yaml/NOTICE": "go-yaml/NOTICE",

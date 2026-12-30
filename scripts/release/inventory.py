@@ -27,6 +27,7 @@ ARTIFACTS = {
             "LICENSE-go-sqlite3",
             "LICENSE-cobra",
             "LICENSE-pflag",
+            "LICENSE-websocket",
             "go-yaml/LICENSE",
             "go-yaml/LICENSE-MIT",
             "go-yaml/NOTICE",
@@ -39,12 +40,19 @@ PARENTS = {parent for path in WATCHED for parent in path.parents}
 
 
 def required_files(manifest):
+    pre_websocket = ARTIFACTS - {"usr/share/doc/tangguard/LICENSE-websocket"}
     # Only the two immutable Alpha 1 images predate the Cobra CLI.
     if manifest in {
         "sha256:eee8538297dfac183e9b645914230b41f876beb12624a8867e9357b37f06b45a",
         "sha256:906a2e796920f6f1b687a9a24c6c2ac8ddf2941f3f9a24c970e774e240995c75",
     }:
-        return ARTIFACTS - {"usr/share/doc/tangguard/LICENSE-cobra", "usr/share/doc/tangguard/LICENSE-pflag"}
+        return pre_websocket - {"usr/share/doc/tangguard/LICENSE-cobra", "usr/share/doc/tangguard/LICENSE-pflag"}
+    # Alpha 2 shipped the CLI but no WebSocket listener.
+    if manifest in {
+        "sha256:fb24806ba1a6057edb7b0ec56c63553f7ef7ece3ba992647d6fe423200402fca",
+        "sha256:f747295fc0764ac11c6eb1e97d12cbd65507bf1516bb006c20e408d866e1ccb3",
+    }:
+        return pre_websocket
     return ARTIFACTS
 
 
