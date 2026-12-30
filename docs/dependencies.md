@@ -21,6 +21,32 @@ For each admission add a record here or link a version-controlled record in the 
 - Approved upstream owner, channel, supported range, exact pin/lock location, authenticity checks, license and redistribution obligations.
 - Direct and transitive inventory reference including linked or bundled code, required regression tests, replacement strategy and approval link. Track exact resolved versions in the build inventory rather than copying every lock entry here.
 
+### Backend WebSocket transport (TG-009)
+
+[Administrator approval and heartbeat decision](https://github.com/tangguard/tangguard/issues/17#issuecomment-8232274438),
+2026-12-30. Tier 2 runtime, server maintainer. Use the upstream Coder
+v1 stable release channel, currently [v1.8.17](https://github.com/coder/websocket/commit/a3ffca62f6219180c2a75ec8dd1dd2b051df3d05).
+GitHub marked the commit verified; compared tag, Go proxy and
+[checksum log](https://sum.golang.org/lookup/github.com/coder/websocket@v1.8.17).
+Pin in `go.mod` and `go.sum`; require module verification and the Makefile
+allowlist. Go 1.26 minimum, no additional modules. Both binaries' Go
+build metadata include it via shared administration code. Only the daemon
+uses the transport. Like other in-process code it shares daemon privileges;
+it receives authenticated streams and plaintext messages, not CA signing
+material. Ship the complete ISC `LICENSE.txt` as `LICENSE-websocket`
+with binaries, in the image and in release notices.
+
+Go lacks a standard RFC 6455 endpoint. Coder's established implementation,
+active releases, context cancellation and [RFC-003 experience](research/RFC-003.md)
+favor it over custom framing or Gorilla's explicit deadline management.
+[GHSA-33vc-2298-wqj8](https://github.com/coder/websocket/security/advisories/GHSA-33vc-2298-wqj8)
+was fixed in 1.8.16; 1.8.17 also fixes close handling. Bound HTTP before
+acceptance, disable compression and test interleaved controls, stalled
+peers, fragmentation, mTLS and cancellation under the race detector.
+Track upstream advisories, Dependabot and govulncheck. Recheck Ping
+correlation and close behavior on updates. If unsupported, disable
+the listener or review Gorilla separately behind the transport boundary.
+
 ### RFC-014 research only
 
 See the [isolated TLS probe inventory](research/RFC-014.md#research-inputs).
@@ -178,5 +204,4 @@ These are starting points for admission, not installation instructions. Compare 
 | Area | Evidence and provisional preference | Required before adoption |
 |---|---|---|
 | OCI / Tang | Debian 13 slim first: [RFC-001](../experiments/RFC-001/Containerfile) exercised `tang-common` 15-2 and JOSE 14-2. Compare Rocky/UBI Minimal for enterprise maintenance and Fedora Minimal for newer packages. | Verify availability, per-package support horizon, architecture, parser and crypto linkage, notices, footprint, digest and package snapshot. Repeat worker and Clevis tests. No requirement to match the host OS. |
-| Go WebSocket | [Coder v1.8.16](https://github.com/coder/websocket/blob/v1.8.16/go.mod) and [Gorilla v1.5.3](https://github.com/gorilla/websocket/blob/v1.5.3/go.mod) declare no additional modules. Coder's context API and RFC-003 evidence favor it if Go 1.26+ is supported. Gorilla has broader adoption and older Go compatibility but needs explicit deadline management. | Compare cancellation, stalled peers, bounded reads, compression disabled, race-free teardown and mTLS interoperability. Keep one reader and serialized writes. |
 | Python / HA | Compare HA-compatible `aiohttp` with `websockets` (RFC-005 used 16.0). Prefer one transport. Use `ssl` and HA Store/Repairs; evaluate `cryptography` for local CSRs. | Verify standalone wheel resolution and supported HA constraints independently, private contexts, cancellation and credential recovery. Research-only `securetar` use does not justify a runtime dependency. |

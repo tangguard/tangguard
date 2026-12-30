@@ -23,6 +23,8 @@ const (
 type Listener struct {
 	listener net.Listener
 	identity *storage.BackendTLS
+	owners   sync.Map // registration ID -> owning TLS connection
+	protocol protocol
 }
 
 // Listen takes the validated numeric bind address. An explicit wildcard
@@ -50,7 +52,7 @@ func Listen(address string, store *storage.Store) (*Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Listener{l, identity}, nil
+	return &Listener{listener: l, identity: identity, protocol: protocol{unavailable, pingInterval, pongTimeout}}, nil
 }
 
 func (l *Listener) handshake(ctx context.Context, raw net.Conn, deadline time.Time) (*tls.Conn, storage.BackendRegistration, error) {
@@ -85,15 +87,15 @@ func (l *Listener) handshake(ctx context.Context, raw net.Conn, deadline time.Ti
 	return conn, current, nil
 }
 
-// Serve owns the listener and drains all handshakes before returning.
-// The TLS-only milestone closes authenticated connections without sending
-// application data. HTTP upgrade and session admission follow separately.
+// Serve owns the listener and drains all connections before returning.
 func (l *Listener) Serve(parent context.Context) error {
 	ctx, cancel := context.WithCancel(parent)
 	var wg sync.WaitGroup
 	stop := context.AfterFunc(ctx, func() { l.listener.Close() })
 	defer func() { cancel(); stop(); l.listener.Close(); wg.Wait() }()
 	slots := make(chan struct{}, handshakeLimit)
+	upgrades := make(chan struct{}, handshakeLimit)
+	sessions := make(chan struct{}, 64)
 	for {
 		raw, err := l.listener.Accept()
 		if err != nil {
@@ -106,12 +108,21 @@ func (l *Listener) Serve(parent context.Context) error {
 		select {
 		case slots <- struct{}{}:
 			wg.Go(func() {
-				defer func() { <-slots }()
 				defer raw.Close()
-				conn, _, err := l.handshake(ctx, raw, deadline)
-				if err == nil {
-					conn.Close()
+				conn, reg, err := l.handshake(ctx, raw, deadline)
+				if err != nil {
+					<-slots
+					return
 				}
+				select {
+				case upgrades <- struct{}{}:
+					<-slots
+				default:
+					rejectBusy(conn)
+					<-slots
+					return
+				}
+				l.upgrade(ctx, conn, reg, upgrades, sessions)
 			})
 		default:
 			raw.Close()

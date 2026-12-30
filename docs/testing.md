@@ -87,6 +87,23 @@ Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the productio
 
 ## Managed backend PKI acceptance (M4)
 
+TG-009 4b: the [wire tests](../internal/backend/transport_test.go) use
+real managed mTLS and an independent masked frame peer. Check exact
+upgrade and rejection, pin withdrawal during setup, duplicate exclusion,
+reconnect, shutdown, fragment limits with interleaved controls, binary
+and UTF-8 failures, writer ownership and both queue limits. The heartbeat
+test runs an injected application with shortened intervals. It echoes
+the first Ping correctly, then replays that Pong against the next Ping
+and requires closure. No application session is available on `main` yet.
+
+On Linux AMD64, pair a disposable client and run Home Assistant
+2026.12.3's packaged `aiohttp` 3.14.5 against the runtime image over
+isolated loopback. With private trust, IP SAN and client certificate,
+the probe observed 400 for offered compression, 101 with `tangguard.v1`,
+409 on a duplicate, exact echo of eight opaque Ping bytes, Close 1013 on
+the first greeting and Close 1008 after five seconds idle on reconnect.
+This exercised the packaged library, not Home Assistant setup.
+
 The [listener tests](../internal/backend/listener_test.go) check fresh
 hybrid TLS, private trust, SAN, proof of possession, registration changes,
 overload, stalled handshakes and shutdown. [Pin tests](../internal/storage/backend_tls_test.go)

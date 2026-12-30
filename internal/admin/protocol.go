@@ -220,7 +220,7 @@ func serve(ctx context.Context, public net.Listener, socket string, active confi
 					logger.Error("backend TLS listener stopped")
 				}
 			})
-			logger.Warn("backend mutual TLS enabled; authenticated connections close without application data in this build")
+			logger.Warn("backend WebSocket transport enabled; application sessions are not available in this build")
 		}
 	}
 	done := make(chan error, 3)

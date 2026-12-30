@@ -9,6 +9,7 @@ for binary in "$1/tangguard" "$1/tangguardctl"; do
     modules=$(go version -m "$binary" | awk '$1 == "dep" && $2 ~ /^github.com\/(spf13|inconshreveable)\// {print $2}')
     case "$binary" in
         */tangguardctl) test "$modules" = "$(printf '%s\n' github.com/spf13/cobra github.com/spf13/pflag)" ;;
-        *) test -z "$modules" ;;
+        *) test -z "$modules"
+           go version -m "$binary" | awk '$1 == "dep" && $2 == "github.com/coder/websocket" {found=1} END {exit !found}' ;;
     esac
 done

@@ -10,6 +10,7 @@ define notices
 	cp LICENSE $(1)/LICENSE
 	cp "$$(go env GOROOT)/LICENSE" $(1)/LICENSE-Go
 	cp "$$(go env GOROOT)/PATENTS" $(1)/PATENTS-Go
+	install -m 0644 "$$(go list -m -f '{{.Dir}}' github.com/coder/websocket)/LICENSE.txt" $(1)/LICENSE-websocket
 	install -m 0644 "$$(go list -m -f '{{.Dir}}' github.com/spf13/cobra)/LICENSE.txt" $(1)/LICENSE-cobra
 	install -m 0644 "$$(go list -m -f '{{.Dir}}' github.com/spf13/pflag)/LICENSE" $(1)/LICENSE-pflag
 	sqlite_dir=$$(go list -m -f '{{.Dir}}' github.com/mattn/go-sqlite3) && \
@@ -88,6 +89,7 @@ modules:
 	go mod verify
 	go mod tidy -diff
 	test "$$(go list -m all)" = "$$(printf '%s\n' github.com/tangguard/tangguard \
+		'github.com/coder/websocket v1.8.17' \
 		'github.com/cpuguy83/go-md2man/v2 v2.0.6' \
 		'github.com/inconshreveable/mousetrap v1.1.0' \
 		'github.com/mattn/go-sqlite3 v1.14.55' \

@@ -34,6 +34,7 @@ func activePins(state backendState) *backendPins {
 // checks supplement, never replace, normal TLS chain and proof checks.
 type BackendTLS struct {
 	Config *tls.Config
+	Origin string
 	store  *Store
 	ref    BackendPKI
 	server *x509.Certificate
@@ -65,7 +66,7 @@ func (s *Store) BackendTLS() (*BackendTLS, error) {
 	}
 	cfg, server := issuer.ServerTLS()
 	s.backendPins.Store(pins)
-	return &BackendTLS{cfg, s, state.pki, server}, nil
+	return &BackendTLS{cfg, s.backendOrigin, s, state.pki, server}, nil
 }
 
 // Lookup is a pin precondition, not proof of possession. Check again
