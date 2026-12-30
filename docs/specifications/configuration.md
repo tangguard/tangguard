@@ -90,7 +90,8 @@ policies:
 [ADR-0044](../decisions/0044-backend-permissions.md) roles below. This
 build warns at startup when backend settings are present. A top-level
 `backend` listener enables [managed PKI initialization](../deployment/private-pki.md#initialization)
-on fresh `init`. The daemon does not yet open WSS, enroll backends or deliver remote observations or
+on fresh `init`. [Local enrollment](administration.md#backend-pairing) is available.
+The daemon does not yet open WSS or deliver remote observations or
 decisions. Use local approval for protected devices.
 
 ```yaml

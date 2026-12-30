@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tangguard/tangguard/internal/config"
+	"github.com/tangguard/tangguard/internal/pki"
 	"github.com/tangguard/tangguard/internal/recovery"
 	"github.com/tangguard/tangguard/internal/storage"
 )
@@ -325,10 +326,29 @@ func TestBackendSocket(t *testing.T) {
 	if got, err := BackendQuery(sock, storage.BackendRequest{Action: "access", Alias: "home"}); err != nil || got.Backend.Access.Effective != 0 {
 		t.Fatal(err)
 	}
+	raw, err := os.ReadFile("../../testdata/protocol/v1/public.json")
+	var vectors map[string]string
+	if err != nil || json.Unmarshal(raw, &vectors) != nil {
+		t.Fatal(err)
+	}
+	body := "tgcsr1_" + vectors["csr"]
+	pair := storage.PairRequest{Operation: "pair", Alias: "home", Request: body + "." + pki.Digest([]byte(body))}
+	preview, err := PairQuery(sock, pair)
+	if err != nil || preview.Storage.Revision != 2 || preview.Preview.Access.Configured != 0 {
+		t.Fatal("preview", err)
+	}
+	pair.Confirm = preview.Preview.Digest
+	issued, err := PairQuery(sock, pair)
+	if err != nil || !strings.HasPrefix(issued.Pairing, "tgpair1_") || issued.Storage.Revision != 3 {
+		t.Fatal("pair", err)
+	}
+	if _, err := PairQuery(sock, pair); err != storage.ErrStale {
+		t.Fatal("replayed enrollment", err)
+	}
 	if err := os.Remove(filepath.Join(root, "data", "pki", "1", "ca.pk8")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := BackendQuery(sock, r); err != storage.ErrKeys || s.Info().Revision != 2 {
+	if _, err := BackendQuery(sock, r); err != storage.ErrKeys || s.Info().Revision != 3 {
 		t.Fatal("damaged PKI", err)
 	}
 	if got, err := BackendQuery(sock, storage.BackendRequest{Action: "list"}); err != nil || got.Backend.PKI != "invalid" {

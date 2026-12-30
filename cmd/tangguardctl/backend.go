@@ -19,6 +19,7 @@ import (
 
 func newBackendCommand() *cobra.Command {
 	g := group("backend", "Initialize backend credentials and inspect access")
+	g.AddCommand(newPairCommand())
 	for _, spec := range []struct{ use, short, detail, example string }{
 		{"init", "Initialize managed PKI for the configured backend listener", "Enable backend in config.yaml and restart first. A healthy installation is unchanged. Missing or damaged credentials require reconciliation.", "init"},
 		{"list", "List registered backends and credential expiry", "Only enrolled aliases appear here. Use backend access to preview an unenrolled alias.", "list --json"},

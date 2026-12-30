@@ -2,8 +2,9 @@
 
 [RFC-007 design](../decisions/0046-managed-backend-pki.md). On `main`,
 use [backend initialization and inspection](../specifications/administration.md#backend-initialization-and-inspection)
-to prepare an installation and preview access. Pairing and lifecycle
-commands, remote sessions and automatic maintenance are still planned. Published standalone
+to prepare an installation and preview access. [Pairing and replacement](../specifications/administration.md#backend-pairing)
+are available locally. Suspension, revocation, removal, remote sessions
+and automatic maintenance are still planned. Published standalone
 releases do not include backend support.
 No CA is needed for unattended or local-only operation without observers.
 
@@ -33,6 +34,9 @@ to recovery workers, proxies and integrations. Keep signing keys out of
 YAML, CLI responses and the backend protocol.
 
 ## Pair an integration
+
+The Home Assistant steps below describe the planned integration. The
+server CLI already accepts v1 requests from a compatible client.
 
 1. **Choose a backend name.** In Home Assistant, add TangGuard. Default
    the editable name to `homeassistant`. Explain that this is the alias
@@ -157,7 +161,7 @@ This detects accidental edits and copy errors, not malicious substitution:
 anyone can recompute the checksum. No extra envelope signature or encryption.
 
 Offer file export and import for both copies alongside paste. For example,
-the planned CLI can take `--request-file` instead of `--request` and emit
+the native CLI can take `--request-file` instead of `--request` and emit
 the same single response on standard output:
 
 ```bash
@@ -167,8 +171,8 @@ tangguardctl backend pair homeassistant --request-file homeassistant.tgcsr > hom
 A file carries exactly one ASCII envelope with an optional final LF or
 CRLF outside the checksum. Reject embedded line breaks, extra whitespace
 and additional records. Apply identical bounds and validation to paste
-and files. Never export the private key. Qualify how host wrappers
-read host-side files before shipping this interface.
+and files. Never export the private key. See the [wrapper path and terminal rules](../specifications/administration.md#optional-shell-completion)
+before using container commands.
 
 Transfer both over trusted
 channels: substituting the request can enroll a stranger; substituting the

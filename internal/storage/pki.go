@@ -160,70 +160,53 @@ func (s *Store) initBackendLocked(expected Info, f config.File) error {
 	return s.commitBackendLocked(s.info, backendChange{operation: "publish", id: expected.InstanceID, anchorPin: ref.AnchorPin, serverPin: ref.ServerPin})
 }
 
-// issueBackend is the post-confirmation issuer for local administration.
-// The caller must bind the verified CSR and active policy preview to expected.
-// No signed response escapes before its exact pin commits.
-func (s *Store) issueBackend(expected Info, f config.File, op, alias, id string, req pki.Request) (string, error) {
-	if f.Backend == nil || f.Validate() != nil || !config.ValidBackendAlias(alias) {
-		return "", ErrConfig
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.conn == nil {
-		return "", ErrUncertain
-	}
-	if expected != s.info || expected.Schema != Schema {
-		return "", ErrStale
-	}
-	if err := s.checkPath(); err != nil {
-		return "", err
-	}
-	state, err := readBackends(s.conn)
-	if err != nil {
-		return "", err
-	}
-	b, exists := state.byAlias[alias]
-	switch op {
+// Both preview and commit check eligibility under the writer lock.
+func (s *Store) checkEnrollment(v BackendSnapshot, r PairRequest, req pki.Request) error {
+	b, exists := v.ByAlias[r.Alias]
+	switch r.Operation {
 	case "pair":
-		if exists || id != "" {
-			return "", ErrBackendConflict
+		if exists {
+			return ErrBackendConflict
 		}
-		id = newBackendID()
-	case "replace", "reactivate":
-		if !exists || b.ID != id || b.Suspended || (op == "reactivate") != (b.State() == config.Revoked) {
-			return "", ErrBackendConflict
+	case "replace":
+		if !exists || b.State() != config.Active {
+			return ErrBackendConflict
 		}
 	default:
-		return "", ErrBackendConflict
+		return ErrBackendConflict
 	}
 	var reused bool
 	if s.conn.QueryRowContext(context.Background(), `SELECT EXISTS(SELECT 1 FROM backend_changes WHERE key_digest<>'' AND key_digest=?)`, req.KeyDigest()).Scan(&reused) != nil {
-		return "", ErrInvalid
+		return ErrInvalid
 	}
 	if reused {
-		return "", ErrBackendConflict
+		return ErrBackendConflict
+	}
+	return nil
+}
+
+// No signed response escapes before its exact pin commits.
+func (s *Store) issueLocked(v BackendSnapshot, r PairRequest, req pki.Request, issuer *pki.Issuer, anchor []byte, origin string) (string, error) {
+	id := v.ByAlias[r.Alias].ID
+	if r.Operation == "pair" {
+		id = newBackendID()
 	}
 	now := time.Now().UTC()
-	origin := f.Backend.PublicURL
-	issuer, anchor, err := s.loadPKI(state.pki, origin, now)
-	if err != nil {
-		return "", err
-	}
 	leaf, err := issuer.Issue(req, id, now)
 	if err != nil {
 		return "", err
 	}
-	response := pki.Response{Metadata: pki.Metadata{Installation: expected.InstanceID, Backend: id, Alias: alias, Origin: origin, Generation: state.pki.Generation},
+	response := pki.Response{Metadata: pki.Metadata{Installation: v.Info.InstanceID, Backend: id, Alias: r.Alias, Origin: origin, Generation: v.PKI.Generation},
 		Leaf: leaf.Raw, Anchor: anchor}
 	text, err := response.Encode(req, now)
 	if err != nil {
 		return "", err
 	}
-	change := backendChange{operation: op, id: id, alias: alias, credential: BackendCredential{
-		Generation: state.pki.Generation, Pin: pki.Digest(leaf.Raw), KeyDigest: req.KeyDigest(),
+	change := backendChange{operation: r.Operation, id: id, alias: r.Alias, credential: BackendCredential{
+		Generation: v.PKI.Generation, Pin: pki.Digest(leaf.Raw), KeyDigest: req.KeyDigest(),
 		ValidFrom: leaf.NotBefore.Unix(), ValidUntil: leaf.NotAfter.Unix(),
 	}}
-	if err := s.commitBackendLocked(expected, change); err != nil {
+	if err := s.commitBackendLocked(v.Info, change); err != nil {
 		return "", err
 	}
 	return text, nil

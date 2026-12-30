@@ -75,7 +75,8 @@ Put `$HOME/.local/bin` on your PATH. In Bash:
     tangguardctl device list --json
 
 The wrapper uses a terminal for interactive commands and skips it for pipes
-and completion. Paths passed to the CLI refer to the container, not the host.
+and completion. Paths refer to the container except for `backend pair
+--request-file`, which the wrapper reads on the host using `od` and `awk`.
 Try typing `tangguardctl device cr` and pressing Tab.
 
 ### Other shells

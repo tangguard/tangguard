@@ -4,6 +4,7 @@ import (
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,7 +15,12 @@ import (
 	"github.com/tangguard/tangguard/internal/pki"
 )
 
-func testRequest(t *testing.T) pki.Request {
+type signedRequest struct {
+	pki.Request
+	text string
+}
+
+func testRequest(t *testing.T) signedRequest {
 	t.Helper()
 	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
@@ -28,7 +34,22 @@ func testRequest(t *testing.T) pki.Request {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return req
+	body := "tgcsr1_" + base64.RawURLEncoding.EncodeToString(der)
+	return signedRequest{req, body + "." + pki.Digest([]byte(body))}
+}
+
+func (s *Store) issueBackend(expected Info, f config.File, op, alias, id string, req signedRequest) (string, error) {
+	r := PairRequest{Operation: op, Alias: alias, Request: req.text}
+	info, preview, _, err := s.Pair(f, r)
+	if err != nil {
+		return "", err
+	}
+	if info != expected || preview.BackendID != id {
+		return "", ErrStale
+	}
+	r.Confirm = preview.Digest
+	_, _, text, err := s.Pair(f, r)
+	return text, err
 }
 
 func TestManagedBackendInitAndIssue(t *testing.T) {
@@ -68,7 +89,7 @@ func TestManagedBackendInitAndIssue(t *testing.T) {
 	}
 	b := v.ByAlias["home"]
 	want := pki.Metadata{Installation: info.InstanceID, Backend: b.ID, Alias: "home", Origin: f.Backend.PublicURL, Generation: 1}
-	res, err := pki.ReadResponse(strings.NewReader(text), false, want, req, time.Now().UTC())
+	res, err := pki.ReadResponse(strings.NewReader(text), false, want, req.Request, time.Now().UTC())
 	if err != nil || pki.Digest(res.Leaf) != b.Credential.Pin || pki.Digest(res.Anchor) != v.PKI.AnchorPin ||
 		b.Credential.KeyDigest != req.KeyDigest() || b.CredentialRevision != 3 {
 		t.Fatal("response not committed", err)
@@ -85,7 +106,7 @@ func TestManagedBackendInitAndIssue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newRes, err := pki.ReadResponse(strings.NewReader(text), false, want, replacement, time.Now().UTC())
+	newRes, err := pki.ReadResponse(strings.NewReader(text), false, want, replacement.Request, time.Now().UTC())
 	if err != nil || pki.Digest(newRes.Leaf) == b.Credential.Pin {
 		t.Fatal("repair changed identity or retained old pin", err)
 	}
