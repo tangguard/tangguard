@@ -87,6 +87,27 @@ Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the productio
 
 ## Managed backend PKI acceptance (M4)
 
+TG-009 4c: the [session tests](../internal/backend/session_test.go)
+replay all 24 single-step current-pin client rejection cases in the
+revision 4 foundation manifest over managed mTLS. Six valid greeting
+inputs cover empty and full offers, observation, cache tags and the exact
+size limit. Check empty selection, pinned identities, reconnect with a
+fresh ID, wrong direction, repeated messages, suspension before readiness
+and silent closure on peer errors. Use a virtual clock for the greeting
+and readiness boundaries, including delayed writes and premature `ready`.
+[Decoder tests](../internal/protocol/session_test.go) check syntax,
+version and schema precedence, nested duplicates and depth.
+
+On Linux AMD64 the 4c runtime image passed a disposable loopback probe
+using Home Assistant 2026.12.3's packaged `aiohttp` 3.14.5. Offer all
+three capabilities plus a cache tag, verify the paired identities and
+empty selection, then send `ready`. Clevis decrypted an unattended test
+payload while connected. The client answered the server's 30-second
+Ping and stayed connected beyond its Pong deadline. A concurrent upgrade
+returned 409, repeated `ready` failed with 1002, reconnect produced a
+fresh ID, and a peer error received only Close. Duplicate JSON keys and
+idle greeting timeout produced distinct errors followed by 1008.
+
 TG-009 4b: the [wire tests](../internal/backend/transport_test.go) use
 real managed mTLS and an independent masked frame peer. Check exact
 upgrade and rejection, pin withdrawal during setup, duplicate exclusion,
@@ -94,12 +115,12 @@ reconnect, shutdown, fragment limits with interleaved controls, binary
 and UTF-8 failures, writer ownership and both queue limits. The heartbeat
 test runs an injected application with shortened intervals. It echoes
 the first Ping correctly, then replays that Pong against the next Ping
-and requires closure. No application session is available on `main` yet.
+and requires closure.
 
 On Linux AMD64, pair a disposable client and run Home Assistant
 2026.12.3's packaged `aiohttp` 3.14.5 against the runtime image over
 isolated loopback. With private trust, IP SAN and client certificate,
-the probe observed 400 for offered compression, 101 with `tangguard.v1`,
+the 4b probe observed 400 for offered compression, 101 with `tangguard.v1`,
 409 on a duplicate, exact echo of eight opaque Ping bytes, Close 1013 on
 the first greeting and Close 1008 after five seconds idle on reconnect.
 This exercised the packaged library, not Home Assistant setup.

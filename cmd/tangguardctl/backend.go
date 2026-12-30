@@ -90,7 +90,11 @@ func writeBackend(out io.Writer, res admin.Response, action string, machine bool
 	if !b.ListenerConfigured {
 		origin = "disabled"
 	}
-	fmt.Fprintf(&buf, "Listener configuration: %s\nPKI: %s (generation %d)\nRemote sessions: unavailable in this build\n", origin, b.PKI, b.Generation)
+	sessions := "unavailable"
+	if b.SessionsAvailable {
+		sessions = "listening (no application capabilities)"
+	}
+	fmt.Fprintf(&buf, "Listener configuration: %s\nPKI: %s (generation %d)\nRemote sessions: %s\n", origin, b.PKI, b.Generation, sessions)
 	if b.PKI == "invalid" {
 		fmt.Fprintln(&buf, "Check the configured hostname and reconcile private PKI storage before use.")
 	}

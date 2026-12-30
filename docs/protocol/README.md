@@ -4,8 +4,8 @@ Start with [local pairing](pairing.md), the [v1 session lifecycle and fixture ru
 [credential maintenance](credentials.md), [approval reviews](approvals.md),
 [observation and replay](observation.md) and [failure rules](errors.md).
 On `main` the [listener](../deployment/private-pki.md#listener-on-main)
-implements mutual TLS and WebSocket framing through upgrade, but
-does not yet accept application sessions. The server
+implements mutual TLS, WebSocket transport and `hello` → `welcome` →
+`ready` with an empty capability selection. The server
 owns policy, time and permits. A backend authenticates the operator locally.
 
 [ADR-0041](../decisions/0041-source-scoped-decisions.md) requires candidate

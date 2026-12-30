@@ -33,11 +33,12 @@ func activePins(state backendState) *backendPins {
 // BackendTLS is opened after Prepare and before accepting traffic. Pin
 // checks supplement, never replace, normal TLS chain and proof checks.
 type BackendTLS struct {
-	Config *tls.Config
-	Origin string
-	store  *Store
-	ref    BackendPKI
-	server *x509.Certificate
+	Config     *tls.Config
+	Origin     string
+	InstanceID string
+	store      *Store
+	ref        BackendPKI
+	server     *x509.Certificate
 }
 
 func (s *Store) BackendTLS() (*BackendTLS, error) {
@@ -66,7 +67,16 @@ func (s *Store) BackendTLS() (*BackendTLS, error) {
 	}
 	cfg, server := issuer.ServerTLS()
 	s.backendPins.Store(pins)
-	return &BackendTLS{cfg, s.backendOrigin, s, state.pki, server}, nil
+	return &BackendTLS{Config: cfg, Origin: s.backendOrigin, InstanceID: s.info.InstanceID, store: s, ref: state.pki, server: server}, nil
+}
+
+// Expires returns the first invalid instant. Managed leaves are strictly
+// contained within their common issuer's validity interval.
+func (b *BackendTLS) Expires(client *x509.Certificate) time.Time {
+	if client.NotAfter.Before(b.server.NotAfter) {
+		return client.NotAfter
+	}
+	return b.server.NotAfter
 }
 
 // Lookup is a pin precondition, not proof of possession. Check again
@@ -77,7 +87,12 @@ func (b *BackendTLS) Lookup(client *x509.Certificate) (BackendRegistration, erro
 
 func (b *BackendTLS) lookupAt(client *x509.Certificate, now time.Time) (BackendRegistration, error) {
 	pins := b.store.backendPins.Load()
-	if pins == nil || pins.pki != b.ref || now.Before(b.server.NotBefore) || !now.Before(b.server.NotAfter) ||
+	// Withheld during a commit or on writer loss. Fail closed without
+	// reporting permanent revocation to an unrelated connected backend.
+	if pins == nil {
+		return BackendRegistration{}, ErrUncertain
+	}
+	if pins.pki != b.ref || now.Before(b.server.NotBefore) || !now.Before(b.server.NotAfter) ||
 		now.Before(client.NotBefore) || !now.Before(client.NotAfter) {
 		return BackendRegistration{}, pki.ErrCredential
 	}

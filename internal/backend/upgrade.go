@@ -94,6 +94,10 @@ func (l *Listener) upgrade(ctx context.Context, c *tls.Conn, reg storage.Backend
 		return
 	}
 	if current, err := l.identity.Lookup(c.ConnectionState().PeerCertificates[0]); err != nil || current != reg {
+		if err == storage.ErrUncertain {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
@@ -118,5 +122,19 @@ func (l *Listener) upgrade(ctx context.Context, c *tls.Conn, reg storage.Backend
 		return
 	}
 	release()
-	l.protocol.run(ctx, ws, c.NetConn())
+	state := c.ConnectionState()
+	client := state.PeerCertificates[0]
+	l.protocol.run(ctx, ws, c.NetConn(), peer{
+		installation: l.identity.InstanceID, backend: reg.ID, expires: l.identity.Expires(client),
+		check: func() error {
+			current, err := l.identity.Lookup(client)
+			if err != nil {
+				return err
+			}
+			if current != reg {
+				return storage.ErrStale
+			}
+			return nil
+		},
+	})
 }

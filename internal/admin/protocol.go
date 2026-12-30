@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	auth "github.com/tangguard/tangguard/internal/authorization"
@@ -60,6 +61,7 @@ type handler struct {
 	configPath string
 	active     config.File
 	logger     *slog.Logger
+	listening  *atomic.Bool
 }
 
 func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -147,6 +149,9 @@ func (h handler) post(w http.ResponseWriter, r *http.Request) {
 		res.Changed = err == nil && pair.Confirm != ""
 	} else if r.RequestURI == backends {
 		res.Storage, res.Backend, res.Changed, err = h.store.BackendAdmin(h.active, backend)
+		if err == nil && h.listening != nil && !backend.Lifecycle() {
+			res.Backend.SessionsAvailable = h.listening.Load()
+		}
 	} else if r.RequestURI == history {
 		res.History, err = h.store.LocalHistory(r.Context(), filter)
 	} else {
@@ -202,8 +207,9 @@ func serve(ctx context.Context, public net.Listener, socket string, active confi
 	} else if err != nil {
 		return err
 	}
+	var listening atomic.Bool
 	srv := http.Server{
-		Handler: handler{store, configPath, active, logger}, ReadTimeout: 3 * time.Second, WriteTimeout: 10 * time.Second,
+		Handler: handler{store, configPath, active, logger, &listening}, ReadTimeout: 3 * time.Second, WriteTimeout: 10 * time.Second,
 		MaxHeaderBytes: 4096, ErrorLog: log.New(io.Discard, "", 0),
 	}
 	srv.SetKeepAlivesEnabled(false)
@@ -215,12 +221,14 @@ func serve(ctx context.Context, public net.Listener, socket string, active confi
 		if err != nil {
 			logger.Error("backend TLS unavailable; check backend.listen, TLS policy and managed credentials, then restart")
 		} else {
+			listening.Store(true)
 			backendWorkers.Go(func() {
+				defer listening.Store(false)
 				if err := listener.Serve(maintenance); err != nil {
 					logger.Error("backend TLS listener stopped")
 				}
 			})
-			logger.Warn("backend WebSocket transport enabled; application sessions are not available in this build")
+			logger.Info("backend sessions enabled; no application capabilities in this build")
 		}
 	}
 	done := make(chan error, 3)
@@ -228,7 +236,7 @@ func serve(ctx context.Context, public net.Listener, socket string, active confi
 	go func() { done <- srv.Serve(l) }()
 	go func() { done <- ingress.Serve(public) }()
 	if active.Backend == nil && active.HasBackendConfig() {
-		logger.Warn("backend configuration validated; remote sessions are not available in this build")
+		logger.Warn("backend policies configured without a backend listener")
 	}
 	logger.Info("local administration and recovery ready", "recovery_ready", true)
 	pending := 3

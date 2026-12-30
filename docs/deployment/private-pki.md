@@ -4,8 +4,8 @@
 use [backend initialization and inspection](../specifications/administration.md#backend-initialization-and-inspection)
 to prepare an installation and preview access. [Pairing and replacement](../specifications/administration.md#backend-pairing)
 and [lifecycle controls](../specifications/administration.md#backend-lifecycle)
-are available locally. Remote sessions and automatic maintenance are
-still planned. Published standalone
+are available locally. Paired clients can establish sessions. Automatic
+maintenance is still planned. Published standalone
 releases do not include backend support.
 No CA is needed for unattended or local-only operation without observers.
 
@@ -28,10 +28,19 @@ Origin, credentials, cookies and extensions. Send at most 8 KiB of
 request headers including the request line. A second connection receives
 409; capacity exhaustion after TLS returns 503.
 
-This intermediate build closes on the first valid text frame (1013) or
-after five seconds without one (1008). It never sends `welcome`.
-`sessions_available` remains false. Wait for application support before
-configuring a reconnecting client.
+Start the [v1 handshake](../protocol/transport.md) with `hello` within
+five seconds of upgrade. Check the installation and registration IDs in
+`welcome` against the pairing response. Complete `ready` within 30 seconds
+of `hello`, including time spent waiting for `welcome`. Never pipeline it.
+This build always selects `capabilities: []`. The connection stays open
+with native Ping/Pong but carries no device data, decisions or renewals.
+Use local administration for protected recovery.
+
+The daemon schedules closure at the earlier leaf expiry and rechecks
+registration and pin on application input and before each heartbeat.
+Idle disconnect after a local change can take until the next heartbeat.
+Immediate administrative disconnect and per-registration status follow
+separately. A fresh connection always gets a new session ID.
 
 The daemon embeds Go 1.27.5's process-wide `tlsauth=pq` default for
 [OpenSSL compatibility](../research/RFC-014.md). Do not override it.
@@ -271,7 +280,7 @@ maintenance depends on an external scheduler or connected observer.
 ## Revocation and recovery
 
 Use `backend list` and `backend show NAME` for registration state and
-expiry. Connection and renewal health follow with remote sessions.
+expiry. Per-registration connection and renewal health are still pending.
 `backend suspend NAME` blocks sessions and renewal until
 local `backend resume NAME`; it does not pause expiry. `backend revoke NAME`
 invalidates **all** current and staged credentials and closes sessions.

@@ -25,8 +25,8 @@ goes to stderr with exit 2. Operational errors exit 1.
 
 On `main`, use the running daemon's local administration socket. Each
 command accepts `--socket PATH` and `--json`. The daemon uses its active
-configuration; restart after changing YAML. Remote sessions are not
-available yet. To review a policy alias, no listener is required:
+configuration; restart after changing YAML. To review a policy alias,
+no listener is required:
 
 ```sh
 tangguardctl backend access homeassistant
@@ -63,6 +63,10 @@ JSON schema version 1 includes `instance_id`, `revision`, `changed`,
 `access` adds `alias`, `enrolled`, `configured_devices`, `effective_devices`
 and `policies` inside the `access` object. Empty collections are arrays.
 Times are UTC. A supplied `TANGGUARD_INSTANCE_ID` must match before mutation.
+`sessions_available` reports whether the daemon is running its backend
+listener. It does not show client connectivity, readiness or device access.
+The [current handshake](../deployment/private-pki.md#listener-on-main)
+selects no application capabilities.
 
 ## Backend pairing
 
@@ -78,8 +82,7 @@ Check the installation ID, origin, alias, policies and devices on stderr.
 Confirm with `y` or `yes` at the terminal. Empty input, EOF, no terminal
 or any other answer cancels. Return the single `tgpair1_` line on stdout
 to the originating flow. No JSON mode: the response is already a
-checksummed transfer. Remote connections and Home Assistant setup are
-still pending.
+checksummed transfer. Home Assistant setup is still pending.
 
 - Use `--request-file PATH` instead of `--request` for a regular file
   containing one request with optional LF or CRLF. No symlinks.

@@ -109,10 +109,16 @@ func (w wire) receive(t *testing.T, op byte) []byte {
 	if _, err := io.ReadFull(w.br, h[:]); err != nil {
 		t.Fatal(err)
 	}
-	if h[0] != op || h[1] > 125 {
+	if h[0] != op || h[1] > 126 {
 		t.Fatalf("unexpected frame %x", h)
 	}
-	b := make([]byte, h[1])
+	size := uint16(h[1])
+	if size == 126 {
+		if err := binary.Read(w.br, binary.BigEndian, &size); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := make([]byte, size)
 	if _, err := io.ReadFull(w.br, b); err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +181,7 @@ func TestReconnectAfterClose(t *testing.T) {
 	// duplicate is retryable; never delete the prior reservation here.
 	next := x.connect(t, c).upgrade(t, request, 101)
 	next.send(t, 0x81, []byte(`{"type":"hello"}`))
-	next.closed(t, 1013)
+	next.failure(t, "invalid_message", 1008)
 }
 
 func TestFraming(t *testing.T) {
@@ -186,7 +192,7 @@ func TestFraming(t *testing.T) {
 		code uint16
 	}{
 		{"binary", 0x82, nil, 1003}, {"invalid UTF-8", 0x81, []byte{0xff}, 1007},
-		{"maximum", 0x80, make([]byte, 32768), 1013}, {"overflow", 0x80, make([]byte, 32769), 1009},
+		{"maximum", 0x80, make([]byte, 32768), 1008}, {"overflow", 0x80, make([]byte, 32769), 1009},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			x, c, _ := running(t, nil)
@@ -199,6 +205,10 @@ func TestFraming(t *testing.T) {
 				}
 			}
 			w.send(t, tc.op, tc.data)
+			if tc.code == 1008 {
+				w.failure(t, "invalid_message", 1008)
+				return
+			}
 			w.closed(t, tc.code)
 		})
 	}
@@ -211,7 +221,7 @@ func TestHeartbeatAndWriter(t *testing.T) {
 		p.app = func(ctx context.Context, s *stream) {
 			select {
 			case data := <-s.in:
-				s.send(data)
+				s.send(data.data, nil)
 			case <-ctx.Done():
 			}
 		}
@@ -228,7 +238,7 @@ func TestHeartbeatAndWriter(t *testing.T) {
 		t.Fatal("ping payload reuse")
 	}
 	w.send(t, 0x8a, first)
-	w.closed(t, 1008)
+	w.failure(t, "timeout", 1008)
 }
 
 func TestQueueLimits(t *testing.T) {
@@ -236,12 +246,12 @@ func TestQueueLimits(t *testing.T) {
 		s := newStream()
 		b := make([]byte, size)
 		for i := 0; i < min(64, maxQueued/size); i++ {
-			if !s.send(b) {
+			if !s.send(b, nil) {
 				t.Fatal("early overload")
 			}
 		}
 		b[0] = 1
-		if s.send(b) || <-s.end != 1013 || (<-s.out)[0] != 0 {
+		if s.send(b, nil) || (<-s.end).status != 1013 || (<-s.out).data[0] != 0 {
 			t.Fatal("queue boundary or ownership")
 		}
 	}
