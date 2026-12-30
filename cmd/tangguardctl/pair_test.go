@@ -47,6 +47,11 @@ type shortReview struct{}
 func (shortReview) Write(b []byte) (int, error) { return len(b) - 1, nil }
 
 func TestPairWorkflow(t *testing.T) {
+	t.Run("replacement", func(t *testing.T) { pairWorkflow(t, false) })
+	t.Run("reactivation", func(t *testing.T) { pairWorkflow(t, true) })
+}
+
+func pairWorkflow(t *testing.T, reactivate bool) {
 	root := t.TempDir()
 	info, _, err := storage.Init(root, "")
 	if err != nil {
@@ -102,8 +107,33 @@ func TestPairWorkflow(t *testing.T) {
 		t.Fatal("response framing")
 	}
 	out.Reset()
+	v, err := s.Backends(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := v.ByAlias["home"].ID
+	want := "previous credential"
+	if reactivate {
+		want = "Reactivate revoked backend"
+		revoke := storage.BackendRequest{Action: "revoke", Alias: "home", Pin: info.InstanceID}
+		_, review, _, err := s.BackendAdmin(f, revoke)
+		if err != nil {
+			t.Fatal(err)
+		}
+		revoke.Confirm = &storage.BackendConfirmation{ID: id, Digest: review.Lifecycle.Digest}
+		if _, _, _, err := s.BackendAdmin(f, revoke); err != nil {
+			t.Fatal(err)
+		}
+		restore := pairOptions{request: vectorRequest(t, "renewal_csr"), replace: true, reactivate: true, dry: true}
+		var reviewText bytes.Buffer
+		if err := restore.run("home", &out, &reviewText, query, noPrompt); err != nil || !strings.Contains(reviewText.String(), "Reactivate revoked backend") ||
+			!strings.Contains(reviewText.String(), id) || !strings.Contains(reviewText.String(), "remain invalid") || out.Len() != 0 {
+			t.Fatal("reactivation review", err)
+		}
+	}
+	before := s.Info()
 	path := filepath.Join(root, "request")
-	o = pairOptions{file: path, replace: true, yes: true}
+	o = pairOptions{file: path, replace: true, reactivate: reactivate, yes: true}
 	text := vectorRequest(t, "renewal_csr")
 	for _, suffix := range []string{"\n\n", " ", "\x00", "\nextra", strings.Repeat("x", 11003), "\r\n"} {
 		if err := os.WriteFile(path, []byte(text+suffix), 0600); err != nil {
@@ -114,7 +144,7 @@ func TestPairWorkflow(t *testing.T) {
 			t.Fatal("file validation", err)
 		}
 	}
-	if !strings.Contains(diag.String(), "previous credential") || !strings.Contains(diag.String(), "Backend ID:") || strings.Contains(diag.String(), "tgcsr1_") || strings.Contains(diag.String(), "tgpair1_") || s.Info().Revision != 4 || bytes.Count(out.Bytes(), []byte("\n")) != 1 {
+	if !strings.Contains(diag.String(), want) || !strings.Contains(diag.String(), "Backend ID: "+id) || strings.Contains(diag.String(), "tgcsr1_") || strings.Contains(diag.String(), "tgpair1_") || s.Info().Revision != before.Revision+1 || bytes.Count(out.Bytes(), []byte("\n")) != 1 {
 		t.Fatal("replacement output")
 	}
 }

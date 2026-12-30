@@ -3,8 +3,9 @@
 [RFC-007 design](../decisions/0046-managed-backend-pki.md). On `main`,
 use [backend initialization and inspection](../specifications/administration.md#backend-initialization-and-inspection)
 to prepare an installation and preview access. [Pairing and replacement](../specifications/administration.md#backend-pairing)
-are available locally. Suspension, revocation, removal, remote sessions
-and automatic maintenance are still planned. Published standalone
+and [lifecycle controls](../specifications/administration.md#backend-lifecycle)
+are available locally. Remote sessions and automatic maintenance are
+still planned. Published standalone
 releases do not include backend support.
 No CA is needed for unattended or local-only operation without observers.
 
@@ -241,8 +242,9 @@ maintenance depends on an external scheduler or connected observer.
 
 ## Revocation and recovery
 
-Use `backend list` and `backend show NAME` for connection, expiry and
-renewal health. `backend suspend NAME` blocks sessions and renewal until
+Use `backend list` and `backend show NAME` for registration state and
+expiry. Connection and renewal health follow with remote sessions.
+`backend suspend NAME` blocks sessions and renewal until
 local `backend resume NAME`; it does not pause expiry. `backend revoke NAME`
 invalidates **all** current and staged credentials and closes sessions.
 Invalidate affected remote authority and unused grants; preserve denials
@@ -260,7 +262,8 @@ tangguardctl backend pair homeassistant --replace --request tgcsr1_EXAMPLE.CHECK
 
 Confirm the intended immutable registration locally. Atomically invalidate
 old and staged credentials and register only the fresh leaf. Explicitly
-authorize reactivation of a revoked identity; never bypass suspension.
+authorize reactivation of a revoked identity by adding `--reactivate`
+to `--replace`; never bypass suspension.
 Replacement preserves identity and uses current YAML permissions.
 Destructive `backend remove` ends the registration and invalidates its
 credentials without editing policies. The alias becomes unenrolled.

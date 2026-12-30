@@ -313,7 +313,16 @@ func BackendQuery(socket string, req storage.BackendRequest) (Response, error) {
 		return Response{}, storage.ErrPin
 	}
 	b := res.Backend
-	if b == nil || b.Registrations == nil || res.Devices != nil || res.Changed && req.Action != "init" ||
+	if b == nil || b.Registrations == nil || res.Devices != nil {
+		return Response{}, ErrProtocol
+	}
+	if req.Lifecycle() {
+		if len(b.Registrations) != 0 || b.Access != nil || !b.Lifecycle.ValidFor(req, res.Changed) {
+			return Response{}, ErrProtocol
+		}
+		return res, nil
+	}
+	if b.Lifecycle != nil || res.Changed && req.Action != "init" ||
 		(b.Access != nil) != (req.Action == "access") || b.Access != nil && (b.Access.Alias != req.Alias || b.Access.Policies == nil || b.Access.Enrolled != (len(b.Registrations) == 1)) ||
 		req.Action == "init" && (b.PKI != "ready" || len(b.Registrations) != 0) ||
 		req.Action == "show" && len(b.Registrations) != 1 ||

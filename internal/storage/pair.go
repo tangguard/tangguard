@@ -20,7 +20,7 @@ type PairRequest struct {
 }
 
 func (r PairRequest) Valid() bool {
-	return (r.Operation == "pair" || r.Operation == "replace") && config.ValidBackendAlias(r.Alias) &&
+	return (r.Operation == "pair" || r.Operation == "replace" || r.Operation == "reactivate") && config.ValidBackendAlias(r.Alias) &&
 		len(r.Request) > 0 && len(r.Request) <= pki.MaxRequest && (r.Confirm == "" || backendDigest.MatchString(r.Confirm))
 }
 
@@ -39,7 +39,7 @@ func (p *PairPreview) ValidFor(r PairRequest) bool {
 		return false
 	}
 	a := p.Access
-	if a.Alias != r.Alias || a.Policies == nil || a.Enrolled != (r.Operation == "replace") {
+	if a.Alias != r.Alias || a.Policies == nil || a.Enrolled != (r.Operation != "pair") {
 		return false
 	}
 	if a.Enrolled {
@@ -65,7 +65,7 @@ func (p *PairPreview) ValidFor(r PairRequest) bool {
 			}
 			seen[d.ID] = true
 			var want config.Permissions
-			if a.Enrolled {
+			if r.Operation == "replace" {
 				want = c.ForDevice(d.Enabled)
 			}
 			if d.Effective != want {

@@ -12,29 +12,34 @@ import (
 var ErrBackendNotFound = errors.New("backend_not_found")
 
 type BackendRequest struct {
-	Action string `json:"action"`
-	Alias  string `json:"alias,omitempty"`
-	Pin    string `json:"instance_id,omitempty"`
+	Action  string               `json:"action"`
+	Alias   string               `json:"alias,omitempty"`
+	Pin     string               `json:"instance_id,omitempty"`
+	Confirm *BackendConfirmation `json:"confirm,omitempty"`
 }
 
 func (r BackendRequest) Valid() bool {
+	if r.Confirm != nil && (!r.Destructive() || !uuid.MatchString(r.Pin) || !encoded(r.Confirm.ID, 16) || !backendDigest.MatchString(r.Confirm.Digest)) {
+		return false
+	}
 	switch r.Action {
 	case "init", "list":
 		return r.Alias == ""
-	case "show", "access":
+	case "show", "access", "suspend", "resume", "revoke", "remove":
 		return config.ValidBackendAlias(r.Alias)
 	}
 	return false
 }
 
 type BackendReport struct {
-	ListenerConfigured bool             `json:"listener_configured"`
-	Origin             string           `json:"origin,omitempty"`
-	SessionsAvailable  bool             `json:"sessions_available"`
-	PKI                string           `json:"pki"`
-	Generation         int64            `json:"generation"`
-	Registrations      []BackendSummary `json:"registrations"`
-	Access             *BackendAccess   `json:"access,omitempty"`
+	ListenerConfigured bool              `json:"listener_configured"`
+	Origin             string            `json:"origin,omitempty"`
+	SessionsAvailable  bool              `json:"sessions_available"`
+	PKI                string            `json:"pki"`
+	Generation         int64             `json:"generation"`
+	Registrations      []BackendSummary  `json:"registrations"`
+	Access             *BackendAccess    `json:"access,omitempty"`
+	Lifecycle          *BackendLifecycle `json:"lifecycle,omitempty"`
 }
 
 type BackendSummary struct {
@@ -112,6 +117,9 @@ func (s *Store) BackendAdmin(f config.File, r BackendRequest) (Info, *BackendRep
 	v, err := s.backendsLocked(f)
 	if err != nil {
 		return Info{}, nil, false, err
+	}
+	if r.Lifecycle() {
+		return s.lifecycleLocked(v, f, r)
 	}
 	out := &BackendReport{ListenerConfigured: f.Backend != nil, Generation: v.PKI.Generation, PKI: "uninitialized", Registrations: []BackendSummary{}}
 	if f.Backend != nil {

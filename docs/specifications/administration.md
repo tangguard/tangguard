@@ -85,9 +85,9 @@ still pending.
 - `--dry-run` validates and prints the review only. `--yes` authorizes
   without reading input. They are mutually exclusive. Both use the same
   validation as interactive pairing.
-- `--replace` requires an active registration and a fresh key. Check the
+- `--replace` alone requires an active registration and a fresh key. Check the
   immutable backend ID. The old certificate becomes invalid at commit.
-  Suspension and revocation block replacement.
+  For a revoked registration see [reactivation](#backend-lifecycle).
 
 The daemon validates the signed request on both calls. It holds no lock
 during review and recomputes the confirmation digest under the writer
@@ -96,6 +96,58 @@ a fresh review (`stale_revision`). A reused key or incompatible registration
 returns `backend_conflict`. A missing or damaged PKI returns
 `invalid_key_inventory`. If the response is lost, check `backend show NAME`
 before retrying: committed credentials require a fresh request and replacement.
+
+## Backend lifecycle
+
+Use the local socket and the registered alias. The following commands
+work with a disabled backend listener or damaged backend credentials.
+They require healthy registration and audit storage.
+
+```sh
+tangguardctl backend suspend homeassistant
+tangguardctl backend resume homeassistant
+tangguardctl backend revoke homeassistant --dry-run
+tangguardctl backend remove homeassistant --dry-run --json
+```
+
+- **Suspend** immediately blocks access. Credentials continue to age.
+  **Resume** immediately clears suspension. If the registration was also
+  revoked, it stays revoked and has no access.
+- **Revoke** invalidates the credential but preserves the immutable ID,
+  permissions configuration and any suspension. Confirm with `y` or `yes`
+  at the terminal (default No).
+- **Remove** permanently retires the registration. Type `remove NAME`
+  using the exact alias to confirm. YAML stays intact: pairing the alias
+  again creates a fresh ID subject to current permissions, including
+  access to retained events. Retired keys cannot be reused.
+
+For revoke and remove, `--dry-run` prints a preview only. For automation,
+instead supply `--confirm-backend-id ID` with the independently verified
+immutable ID. A generic `--yes` is not accepted. The CLI obtains a fresh
+preview even in automation. The daemon checks the installation, operation,
+registration, revision, active configuration and access again at commit.
+On `stale_revision`, inspect the current registration before retrying.
+Declining, EOF or no terminal cancels interactive changes (`backend_cancelled`).
+Unknown registrations return `backend_not_found`; invalid transitions,
+including repeating suspension or revocation, return `backend_conflict`.
+
+All four commands accept `--socket PATH` and `--json`. For revoke and
+remove, JSON requires either a dry run or explicit ID. Schema version 1
+returns `instance_id`, `revision`, `action`, `alias`, `backend_id`,
+`dry_run`, `changed`, `state`, `suspended` and `configured_devices`.
+State describes the current registration on preview and the committed
+result on success (`removed` for removal). The count reflects YAML
+assignments, not effective authority.
+
+To **reactivate** a revoked backend, first lift any suspension, then use
+the [pairing workflow](#backend-pairing) with a fresh key and request:
+
+```sh
+tangguardctl backend pair homeassistant --replace --reactivate --request tgcsr1_EXAMPLE.CHECKSUM
+```
+
+Confirm the retained backend ID and review current permissions. Only
+the new credential becomes valid. Reactivation requires healthy PKI.
 
 ## Optional shell completion
 

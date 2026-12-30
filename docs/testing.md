@@ -87,6 +87,14 @@ Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the productio
 
 ## Managed backend PKI acceptance (M4)
 
+[Lifecycle integration](../internal/storage/backend_lifecycle_test.go)
+checks suspension across revocation and restart, fresh-key reactivation,
+concurrent removal, preservation of a local grant, alias reuse, disabled
+listener and failed audit rollback. [CLI safeguards](../cmd/tangguardctl/backend_lifecycle_test.go)
+cover typed removal, default-No revocation, ID mismatch, dry runs and
+JSON. The local socket fixture exercises all four commands after loss of
+the disposable CA key.
+
 [Pairing tests](../internal/storage/pair_test.go) reject changed requests,
 aliases, operations, pins, policies, devices and credentials. Concurrent
 commits of one preview yield one response. [CLI tests](../cmd/tangguardctl/pair_test.go)

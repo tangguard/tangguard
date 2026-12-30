@@ -354,6 +354,22 @@ func TestBackendSocket(t *testing.T) {
 	if got, err := BackendQuery(sock, storage.BackendRequest{Action: "list"}); err != nil || got.Backend.PKI != "invalid" {
 		t.Fatal(err)
 	}
+	for _, op := range []string{"suspend", "revoke", "resume", "remove"} {
+		req := storage.BackendRequest{Action: op, Alias: "home"}
+		if req.Destructive() {
+			preview, err := BackendQuery(sock, req)
+			if err != nil || preview.Changed {
+				t.Fatal(op, err)
+			}
+			l := preview.Backend.Lifecycle
+			req.Pin = preview.Storage.InstanceID
+			req.Confirm = &storage.BackendConfirmation{ID: l.ID, Digest: l.Digest}
+		}
+		res, err := BackendQuery(sock, req)
+		if err != nil || !res.Changed {
+			t.Fatal("damaged PKI blocked", op, err)
+		}
+	}
 }
 
 func TestExactRequests(t *testing.T) {
