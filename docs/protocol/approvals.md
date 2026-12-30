@@ -74,7 +74,7 @@ Each target has a distinct server-generated `target_id` bound to the
 original source, exchange key, generation and effective authorization
 scope. `key_id` is an opaque 16-byte discriminator stable for that
 device/key, distinct across keys. Never expose a key, recovery URL or
-binding digest. Keep the 32-byte policy binding and pinned backend
+binding digest. Keep the 32-byte policy binding and authenticated backend
 identities on the server. Never infer identity from array order, device
 name, IP alone or a supplied actor. Optional network labels are
 [frontend context only](../decisions/0041-source-scoped-decisions.md#what-the-operator-sees).

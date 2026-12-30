@@ -102,5 +102,6 @@ transferred IDs; on explicit repair require both existing IDs. Reject
 stale trust generations, retired credentials and implicit identity
 replacement. Lost output after commit requires a new key and explicit
 local replacement. Follow [revocation and recovery](../deployment/private-pki.md#revocation-and-recovery)
-for suspension and reactivation. Neither enrollment nor renewal grants
-device permissions.
+for suspension and reactivation. [Confirmed enrollment](../deployment/private-pki.md#review-access-before-enrollment)
+activates existing YAML permissions for the alias. Neither the CSR nor
+the certificate specifies device permissions.

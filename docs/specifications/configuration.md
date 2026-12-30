@@ -142,14 +142,16 @@ with `backends: {home: {respond: true}}` **beside** `approval`. Reject
 the old field at M4 activation rather than merging both forms. Existing
 standalone policies and their timing settings need no changes.
 
-An unassigned policy may await enrollment. At first activation require
-the listener and resolve every role to an enabled local registration;
-pin each identity. Never silently rebind an alias. An already pinned
-identity may subsequently be suspended or revoked locally: deny its
-access across restart without blocking unrelated work, local decisions
-or unattended recovery. Keep the disabled identity pinned until explicit
-local reassignment or removal. This is different from accepting a missing
-or mismatched reference. Connectivity is never a validation condition.
+Under [ADR-0049](../decisions/0049-confirmed-backend-access.md), even
+assigned policies may await enrollment. Validate every role but report
+an unenrolled alias as configured with no effective access. Do not block
+startup, device assignment, local decisions or unattended recovery.
+Require the WSS listener for pairing and remote operation. Resolve roles
+on each device from the authenticated registration's exact local alias.
+Confirmed enrollment activates matching roles immediately. Later YAML
+activation or device reassignment changes access without re-pairing.
+Suspension and revocation block the registration across restart; neither
+connectivity nor an alias alone authenticates a caller.
 
 ## History retention (schema 9)
 
@@ -174,8 +176,8 @@ assignment. Review that disclosure before assigning a shared policy.
 
 ## Validation and activation
 
-1. **File preflight:** apply all syntax, structure and field checks, including unassigned policies. An unassigned protected policy may await enrollment. A file-only result must explicitly report that registrations were not checked; it cannot substitute for pre-activation validation.
-2. **Effective preflight:** validate a consistent snapshot of CLI-owned state with the same rules on startup, restore and mutation. Reject duplicate IDs or aliases within each namespace, dangling assignments, unknown scope targets, invalid overrides and unauthorized active assignments. Pin immutable backend IDs per role as above. Reject a retained responder pin on assignments without a responder. A disconnected responder blocks its own grants at runtime. Keep incomplete provisioning disabled. Never reinterpret missing storage as an empty fleet.
+1. **File preflight:** apply all syntax, structure and field checks, including unassigned policies. A file-only result must explicitly report that registrations were not checked; it cannot substitute for pre-activation validation.
+2. **Effective preflight:** validate a consistent snapshot of CLI-owned state with the same rules on startup, restore and mutation. Reject duplicate IDs or aliases within each namespace, dangling device-to-policy assignments, inconsistent registration records and invalid overrides. Distinguish an unenrolled policy alias from a corrupt registration. A disconnected responder blocks its own grants at runtime. Keep incomplete provisioning disabled. Never reinterpret missing storage as an empty fleet.
 3. **Source rules:** require nonempty CIDRs per assigned device. Parse with `net/netip`; reject host bits, zones, mapped IPv6, duplicates and overlaps within one list. Different devices may share sources. Detect coverage of a whole family even via adjacent prefixes (e.g. both IPv4 `/1`s). Reject such proxy trust outright. For unattended devices require a separate explicit CLI acknowledgment for each unrestricted family, bound to the device, policy assignment and source set. Revalidate on edits; a protected-to-unattended change cannot inherit consent. Never infer consent from `mode: none`.
 4. **Commit or reject:** reject the entire candidate on any error. Apply YAML only on restart; serialize CLI changes against the validated revision. Preserve denials and other prohibitions. Report a stable field path and reason, never raw parser output, input lines, credentials or binding URLs. See [operations](operations.md) for CLI conventions.
 
@@ -186,4 +188,4 @@ Both example files must pass file preflight. Test each rejection independently, 
 - Duplicate `mode` using a quoted second key, unknown nested field, `devices` or `backends` at root, second document, anchor/merge, tag, oversized or deeply nested input.
 - `version: "1"`, `mode: off`, a backend on `none`, an empty backend alias on `required`, `max_recoveries`, `121s` grant, `0s`, `106752d`, cap below overridden inactivity, warning equal to interval.
 - Empty proxy list, overlapping bind, origin with userinfo, proxy trust composed of two `/1`s, non-network CIDR, mapped address, broad unattended assignment without confirmation.
-- Zero registered backends with no assigned backend roles succeeds. Reject missing policy, stale backend identity, wrong scope or attempted cap extension without partial activation. A disconnected authorized backend never converts a protected assignment to unattended.
+- Zero registered backends succeeds even with assigned observer and responder roles. Reject missing policies, inconsistent identities or attempted cap extension without partial activation. An absent or disconnected backend never converts a protected assignment to unattended.

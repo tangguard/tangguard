@@ -13,6 +13,9 @@ This is the M4 design, not a feature of the published alphas.
 the minimal observer inventory. Responder continuity rules still apply.
 [ADR-0047](0047-observer-key-maintenance.md) supersedes the exclusion of
 read-only Tang key maintenance advisories for observers below.
+[ADR-0049](0049-confirmed-backend-access.md) replaces role pins with
+confirmed alias-based enrollment. Registration identity still determines
+decision ownership and responder continuity.
 
 ## Context
 
