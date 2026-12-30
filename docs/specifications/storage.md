@@ -37,6 +37,40 @@ Persist original generation times by device and role and the supersession time f
 
 ## Managed backend credentials (M4 design)
 
+Schema 10 implements the [local registration journal](../../internal/storage/backends.go).
+It stores public references, not private keys or certificate bodies.
+The standalone daemon does not yet issue certificates or accept backend
+connections. An empty journal requires no CA. A committed initialization
+`begin` without `publish` records an interrupted operation, not permission
+to create another CA. Publication identifies the first trust generation
+and its CA and server certificate pins.
+
+Each change and its administrative event share a revision and commit
+atomically. The audit reason includes a digest of the installation,
+revision and change fields to detect inconsistent records; this is not
+authentication of a backup. Reconstruct current registrations in revision
+order. Reject missing counterparts and invalid transitions. The latest
+issuance or revocation revision identifies the credential state. Issuance
+records the trust generation, SHA-256 digests of leaf DER and public key
+SPKI DER, and UTC validity bounds in Unix seconds. Never reuse a retired
+registration ID, client pin or enrollment key. Historical records do not
+authorize connections.
+
+| Local operation | Durable effect |
+|---|---|
+| Pair | New ID for an unoccupied alias, fresh credential |
+| Replace | Same active ID, fresh credential, prior pin retired |
+| Suspend / resume | Set or clear the suspension block independently of revocation |
+| Revoke | Clear the current credential, retaining ID and suspension |
+| Reactivate | Explicit repair of a revoked, unsuspended ID with a fresh credential |
+| Remove | End the identity and release the alias; retain the journal and YAML |
+
+`Store.Backends` resolves current assignments and registrations at one
+revision. Configured roles follow the alias even after removal. Effective
+permissions require the current ID. Validate time, certificate, session
+and reversal continuity separately before use. Journal replay runs on
+integrity checks and backend administration, not on recovery requests.
+
 Use the [managed PKI lifecycle](../deployment/private-pki.md). Persist
 initialization state, generation references, explicit leaf pins, staged
 issuance identities, trust confirmations, deadlines and revocations with
@@ -189,7 +223,13 @@ Save the printed UUID independently; never derive the pin from mounted data duri
 
 For native daemon startup, set `TANGGUARD_CONFIG` and `TANGGUARD_DATA_DIR` (the latter points **inside** the installation at `data/`) when overriding the default paths above. Set `TANGGUARD_INSTANCE_ID` to the independently recorded pin and run `tangguard` without arguments. The daemon never initializes. It binds the configured HTTP listener and administrative socket before migration and only starts serving after preflight. Failure of either listener stops both. `config validate` remains file-only.
 
-## Schema 9 and provisional upgrades
+## Schema 10 and provisional upgrades
+
+Schema 10 adds `backend_changes`, unique indexes on initial registration
+IDs, client pins and enrollment keys, and an index for backend audit
+events. Upgrading from schema 9 preserves the existing history stream,
+positions, device inventory, interactions and revision. It does not
+initialize PKI, generate credentials or infer enrollments from YAML.
 
 Schema 9 adds `history_metadata`, `operational_events`, the
 `history_device` index and `history_evictions`. Schema 8 upgrades
@@ -203,9 +243,9 @@ of its former policy. Keep the original interaction budgets and deadlines
 through migration. Reconcile against the new assignment before serving:
 cancel incompatible pending requests and grants, retaining denials.
 
-`data/`, `devices/` and `pki/` are private directories (0700); `state.lock` and `state.db` are single-link regular files (0600). Keep the persistent lock inode, including on restore. The lock is kernel-held, not a PID marker. The database has application ID `0x54474c31`, SQLite `user_version` 9, one UUIDv4 instance and a contiguous administrative event sequence from initialization at revision zero. Every successful administrative mutation advances the revision and appends its event together. A failed or uncertain commit closes the connection; reconcile under exclusive ownership. Never record recovery bodies.
+`data/`, `devices/` and `pki/` are private directories (0700); `state.lock` and `state.db` are single-link regular files (0600). Keep the persistent lock inode, including on restore. The lock is kernel-held, not a PID marker. The database has application ID `0x54474c31`, SQLite `user_version` 10, one UUIDv4 instance and a contiguous administrative event sequence from initialization at revision zero. Every successful administrative mutation advances the revision and appends its event together. A failed or uncertain commit closes the connection; reconcile under exclusive ownership. Never record recovery bodies.
 
-The [provisional upgrade protocol](../decisions/0035-unattended-updates.md) uses filenames as the durable phase marker. While holding the instance lock, close the verified database cleanly and require no outstanding journal. `state.db` stays authoritative. Copy it to `provisional.db`, sync and compare a read-back SHA-256, validate and migrate the copy transactionally, and run target validation and local readiness before atomic rename and parent sync. Never promote a leftover candidate on restart. The next migration discards only abandoned candidate state, not the authoritative journal. No writes or forwards before finalization and reopening. Only daemon startup upgrades schemas 1–8 to 9, after binding the socket and checking JOSE support. Unknown schema versions are refused, never downgraded.
+The [provisional upgrade protocol](../decisions/0035-unattended-updates.md) uses filenames as the durable phase marker. While holding the instance lock, close the verified database cleanly and require no outstanding journal. `state.db` stays authoritative. Copy it to `provisional.db`, sync and compare a read-back SHA-256, validate and migrate the copy transactionally, and run target validation and local readiness before atomic rename and parent sync. Never promote a leftover candidate on restart. The next migration discards only abandoned candidate state, not the authoritative journal. No writes or forwards before finalization and reopening. Only daemon startup upgrades schemas 1–9 to 10, after binding the socket and checking JOSE support. Unknown schema versions are refused, never downgraded.
 
 Schema 4 adds `purge_intents`. Migration tolerates missing keys on disabled devices for explicit cleanup, never unexplained trees. The daemon commits the intent together with `purge.start`, its revision and the optional audit comment. A SHA-256 digest binds the registration and generation inventory including the observed signing/exchange presence mask. Only then may it make the generation writable, unlink verified files and remove empty directories through directory-relative operations. Sync each parent and verify absence before a second transaction deletes the intent and registration and records `purge.done`. Creation history must resolve to a registration or an ordered start/completion pair.
 

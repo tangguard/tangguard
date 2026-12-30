@@ -94,7 +94,7 @@ func TestRefuseDamagedState(t *testing.T) {
 		{"missing", "", ErrMissing}, {"permission", "", ErrUnsafe}, {"symlink", "", ErrUnsafe},
 		{"corrupt", "", ErrInvalid}, {"sidecar", "", ErrUnsafe},
 		{"foreign", "PRAGMA application_id=1", ErrInvalid},
-		{"future", "PRAGMA user_version=10", ErrSchema},
+		{"future", "PRAGMA user_version=11", ErrSchema},
 		{"missing table", "DROP TABLE administrative_events", ErrInvalid},
 		{"schema drift", "ALTER TABLE instance ADD COLUMN other TEXT", ErrInvalid},
 		{"audit gap", "UPDATE instance SET revision=2", ErrInvalid},
@@ -198,7 +198,7 @@ func TestConcurrentRevisionAndRollback(t *testing.T) {
 
 func candidate(ready func(*sql.Conn, Info) error) Migration {
 	return Migration{From: Schema, To: Schema + 1, Apply: func(tx *sql.Tx) error {
-		_, err := tx.Exec("PRAGMA user_version=10")
+		_, err := tx.Exec("PRAGMA user_version=11")
 		return err
 	}, Ready: ready}
 }

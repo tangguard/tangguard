@@ -253,7 +253,7 @@ func validate(f config.File, ds []Device) error {
 	return err
 }
 
-func assignments(f config.File, ds []Device) (map[string]config.Assignment, error) {
+func deviceSnapshot(ds []Device) config.Snapshot {
 	var snapshot config.Snapshot
 	for _, d := range ds {
 		if d.Pending {
@@ -261,6 +261,11 @@ func assignments(f config.File, ds []Device) (map[string]config.Assignment, erro
 		}
 		snapshot.Devices = append(snapshot.Devices, config.Device{ID: d.ID, Alias: d.Name, Enabled: d.Enabled, Policy: d.Policy, Sources: d.Sources})
 	}
+	return snapshot
+}
+
+func assignments(f config.File, ds []Device) (map[string]config.Assignment, error) {
+	snapshot := deviceSnapshot(ds)
 	a, err := f.ResolveExisting(&snapshot)
 	if err != nil {
 		return nil, ErrConfig
@@ -344,12 +349,7 @@ func (s *Store) Prepare(f config.File) error {
 					return err
 				}
 			}
-			if from < 8 {
-				if err := upgradeReviews(tx, from); err != nil {
-					return err
-				}
-			}
-			return createHistory(tx)
+			return upgradeState(tx, from)
 		}, Ready: func(conn *sql.Conn, source Info) error {
 			got, err := verify(conn, pin)
 			source.Schema = Schema

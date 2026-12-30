@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-const dropHistory = `DROP TABLE history_evictions; DROP TABLE operational_events; DROP TABLE history_metadata; `
+const dropHistory = dropBackends + `DROP TABLE history_evictions; DROP TABLE operational_events; DROP TABLE history_metadata; `
 
 func historyFact(d Device) HistoryEvent {
 	return HistoryEvent{

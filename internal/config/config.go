@@ -24,6 +24,8 @@ func invalid(field, reason string) error { return &ValidationError{field, reason
 
 var namePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,62}$`)
 
+func ValidBackendAlias(alias string) bool { return namePattern.MatchString(alias) }
+
 type File struct {
 	Version  int               `yaml:"version"`
 	Recovery Recovery          `yaml:"recovery"`
@@ -110,7 +112,7 @@ func (f File) Validate() error {
 		}
 		for j, alias := range slices.Sorted(maps.Keys(p.Backends)) {
 			entry := fmt.Sprintf("%s.backends[%d]", field, j)
-			if !namePattern.MatchString(alias) {
+			if !ValidBackendAlias(alias) {
 				return invalid(entry, "invalid backend alias")
 			}
 			if err := p.Backends[alias].validate(entry, p.Approval.Mode); err != nil {

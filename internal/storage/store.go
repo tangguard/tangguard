@@ -289,7 +289,7 @@ func (s *Store) update(expected int64, event Event, change func(*sql.Tx) error) 
 	if event.Comment != nil && !validReason(*event.Comment) {
 		return ErrInvalid
 	}
-	if event.ResourceType == "device" {
+	if event.ResourceType == "device" || event.ResourceType == "backend" {
 		if !encoded(event.ResourceID, 16) {
 			return ErrInvalid
 		}
