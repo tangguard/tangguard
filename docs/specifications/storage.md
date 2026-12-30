@@ -70,6 +70,12 @@ Release the response only after the pin and audit commit. The
 [local pairing command](administration.md#backend-pairing) uses a stateless
 preview followed by a revision-checked commit. No enrollment network endpoint.
 
+[Lifecycle commands](administration.md#backend-lifecycle) apply the same
+schema 10 transitions used by journal replay. Suspend, resume, revoke and
+remove do not load signing keys. Revoke and remove bind confirmation to
+the exact operation and immutable identity at one revision. A stale
+preview cannot affect a new registration under the same alias.
+
 Each change and its administrative event share a revision and commit
 atomically. The audit reason includes a digest of the installation,
 revision and change fields to detect inconsistent records; this is not

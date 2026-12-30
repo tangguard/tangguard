@@ -101,7 +101,7 @@ func (v strictValue) Set(s string) error {
 	if v.flag.Changed && v.flag.Name != "allow-source" {
 		return errUsage
 	}
-	if s == "" || s == "-h" || strings.HasPrefix(s, "--") && v.flag.Name != "confirm-device-id" && v.flag.Name != "device-id" {
+	if s == "" || s == "-h" || strings.HasPrefix(s, "--") && v.flag.Name != "confirm-device-id" && v.flag.Name != "confirm-backend-id" && v.flag.Name != "device-id" {
 		return errUsage
 	}
 	if s == "--help" || v.flag.Name == "socket" && !filepath.IsAbs(s) {

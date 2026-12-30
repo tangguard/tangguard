@@ -168,8 +168,8 @@ func (s *Store) checkEnrollment(v BackendSnapshot, r PairRequest, req pki.Reques
 		if exists {
 			return ErrBackendConflict
 		}
-	case "replace":
-		if !exists || b.State() != config.Active {
+	case "replace", "reactivate":
+		if !exists || b.Suspended || (r.Operation == "reactivate") != (b.State() == config.Revoked) {
 			return ErrBackendConflict
 		}
 	default:
