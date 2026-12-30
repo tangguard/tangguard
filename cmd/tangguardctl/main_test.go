@@ -21,6 +21,11 @@ func TestContextualHelp(t *testing.T) {
 		{"init -h", "--host-directory"},
 		{"storage check --help", "--offline"},
 		{"history --help", "--device-id"},
+		{"backend", "access"},
+		{"backend init --help", "reconciliation"},
+		{"backend access --help", "without devices"},
+		{"backend list --help", "--socket"},
+		{"backend show --help", "--json"},
 		{"config validate --help", "--file"},
 		{"device", "requests"},
 		{"device create --help", "192.168.0.2/32"},
@@ -50,6 +55,8 @@ func TestStaticCompletion(t *testing.T) {
 		want string
 	}{
 		{[]string{"__complete", "device", "requests", ""}, "approve\t"},
+		{[]string{"__complete", "backend", ""}, "access\t"},
+		{[]string{"__completeNoDesc", "backend", "access", ""}, ":4\n"},
 		{[]string{"__completeNoDesc", "history", "--"}, "--limit\n"},
 		{[]string{"__completeNoDesc", "history", ""}, ":4\n"},
 		{[]string{"__completeNoDesc", "device", "create", "nas", "--"}, "--allow-source\n"},
@@ -79,6 +86,7 @@ func TestHelpCannotInitializeStorage(t *testing.T) {
 	dir := t.TempDir()
 	for _, args := range [][]string{
 		{"init", dir, "--help=false"}, {"init", dir, "-h=false"},
+		{"backend", "init", "home"}, {"backend", "list", "extra"}, {"backend", "show"}, {"backend", "access", "Bad"}, {"backend", "access", "home", "--json", "--json"},
 		{"init", dir, "--public-url", "--help"}, {"init", dir, "--json", "--json"},
 		{"init", dir, "--no-deployment", "--public-url", "http://example.org"},
 		{"init", dir, "--host-directory", dir, "--no-deployment"},

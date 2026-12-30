@@ -27,6 +27,7 @@ const (
 	Check                = "/v1/storage/check"
 	ConfigCheck          = "/v1/config/check"
 	devices              = "/v1/devices"
+	backends             = "/v1/backends"
 	history              = "/v1/history"
 	historyResponseLimit = 2 << 20
 	protocolVersion      = 1
@@ -40,6 +41,7 @@ type Response struct {
 	RecoveryReady   bool                    `json:"recovery_ready"`
 	Error           string                  `json:"error,omitempty"`
 	Devices         []storage.Device        `json:"devices,omitempty"`
+	Backend         *storage.BackendReport  `json:"backend,omitempty"`
 	Changed         bool                    `json:"changed,omitempty"`
 	History         *storage.LocalHistory   `json:"history,omitempty"`
 	HistoryStatus   *storage.HistoryStatus  `json:"history_status,omitempty"`
@@ -54,7 +56,7 @@ type handler struct {
 }
 
 func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if (r.RequestURI == devices || r.RequestURI == history) && r.Method == http.MethodPost {
+	if (r.RequestURI == devices || r.RequestURI == history || r.RequestURI == backends) && r.Method == http.MethodPost {
 		h.post(w, r)
 		return
 	}
@@ -110,9 +112,12 @@ func (h handler) checkConfig() ([]storage.MissingPolicy, error) {
 func (h handler) post(w http.ResponseWriter, r *http.Request) {
 	var req storage.Request
 	var filter storage.HistoryRequest
+	var backend storage.BackendRequest
 	var target any = &req
 	if r.RequestURI == history {
 		target = &filter
+	} else if r.RequestURI == backends {
+		target = &backend
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 4097))
 	if err != nil || len(raw) > 4096 || r.Header.Get("Content-Type") != "application/json" || json.Unmarshal(raw, target) != nil {
@@ -120,12 +125,14 @@ func (h handler) post(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	canonical, _ := json.Marshal(target)
-	if !bytes.Equal(raw, canonical) || r.RequestURI == history && !filter.Valid() {
+	if !bytes.Equal(raw, canonical) || r.RequestURI == history && !filter.Valid() || r.RequestURI == backends && !backend.Valid() {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	res := Response{Version: protocolVersion, SQLite: sqlite.Version()}
-	if r.RequestURI == history {
+	if r.RequestURI == backends {
+		res.Storage, res.Backend, res.Changed, err = h.store.BackendAdmin(h.active, backend)
+	} else if r.RequestURI == history {
 		res.History, err = h.store.LocalHistory(r.Context(), filter)
 	} else {
 		res.Devices, res.Changed, err = h.store.Devices(r.Context(), h.active, req)
@@ -135,7 +142,9 @@ func (h handler) post(w http.ResponseWriter, r *http.Request) {
 		h.logger.Info("local recovery decision", "origin", "local", "device", req.Name,
 			"device_id", res.Devices[0].ID, "request_id", req.RequestID, "source", x.Source, "decision", x.Status)
 	}
-	res.Storage = h.store.Info()
+	if r.RequestURI != backends {
+		res.Storage = h.store.Info()
+	}
 	res.RecoveryReady = err == nil
 	w.Header().Set("Content-Type", "application/json")
 	if err != nil {
@@ -247,6 +256,32 @@ func HistoryQuery(socket string, filter storage.HistoryRequest) (Response, error
 	return res, nil
 }
 
+func BackendQuery(socket string, req storage.BackendRequest) (Response, error) {
+	if !req.Valid() {
+		return Response{}, storage.ErrRequest
+	}
+	raw, err := json.Marshal(req)
+	if err != nil || len(raw) > 4096 {
+		return Response{}, storage.ErrRequest
+	}
+	res, err := query(socket, backends, raw)
+	if err != nil {
+		return Response{}, err
+	}
+	if req.Pin != "" && res.Storage.InstanceID != req.Pin {
+		return Response{}, storage.ErrPin
+	}
+	b := res.Backend
+	if b == nil || b.Registrations == nil || res.Devices != nil || res.Changed && req.Action != "init" ||
+		(b.Access != nil) != (req.Action == "access") || b.Access != nil && (b.Access.Alias != req.Alias || b.Access.Policies == nil || b.Access.Enrolled != (len(b.Registrations) == 1)) ||
+		req.Action == "init" && (b.PKI != "ready" || len(b.Registrations) != 0) ||
+		req.Action == "show" && len(b.Registrations) != 1 ||
+		req.Alias != "" && (len(b.Registrations) > 1 || len(b.Registrations) == 1 && b.Registrations[0].Alias != req.Alias) {
+		return Response{}, ErrProtocol
+	}
+	return res, nil
+}
+
 func DeviceQuery(socket string, req storage.Request) (Response, error) {
 	if !req.Valid() {
 		return Response{}, storage.ErrRequest
@@ -323,7 +358,7 @@ func query(socket, endpoint string, body []byte) (Response, error) {
 	if err != nil || !bytes.Equal(raw, append(canonical, '\n')) {
 		return Response{}, ErrProtocol
 	}
-	if result.History != nil && endpoint != history || result.HistoryStatus != nil && endpoint != Status {
+	if result.History != nil && endpoint != history || result.HistoryStatus != nil && endpoint != Status || result.Backend != nil && endpoint != backends {
 		return Response{}, ErrProtocol
 	}
 	if result.MissingPolicies != nil && (endpoint != ConfigCheck || resp.StatusCode != http.StatusUnprocessableEntity ||
@@ -331,6 +366,13 @@ func query(socket, endpoint string, body []byte) (Response, error) {
 		return Response{}, ErrProtocol
 	}
 	switch {
+	case endpoint == backends && resp.StatusCode == http.StatusUnprocessableEntity:
+		for _, e := range []error{storage.ErrBackendNotFound, storage.ErrBackendConflict, storage.ErrPin, storage.ErrConfig, storage.ErrKeys, storage.ErrInvalid, storage.ErrUnsafe, storage.ErrWrite, storage.ErrMissing, storage.ErrUncertain, storage.ErrStale, storage.ErrSchema} {
+			if result.Error == e.Error() {
+				return Response{}, e
+			}
+		}
+		return Response{}, ErrProtocol
 	case (endpoint == devices || endpoint == history) && resp.StatusCode == http.StatusUnprocessableEntity:
 		for _, e := range []error{storage.ErrRequestStale, storage.ErrRequestLimit, storage.ErrDenialLimit, storage.ErrLegacyDenial, storage.ErrEnabled, storage.ErrPending, storage.ErrMissingAck, storage.ErrStale, storage.ErrRequest, storage.ErrDisabled, storage.ErrConflict, storage.ErrKeys, storage.ErrNotFound, storage.ErrConfig, storage.ErrPin, storage.ErrInvalid, storage.ErrUnsafe, storage.ErrWrite, storage.ErrMissing, storage.ErrUncertain} {
 			if result.Error == e.Error() {

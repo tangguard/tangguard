@@ -47,8 +47,8 @@ and its CA and server certificate pins.
 On fresh `init` with a top-level `backend` listener, create the installation
 CA and server credentials inside the unpublished installation. An existing
 installation never generates credentials during startup, migration or a
-repeat `init`. The separate explicit initialization path is internal until
-the backend CLI lands.
+repeat `init`. Use [backend init](administration.md#backend-initialization-and-inspection)
+over the local socket after enabling the listener on an existing installation.
 
 The [PKI writer](../../internal/storage/pki.go) creates `pki/.staging`
 exclusively, syncs its files and directory, renames it to `pki/1` and

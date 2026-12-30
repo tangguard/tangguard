@@ -102,8 +102,12 @@ func (s *Store) checkPKI(origin string) error {
 	if err != nil {
 		return err
 	}
-	if state.pki.Started {
-		_, _, err = s.loadPKI(state.pki, origin, time.Now().UTC())
+	return s.checkPKIRef(state.pki, origin)
+}
+
+func (s *Store) checkPKIRef(ref BackendPKI, origin string) error {
+	if ref.Started {
+		_, _, err := s.loadPKI(ref, origin, time.Now().UTC())
 		return err
 	}
 	root, err := s.openPKI()
@@ -121,11 +125,15 @@ func (s *Store) checkPKI(origin string) error {
 // No SQL transaction spans filesystem work. The installation writer covers
 // both commits, staging, publication and independent read-back.
 func (s *Store) InitBackend(expected Info, f config.File) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.initBackendLocked(expected, f)
+}
+
+func (s *Store) initBackendLocked(expected Info, f config.File) error {
 	if f.Backend == nil || f.Validate() != nil {
 		return ErrConfig
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	root, err := s.openPKI()
 	if err != nil {
 		return err

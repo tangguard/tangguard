@@ -303,11 +303,16 @@ type BackendSnapshot struct {
 	PKI     BackendPKI
 	ByAlias map[string]BackendRegistration
 	Access  config.Access
+	devices []config.Device
 }
 
 func (s *Store) Backends(f config.File) (BackendSnapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.backendsLocked(f)
+}
+
+func (s *Store) backendsLocked(f config.File) (BackendSnapshot, error) {
 	if s.conn == nil {
 		return BackendSnapshot{}, ErrUncertain
 	}
@@ -333,5 +338,5 @@ func (s *Store) Backends(f config.File) (BackendSnapshot, error) {
 	if err != nil {
 		return BackendSnapshot{}, ErrConfig
 	}
-	return BackendSnapshot{Info: s.info, PKI: state.pki, ByAlias: state.byAlias, Access: access}, nil
+	return BackendSnapshot{Info: s.info, PKI: state.pki, ByAlias: state.byAlias, Access: access, devices: snapshot.Devices}, nil
 }

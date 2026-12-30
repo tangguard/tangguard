@@ -1,9 +1,9 @@
 # Managed private PKI for backends
 
 [RFC-007 design](../decisions/0046-managed-backend-pki.md). On `main`,
-fresh installation PKI initialization and the internal issuance and
-transfer routines are implemented. The `backend` commands, remote sessions
-and automatic maintenance below are still planned. Published standalone
+use [backend initialization and inspection](../specifications/administration.md#backend-initialization-and-inspection)
+to prepare an installation and preview access. Pairing and lifecycle
+commands, remote sessions and automatic maintenance are still planned. Published standalone
 releases do not include backend support.
 No CA is needed for unattended or local-only operation without observers.
 
