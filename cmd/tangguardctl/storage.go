@@ -47,6 +47,7 @@ func storageCommand(action string, opts storageOptions, out, diag io.Writer) int
 	engine := sqlite.Version()
 	var recoveryReady bool
 	var history *storage.HistoryStatus
+	var missing []storage.MissingPolicy
 	var info storage.Info
 	var changed bool
 	var err error
@@ -98,8 +99,10 @@ func storageCommand(action string, opts storageOptions, out, diag io.Writer) int
 		endpoint := map[string]string{"inspect": admin.Inspect, "check": admin.Check, "status": admin.Status, "config-check": admin.ConfigCheck}[action]
 		var reply admin.Response
 		reply, err = admin.Query(socket, endpoint)
-		if err == nil && pin != "" && pin != reply.Storage.InstanceID {
+		if (err == nil || reply.MissingPolicies != nil) && pin != "" && pin != reply.Storage.InstanceID {
 			err = storage.ErrPin
+		} else {
+			missing = reply.MissingPolicies
 		}
 		info, engine, recoveryReady, pinned = reply.Storage, reply.SQLite, reply.RecoveryReady, true
 		history = reply.HistoryStatus
@@ -107,9 +110,10 @@ func storageCommand(action string, opts storageOptions, out, diag io.Writer) int
 	if err != nil {
 		if jsonOutput {
 			if json.NewEncoder(out).Encode(struct {
-				Schema int    `json:"schema_version"`
-				Error  string `json:"error"`
-			}{1, err.Error()}) != nil {
+				Schema  int                     `json:"schema_version"`
+				Error   string                  `json:"error"`
+				Missing []storage.MissingPolicy `json:"missing_policies,omitempty"`
+			}{1, err.Error(), missing}) != nil {
 				fmt.Fprintln(diag, "cannot write output")
 			}
 		} else {
@@ -120,6 +124,9 @@ func storageCommand(action string, opts storageOptions, out, diag io.Writer) int
 				}
 			} else {
 				fmt.Fprintln(diag, "TangGuard:", err)
+				for _, m := range missing {
+					fmt.Fprintf(diag, "Device %q references missing policy %q.\n", m.Device, m.Policy)
+				}
 			}
 		}
 		return 1

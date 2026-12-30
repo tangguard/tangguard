@@ -86,7 +86,7 @@ func TestHistoryRecordingGap(t *testing.T) {
 	s, f, d, p := localFixture(t)
 	ctx := t.Context()
 	var log bytes.Buffer
-	s.SetHistoryLogger(slog.New(slog.NewTextHandler(&log, nil)))
+	s.SetLogger(slog.New(slog.NewTextHandler(&log, nil)))
 	ip := netip.MustParseAddr("192.0.2.1")
 	if _, err := s.admit(ctx, f, d.ID, ip, p); err != ErrDenied {
 		t.Fatal(err)

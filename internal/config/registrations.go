@@ -45,6 +45,16 @@ type Assignment struct {
 // ValidateSnapshot returns a complete set of enabled assignments or none.
 // It verifies static permissions, not live session readiness or key health.
 func (f File) ValidateSnapshot(s *Snapshot) (map[string]Assignment, error) {
+	return f.resolve(s, false)
+}
+
+// ResolveExisting omits stored registrations whose named policy disappeared.
+// Never use the omission to authorize a new assignment or enable a device.
+func (f File) ResolveExisting(s *Snapshot) (map[string]Assignment, error) {
+	return f.resolve(s, true)
+}
+
+func (f File) resolve(s *Snapshot, existing bool) (map[string]Assignment, error) {
 	if err := f.Validate(); err != nil {
 		return nil, err
 	}
@@ -80,7 +90,18 @@ func (f File) ValidateSnapshot(s *Snapshot) (map[string]Assignment, error) {
 	result := make(map[string]Assignment)
 	for i, d := range s.Devices {
 		field := fmt.Sprintf("devices[%d]", i)
-		if !d.Enabled && d.BackendID == "" && d.Overrides == (Overrides{}) && d.Consent == nil {
+		p, ok := f.Policies[d.Policy]
+		plain := d.BackendID == "" && d.Overrides == (Overrides{}) && d.Consent == nil
+		if !ok && existing && plain && namePattern.MatchString(d.Policy) {
+			// A missing policy must not mask invalid source configuration.
+			if d.Enabled || len(d.Sources) > 0 {
+				if _, _, err := sources(field+".sources", d.Sources); err != nil {
+					return nil, err
+				}
+			}
+			continue
+		}
+		if !d.Enabled && plain {
 			// A disabled registration can be commissioned in either order.
 			if d.Policy == "" {
 				if len(d.Sources) > 0 {
@@ -91,13 +112,12 @@ func (f File) ValidateSnapshot(s *Snapshot) (map[string]Assignment, error) {
 				continue
 			}
 			if len(d.Sources) == 0 {
-				if _, ok := f.Policies[d.Policy]; !ok {
+				if !ok {
 					return nil, invalid(field+".policy", "unknown policy")
 				}
 				continue
 			}
 		}
-		p, ok := f.Policies[d.Policy]
 		if !ok {
 			return nil, invalid(field+".policy", "unknown policy")
 		}

@@ -34,15 +34,16 @@ const (
 )
 
 type Response struct {
-	Version       int                    `json:"protocol_version"`
-	Storage       storage.Info           `json:"storage"`
-	SQLite        string                 `json:"sqlite_version"`
-	RecoveryReady bool                   `json:"recovery_ready"`
-	Error         string                 `json:"error,omitempty"`
-	Devices       []storage.Device       `json:"devices,omitempty"`
-	Changed       bool                   `json:"changed,omitempty"`
-	History       *storage.LocalHistory  `json:"history,omitempty"`
-	HistoryStatus *storage.HistoryStatus `json:"history_status,omitempty"`
+	Version         int                     `json:"protocol_version"`
+	Storage         storage.Info            `json:"storage"`
+	SQLite          string                  `json:"sqlite_version"`
+	RecoveryReady   bool                    `json:"recovery_ready"`
+	Error           string                  `json:"error,omitempty"`
+	Devices         []storage.Device        `json:"devices,omitempty"`
+	Changed         bool                    `json:"changed,omitempty"`
+	History         *storage.LocalHistory   `json:"history,omitempty"`
+	HistoryStatus   *storage.HistoryStatus  `json:"history_status,omitempty"`
+	MissingPolicies []storage.MissingPolicy `json:"missing_policies,omitempty"`
 }
 
 type handler struct {
@@ -73,12 +74,16 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		res.Error = "storage_unhealthy"
 		code = http.StatusServiceUnavailable
-	} else if r.RequestURI == ConfigCheck && !h.validConfig(h.configPath) {
-		res.Error = "invalid_configuration"
-		code = http.StatusUnprocessableEntity
 	} else {
 		res.Storage = info
 		res.RecoveryReady = true
+		if r.RequestURI == ConfigCheck {
+			res.MissingPolicies, err = h.checkConfig()
+			if err != nil || len(res.MissingPolicies) != 0 {
+				res.Error = storage.ErrConfig.Error()
+				code = http.StatusUnprocessableEntity
+			}
+		}
 		if r.RequestURI == Status {
 			res.HistoryStatus = h.store.HistoryStatus()
 		}
@@ -90,16 +95,16 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // Validate the configured file without
 // activating it or accepting a client-supplied filesystem path.
-func (h handler) validConfig(path string) bool {
-	fi, err := os.Stat(path)
+func (h handler) checkConfig() ([]storage.MissingPolicy, error) {
+	fi, err := os.Stat(h.configPath)
 	if err != nil || !fi.Mode().IsRegular() {
-		return false
+		return nil, storage.ErrConfig
 	}
-	f, err := config.ReadDeployment(path)
+	f, err := config.ReadDeployment(h.configPath)
 	if err != nil {
-		return false
+		return nil, err
 	}
-	return h.store.ValidateConfig(f) == nil
+	return h.store.CheckConfig(f)
 }
 
 func (h handler) post(w http.ResponseWriter, r *http.Request) {
@@ -163,7 +168,7 @@ func serve(ctx context.Context, public net.Listener, socket string, active confi
 	if !auth.HostClock().Trusted {
 		logger.Error("protected recovery unavailable; check host time and CLOCK_BOOTTIME access")
 	}
-	store.SetHistoryLogger(logger)
+	store.SetLogger(logger)
 	if err := store.Prepare(active); err != nil {
 		logger.Error("storage, JOSE or registration preflight failed", "reason", err.Error())
 		return err
@@ -295,6 +300,9 @@ func query(socket, endpoint string, body []byte) (Response, error) {
 		}
 		resp, err = client.Post("http://admin"+endpoint, "application/json", bytes.NewReader(body))
 	} else {
+		if endpoint == ConfigCheck {
+			limit = 192 << 10 // Up to 1,024 pairs of 63-byte names.
+		}
 		resp, err = client.Get("http://admin" + endpoint)
 	}
 	if err != nil {
@@ -315,6 +323,10 @@ func query(socket, endpoint string, body []byte) (Response, error) {
 	if result.History != nil && endpoint != history || result.HistoryStatus != nil && endpoint != Status {
 		return Response{}, ErrProtocol
 	}
+	if result.MissingPolicies != nil && (endpoint != ConfigCheck || resp.StatusCode != http.StatusUnprocessableEntity ||
+		result.Error != storage.ErrConfig.Error() || !result.Storage.Valid() || len(result.MissingPolicies) > 1024) {
+		return Response{}, ErrProtocol
+	}
 	switch {
 	case (endpoint == devices || endpoint == history) && resp.StatusCode == http.StatusUnprocessableEntity:
 		for _, e := range []error{storage.ErrRequestStale, storage.ErrRequestLimit, storage.ErrDenialLimit, storage.ErrLegacyDenial, storage.ErrEnabled, storage.ErrPending, storage.ErrMissingAck, storage.ErrStale, storage.ErrRequest, storage.ErrDisabled, storage.ErrConflict, storage.ErrKeys, storage.ErrNotFound, storage.ErrConfig, storage.ErrPin, storage.ErrInvalid, storage.ErrUnsafe, storage.ErrWrite, storage.ErrMissing, storage.ErrUncertain} {
@@ -328,7 +340,7 @@ func query(socket, endpoint string, body []byte) (Response, error) {
 	case resp.StatusCode == http.StatusServiceUnavailable && result.Error == "storage_unhealthy":
 		return Response{}, ErrHealth
 	case resp.StatusCode == http.StatusUnprocessableEntity && result.Error == "invalid_configuration" && endpoint == ConfigCheck:
-		return Response{}, storage.ErrConfig
+		return result, storage.ErrConfig
 	default:
 		return Response{}, ErrProtocol
 	}

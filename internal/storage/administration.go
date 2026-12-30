@@ -61,6 +61,7 @@ func (s *Store) changeDevice(ctx context.Context, f config.File, ds []Device, d 
 	}
 	if r.Policy != "" {
 		d.Policy = r.Policy
+		d.MissingPolicy = false // Devices validated the explicit replacement.
 	}
 	if len(r.Sources) > 0 && r.Action != "source.add" && r.Action != "source.remove" {
 		d.Sources = r.Sources
@@ -84,6 +85,9 @@ func (s *Store) changeDevice(ctx context.Context, f config.File, ds []Device, d 
 			d.Reason = r.Reason
 		}
 	case "enable":
+		if d.MissingPolicy {
+			return nil, false, ErrConfig
+		}
 		if r.Action == "enable" && d.Enabled && (d.Policy != before.Policy || !slices.Equal(d.Sources, before.Sources)) {
 			return nil, false, ErrConflict
 		}

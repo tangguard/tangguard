@@ -37,7 +37,7 @@ type binding struct {
 
 // Neither the client device nor the slot is sent to the server.
 func makeBinding(d storage.Device, o options) (*binding, string) {
-	if !d.Enabled || !d.Healthy || d.Signing == "" || d.URL == "" {
+	if !d.Enabled || d.MissingPolicy || !d.Healthy || d.Signing == "" || d.URL == "" {
 		return nil, ""
 	}
 	b := &binding{Pin: "tang", Slot: o.slot, Config: tangConfig{d.URL, d.Signing}}
@@ -152,7 +152,7 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 			}{1, res.Devices})
 		}
 		table := tabwriter.NewWriter(&text, 0, 0, 2, ' ', 0)
-		fmt.Fprint(table, "NAME\tENABLED\tPOLICY\tVOLUMES\tVERIFIED\tAUTHORIZATION\tPENDING\tDENIED")
+		fmt.Fprint(table, "NAME\tENABLED\tPOLICY\tVOLUMES\tVERIFIED\tAUTHORIZATION\tPENDING\tDENIED\tPOLICY STATUS")
 		if o.wide {
 			fmt.Fprint(table, "\tALLOWED SOURCES\tDEVICE ID\tDISABLE REASON")
 		}
@@ -169,7 +169,13 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 			if policy == "" {
 				policy = "-"
 			}
-			fmt.Fprintf(table, "%s\t%t\t%s\t%d\t%t\t%s\t%s\t%s", d.Name, d.Enabled, policy, d.Volumes, d.Healthy, authorizationLabel(d.Authorization), pending, denied)
+			status := "configured"
+			if d.MissingPolicy {
+				status = "missing_policy"
+			} else if d.Policy == "" {
+				status = "unassigned"
+			}
+			fmt.Fprintf(table, "%s\t%t\t%s\t%d\t%t\t%s\t%s\t%s\t%s", d.Name, d.Enabled, policy, d.Volumes, d.Healthy, authorizationLabel(d.Authorization), pending, denied, status)
 			if o.wide {
 				reason, sources := "-", "-"
 				if d.Reason != nil {
@@ -218,6 +224,9 @@ func writeDevices(out io.Writer, action string, res admin.Response, o options) e
 		}
 		fmt.Fprintf(&text, "Name: %s\nDevice ID: %s\nEnabled: %t\nPolicy: %s\nAllowed sources: %s\nCreated: %s\nGeneration: %s\nInventory verified: %t\nChanged: %t\n", d.Name, d.ID, d.Enabled, d.Policy, strings.Join(d.Sources, ", "), d.Created, d.Generation, d.Healthy, res.Changed)
 		fmt.Fprintln(&text, "Volumes:", d.Volumes)
+		if d.MissingPolicy {
+			fmt.Fprintln(&text, "Recovery blocked: missing_policy. Restore the policy and restart, or assign an existing policy with device set.")
+		}
 		if d.DisabledAt != nil {
 			fmt.Fprintln(&text, "Disabled since:", *d.DisabledAt)
 		}

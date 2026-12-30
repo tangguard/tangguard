@@ -175,6 +175,26 @@ func TestDaemonLifecycle(t *testing.T) {
 		status.HistoryStatus.RetainedEvents != 1 || status.Storage.Revision != 1 {
 		t.Fatal(status, err)
 	}
+	if _, err := DeviceQuery(sock, storage.Request{Action: "policy.set", Name: "test", Policy: "manual"}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidate := strings.Replace(string(raw), "  manual:", "  replacement:", 1)
+	if err := os.WriteFile(cfg, []byte(candidate), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check, err := Query(sock, ConfigCheck)
+	if err != storage.ErrConfig || len(check.MissingPolicies) != 1 ||
+		check.MissingPolicies[0] != (storage.MissingPolicy{Device: "test", Policy: "manual"}) {
+		t.Fatal(check, err)
+	}
+	current, err := DeviceQuery(sock, storage.Request{Action: "inspect", Name: "test"})
+	if err != nil || current.Devices[0].MissingPolicy || current.Devices[0].Policy != "manual" {
+		t.Fatal("candidate changed active configuration", current, err)
+	}
 	if err := os.WriteFile(cfg, []byte("private-canary: rejected"), 0600); err != nil {
 		t.Fatal(err)
 	}

@@ -51,7 +51,7 @@ func TestDeviceVolumes(t *testing.T) {
 
 func TestWideList(t *testing.T) {
 	res := admin.Response{Devices: []storage.Device{
-		{Name: "short", ID: "first", Policy: "manual", Sources: []string{"192.0.2.1/32", "2001:db8::1/128"}},
+		{Name: "short", ID: "first", Policy: "manual", MissingPolicy: true, Sources: []string{"192.0.2.1/32", "2001:db8::1/128"}},
 		{Name: "longer-device-name", ID: "second"},
 	}}
 	var out bytes.Buffer
@@ -59,7 +59,8 @@ func TestWideList(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(out.String(), "\n")
-	if !strings.Contains(lines[1], "192.0.2.1/32, 2001:db8::1/128") ||
+	if !strings.Contains(lines[1], "missing_policy") || !strings.Contains(lines[2], "unassigned") ||
+		!strings.Contains(lines[1], "192.0.2.1/32, 2001:db8::1/128") ||
 		strings.Index(lines[0], "DEVICE ID") != strings.Index(lines[1], "first") ||
 		strings.Index(lines[0], "DEVICE ID") != strings.Index(lines[2], "second") {
 		t.Fatal(out.String())
