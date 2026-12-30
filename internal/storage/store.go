@@ -45,7 +45,7 @@ type Store struct {
 	conn            *sql.Conn
 	info            Info
 	historyLimit    int64
-	historyLogger   *slog.Logger
+	logger          *slog.Logger
 	historyDegraded bool
 }
 

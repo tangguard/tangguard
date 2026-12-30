@@ -91,6 +91,30 @@ func TestInvalidSnapshotNeverPartiallyApplies(t *testing.T) {
 	}
 }
 
+func TestResolveExistingMissingPolicyStillValidates(t *testing.T) {
+	f, s := fleet()
+	d := &s.Devices[0]
+	d.Policy = "missing"
+	if got, err := f.ResolveExisting(s); err != nil || len(got) != 1 || got["b"].Mode != "required" {
+		t.Fatal(got, err)
+	}
+	for _, bad := range [][]string{nil, {"bad"}, {"192.0.2.0/24", "192.0.2.1/32"}} {
+		d.Sources = bad
+		if got, err := f.ResolveExisting(s); err == nil || got != nil {
+			t.Fatal("ignored invalid sources", bad)
+		}
+	}
+	d.Enabled = false
+	d.Sources = nil
+	if _, err := f.ResolveExisting(s); err != nil {
+		t.Fatal(err)
+	}
+	d.Policy = "INVALID"
+	if _, err := f.ResolveExisting(s); err == nil {
+		t.Fatal("masked invalid policy reference")
+	}
+}
+
 func TestUnrestrictedConsent(t *testing.T) {
 	f, s := fleet()
 	d := &s.Devices[0]

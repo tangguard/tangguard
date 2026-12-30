@@ -109,6 +109,13 @@ tangguardctl config check
 
 Use `config validate --file PATH` for an offline file, `config check` to reread the daemon's configured path against the current registration snapshot. It does not apply the candidate. A single-file container bind mount may still refer to the old inode after a host-side replacement; recreate the mount before relying on new contents.
 
+`config check` exits 1 for missing assigned policies, including on disabled
+devices. JSON reports `invalid_configuration` with `missing_policies`,
+an array of `{device, policy}` pairs. `device list` and `device inspect`
+show the **active** problem as `missing_policy` (`"missing_policy":true`
+in JSON). This [device-level block](configuration.md#missing-assigned-policy)
+does not fail service readiness or `storage check`.
+
 ## Operational history
 
 Run these commands against the running server:
@@ -221,6 +228,6 @@ For [device administration](devices.md#local-provisioning) use `POST /v1/devices
 
 Use `tangguardctl` and `tangguard` from the same development build. Until the first supported release, the v1 administrative protocol may change between builds. From that release onward, breaking changes require a new protocol version.
 
-The wire response is one compact newline-terminated JSON object in the fixed field order of [Response](../../internal/admin/protocol.go). Check `protocol_version: 1` independently of CLI JSON and database schema. No additional, duplicated or differently cased fields. The client limits diagnostic responses to 4096 bytes and device responses to 8 MiB. No persistent connections; at most 16 active administrative connections, 3-second request read and 10-second write/client timeouts. SIGTERM or SIGINT stops admission, allows up to five seconds for HTTP shutdown and releases the socket and instance lock. Recovery draining is separate future work.
+The wire response is one compact newline-terminated JSON object in the fixed field order of [Response](../../internal/admin/protocol.go). Check `protocol_version: 1` independently of CLI JSON and database schema. No additional, duplicated or differently cased fields. The client limits diagnostic responses to 4096 bytes except for configuration checks (192 KiB for up to 1,024 missing assignments). Device responses are limited to 8 MiB. No persistent connections; at most 16 active administrative connections, 3-second request read and 10-second write/client timeouts. SIGTERM or SIGINT stops admission, allows up to five seconds for HTTP shutdown and releases the socket and instance lock. Recovery draining is separate future work.
 
 Unknown routes and unsupported requests fail. CLI operational errors include `admin_unavailable`, `invalid_admin_response`, `storage_unhealthy`, `invalid_configuration` and `invalid_instance_pin`. Never echo raw wire, configuration or database errors. See [offline diagnostics](storage.md#offline-cli) for a stopped daemon.

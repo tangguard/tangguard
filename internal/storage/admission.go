@@ -168,7 +168,11 @@ func (s *Store) admit(ctx context.Context, f config.File, id string, source neti
 	if err != nil {
 		return nil, err
 	}
-	return s.pin(ctx, d, source, all[id], p)
+	assignment, ok := all[id]
+	if !ok {
+		return nil, ErrDenied
+	}
+	return s.pin(ctx, d, source, assignment, p)
 }
 
 func (s *Store) pin(ctx context.Context, d Device, source netip.Addr, a config.Assignment, p worker.Prepared) (*lease, error) {

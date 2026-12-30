@@ -123,8 +123,12 @@ not results from the standalone alphas.
   neither on D. Test multiple observers and local-only approval. Reject
   duplicate aliases, unknown flags, empty grants, non-boolean values,
   override without response, response on unattended policies, the old
-  `approval.backend` field at M4 activation and missing device policies
-  without partial activation. Verify an enrolled but unassigned identity
+  `approval.backend` field at M4 activation and new missing assignments
+  without partial activation. Remove an existing policy and verify only
+  affected devices lose access. Check restart cancellation, revocation,
+  denial retention and fresh demand after repair as in
+  [TestMissingPolicyRestart](../internal/storage/missing_policy_test.go).
+  Verify an enrolled but unassigned identity
   cannot enumerate devices. Reject forged actor, device and capability
   claims, group expansion, management requests and cross-installation IDs.
 - Assign both recovery modes before enrolling the configured alias. Verify

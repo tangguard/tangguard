@@ -109,8 +109,8 @@ func TestDeviceLifecycle(t *testing.T) {
 	}
 	candidate := f
 	candidate.Policies = map[string]config.Policy{"other": f.Policies["unattended"]}
-	if s.ValidateConfig(candidate) != ErrConfig {
-		t.Fatal("dropped active policy")
+	if missing, err := s.CheckConfig(candidate); err != nil || len(missing) != 1 || missing[0] != (MissingPolicy{"nas", "unattended"}) {
+		t.Fatal("missing policy diagnostics", missing, err)
 	}
 	if _, _, err := s.Devices(ctx, f, Request{Action: "binding", Name: "other"}); err != ErrDisabled {
 		t.Fatal(err)

@@ -8,11 +8,11 @@ import (
 	auth "github.com/tangguard/tangguard/internal/authorization"
 )
 
-// SetHistoryLogger installs the daemon's local diagnostic sink before Prepare.
-func (s *Store) SetHistoryLogger(logger *slog.Logger) {
+// SetLogger installs the daemon's local diagnostic sink before Prepare.
+func (s *Store) SetLogger(logger *slog.Logger) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.historyLogger = logger
+	s.logger = logger
 }
 
 // Project only durable changes. Never carry the actor, key or request
@@ -96,8 +96,8 @@ func (s *Store) recordFacts(events []HistoryEvent) error {
 	}
 	if err != nil && !s.historyDegraded {
 		s.historyDegraded = true
-		if s.historyLogger != nil {
-			s.historyLogger.Warn("operational history incomplete; one or more events could not be recorded")
+		if s.logger != nil {
+			s.logger.Warn("operational history incomplete; one or more events could not be recorded")
 		}
 	}
 	if err == ErrUncertain {

@@ -60,6 +60,7 @@ type Device struct {
 	Reason              *string              `json:"disabled_reason"`
 	Maintenance         *config.Maintenance  `json:"key_maintenance,omitempty"`
 	Policy              string               `json:"policy"`
+	MissingPolicy       bool                 `json:"missing_policy,omitempty"`
 	Sources             []string             `json:"allowed_sources"`
 	Created             string               `json:"created_at"`
 	Generation          string               `json:"generation"`
@@ -260,7 +261,7 @@ func assignments(f config.File, ds []Device) (map[string]config.Assignment, erro
 		}
 		snapshot.Devices = append(snapshot.Devices, config.Device{ID: d.ID, Alias: d.Name, Enabled: d.Enabled, Policy: d.Policy, Sources: d.Sources})
 	}
-	a, err := f.ValidateSnapshot(&snapshot)
+	a, err := f.ResolveExisting(&snapshot)
 	if err != nil {
 		return nil, ErrConfig
 	}
@@ -273,17 +274,32 @@ func assignments(f config.File, ds []Device) (map[string]config.Assignment, erro
 	return a, nil
 }
 
-func (s *Store) ValidateConfig(f config.File) error {
+type MissingPolicy struct {
+	Device string `json:"device"`
+	Policy string `json:"policy"`
+}
+
+// CheckConfig separates unavailable registrations from fatal preflight errors.
+func (s *Store) CheckConfig(f config.File) ([]MissingPolicy, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.conn == nil {
-		return ErrUncertain
+		return nil, ErrUncertain
 	}
 	ds, err := registrations(s.conn, s.info.Schema)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return validate(f, ds)
+	if err := validate(f, ds); err != nil {
+		return nil, err
+	}
+	var missing []MissingPolicy
+	for _, d := range ds {
+		if _, ok := f.Policies[d.Policy]; !ok && d.Policy != "" && !d.Pending {
+			missing = append(missing, MissingPolicy{Device: d.Name, Policy: d.Policy})
+		}
+	}
+	return missing, nil
 }
 
 // Prepare runs only during startup after binding the administrative socket,
@@ -360,8 +376,14 @@ func (s *Store) Prepare(f config.File) error {
 			return err
 		}
 	}
-	if err := s.ValidateConfig(f); err != nil {
+	missing, err := s.CheckConfig(f)
+	if err != nil {
 		return err
+	}
+	if s.logger != nil {
+		for _, m := range missing {
+			s.logger.Warn("device recovery blocked", "device", m.Device, "policy", m.Policy, "status", "missing_policy")
+		}
 	}
 	// Startup reconciliation may itself expire or revoke live work.
 	if err := s.prepareHistory(f.History); err != nil {
@@ -421,6 +443,9 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 	if r.Action == "requests.list" || r.Action == "requests.approve" || r.Action == "requests.deny" {
 		return s.requests(ds, all, r)
 	}
+	if _, ok := f.Policies[r.Policy]; r.Policy != "" && !ok {
+		return nil, false, ErrConfig
+	}
 	var found *Device
 	for i := range ds {
 		d := &ds[i]
@@ -428,6 +453,8 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 			d.URL = f.Recovery.PublicURL + "/d/" + d.ID
 		}
 		if r.Action == "list" || d.Name == r.Name {
+			policy, ok := f.Policies[d.Policy]
+			d.MissingPolicy = !ok && d.Policy != "" && !d.Pending
 			d.Healthy = !d.Pending && s.healthy(*d)
 			if r.Action == "list" || r.Action == "inspect" {
 				d.Authorization, err = s.authorizationStatus(*d, r.Action == "inspect")
@@ -441,8 +468,8 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 				} else {
 					d.PurgeError = ErrPending.Error()
 				}
-			} else if r.Action == "list" || r.Action == "inspect" || r.Action == "keys.list" {
-				d.Maintenance = f.Policies[d.Policy].Rotation.Status(d.Created, time.Now().UTC())
+			} else if !d.MissingPolicy && (r.Action == "list" || r.Action == "inspect" || r.Action == "keys.list") {
+				d.Maintenance = policy.Rotation.Status(d.Created, time.Now().UTC())
 			}
 		}
 		if d.Name == r.Name {
@@ -491,6 +518,9 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 	case "binding":
 		if !d.Enabled {
 			return nil, false, ErrDisabled
+		}
+		if d.MissingPolicy {
+			return nil, false, ErrConfig
 		}
 	case "create":
 		if !r.IfAbsent || d.Volumes != r.Volumes || d.Policy != r.Policy || d.Enabled == r.Disabled || (r.Disabled && !sameReason(d.Reason, r.Reason)) || !slices.Equal(d.Sources, r.Sources) {
