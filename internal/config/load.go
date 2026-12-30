@@ -130,7 +130,7 @@ func checkNode(n *yaml.Node, field string, depth int) error {
 				return nil
 			}
 			return invalid(field, "expected a plain decimal integer")
-		case "enabled":
+		case "enabled", "observe", "respond", "allow_override":
 			if n.Style == 0 && (n.Value == "true" || n.Value == "false") {
 				return nil
 			}

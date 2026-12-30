@@ -15,7 +15,7 @@ func example() File {
 	f.Recovery.Listen = ":9090"
 	f.Policies = map[string]Policy{
 		"automation": {Approval: Approval{Mode: "none"}},
-		"protected":  {Approval: Approval{Mode: "required", Backend: ptr("home")}},
+		"protected":  {Approval: Approval{Mode: "required"}, Backends: map[string]Permissions{"home": {Respond: true}}},
 	}
 	return f
 }
@@ -28,21 +28,23 @@ func TestFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, mutate := range map[string]func(*File){
-		"wrong version":           func(f *File) { f.Version++ },
-		"empty policies":          func(f *File) { clear(f.Policies) },
-		"unknown log level":       func(f *File) { f.Logging.Level = "verbose" },
-		"socket traversal":        func(f *File) { f.Admin.Socket = "/run/tangguard/../other.sock" },
-		"no proxies":              func(f *File) { f.Recovery.PublicURL = "https://example.com" },
-		"empty proxies":           func(f *File) { f.Recovery.TrustedProxies = []string{} },
-		"all proxies":             func(f *File) { f.Recovery.TrustedProxies = []string{"8000::/1", "::/1"} },
-		"nonliteral bind":         func(f *File) { f.Recovery.Listen = "localhost:9090" },
-		"wildcard collision":      func(f *File) { f.Backend = &Listener{"[::1]:9090", "wss://example.org"} },
-		"bad port":                func(f *File) { f.Recovery.Listen = ":65536" },
-		"leading zero":            func(f *File) { f.Recovery.Listen = ":080" },
-		"backend plaintext":       func(f *File) { f.Backend = &Listener{":9443", "ws://example.org"} },
-		"invalid alias":           func(f *File) { f.Policies["PRIVATE"] = f.Policies["automation"] },
-		"empty mode":              func(f *File) { f.Policies["empty"] = Policy{} },
-		"unattended with backend": func(f *File) { f.Policies["bad"] = Policy{Approval: Approval{Mode: "none", Backend: ptr("home")}} },
+		"wrong version":      func(f *File) { f.Version++ },
+		"empty policies":     func(f *File) { clear(f.Policies) },
+		"unknown log level":  func(f *File) { f.Logging.Level = "verbose" },
+		"socket traversal":   func(f *File) { f.Admin.Socket = "/run/tangguard/../other.sock" },
+		"no proxies":         func(f *File) { f.Recovery.PublicURL = "https://example.com" },
+		"empty proxies":      func(f *File) { f.Recovery.TrustedProxies = []string{} },
+		"all proxies":        func(f *File) { f.Recovery.TrustedProxies = []string{"8000::/1", "::/1"} },
+		"nonliteral bind":    func(f *File) { f.Recovery.Listen = "localhost:9090" },
+		"wildcard collision": func(f *File) { f.Backend = &Listener{"[::1]:9090", "wss://example.org"} },
+		"bad port":           func(f *File) { f.Recovery.Listen = ":65536" },
+		"leading zero":       func(f *File) { f.Recovery.Listen = ":080" },
+		"backend plaintext":  func(f *File) { f.Backend = &Listener{":9443", "ws://example.org"} },
+		"invalid alias":      func(f *File) { f.Policies["PRIVATE"] = f.Policies["automation"] },
+		"empty mode":         func(f *File) { f.Policies["empty"] = Policy{} },
+		"unattended response": func(f *File) {
+			f.Policies["bad"] = Policy{Approval: Approval{Mode: "none"}, Backends: map[string]Permissions{"home": {Respond: true}}}
+		},
 		"disabled rotation still validated": func(f *File) {
 			f.Policies["bad"] = Policy{Approval: Approval{Mode: "none"}, Rotation: Rotation{Enabled: ptr(false), Interval: ptr("30d")}}
 		},
@@ -108,9 +110,8 @@ func TestProtectedTiming(t *testing.T) {
 		}
 	}
 	for _, bad := range []Approval{
-		{Mode: "required", Backend: ptr("")},
-		{Mode: "required", Backend: a.Backend, Grant: ptr("121s")},
-		{Mode: "required", Backend: a.Backend, Absolute: ptr("119s")},
+		{Mode: "required", Grant: ptr("121s")},
+		{Mode: "required", Absolute: ptr("119s")},
 	} {
 		if _, err := bad.resolve("approval"); err == nil {
 			t.Error("accepted invalid approval")

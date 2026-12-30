@@ -18,7 +18,9 @@ Configure per named policy, including unattended policies. The CLI works without
 ```yaml
 policies:
   protected:
-    approval: {mode: required, backend: home}
+    approval: {mode: required}
+    backends:
+      home: {observe: true}
     key_rotation:
       enabled: true
       recommended_interval: 365d

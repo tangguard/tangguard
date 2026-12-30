@@ -123,8 +123,10 @@ not results from the standalone alphas.
   neither on D. Test multiple observers and local-only approval. Reject
   duplicate aliases, unknown flags, empty grants, non-boolean values,
   override without response, response on unattended policies, the old
-  `approval.backend` field at M4 activation and new missing assignments
-  without partial activation. Remove an existing policy and verify only
+  `approval.backend` field and new missing assignments without partial
+  activation. Check the [permission matrix and registration lifecycle](../internal/config/access_test.go)
+  and [local approval with unenrolled responders](../internal/storage/requests_test.go).
+  Remove an existing policy and verify only
   affected devices lose access. Check restart cancellation, revocation,
   denial retention and fresh demand after repair as in
   [TestMissingPolicyRestart](../internal/storage/missing_policy_test.go).

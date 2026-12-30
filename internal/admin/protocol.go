@@ -189,6 +189,9 @@ func serve(ctx context.Context, public net.Listener, socket string, active confi
 	go func() { done <- store.RunAuthorization(maintenance) }()
 	go func() { done <- srv.Serve(l) }()
 	go func() { done <- ingress.Serve(public) }()
+	if active.HasBackendConfig() {
+		logger.Warn("backend configuration validated; remote sessions are not available in this build")
+	}
 	logger.Info("local administration and recovery ready", "recovery_ready", true)
 	pending := 3
 	var failure error

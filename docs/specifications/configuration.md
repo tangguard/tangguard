@@ -38,7 +38,7 @@ to its previous value. The old key is rejected even when the variable is set.
 Distribute `/etc/tangguard/config.yaml` read-only. Render one complete document per server. No imports, environment expansion, secrets, device lists, backend registrations, source grants or policy inheritance between named policies. Paths for private state and PKI belong to the [storage layout](storage.md). Worker and listener resource controls require separate specification before becoming accepted keys.
 
 - [Unattended](../../examples/config/unattended.yaml): direct HTTP, one policy, no backend listener, certificates or Home Assistant. For example, assign `automation-01` to `unattended` with source `192.0.2.15/32` via the local CLI. The file alone exposes no devices.
-- [Mixed fleet](../../examples/config/fleet.yaml): HTTPS via a same-namespace proxy, an independent private-mTLS WSS listener and two policies. Assign automation to `automation` with a restricted subnet; enroll `home` locally before assigning `protected` to the devices it should approve. Use `protected` for both single-server and [redundant bindings](../deployment/independent-bindings.md). Each server resolves its own registrations.
+- [Mixed fleet](../../examples/config/fleet.yaml): HTTPS via a same-namespace proxy and two policies. Assign `automation` for unattended recovery with monitoring or `protected` for local approval with two configured responders. Both can be assigned before enrollment. Each server resolves its own registrations, including for [redundant bindings](../deployment/independent-bindings.md).
 
 ## Input and fields
 
@@ -55,7 +55,8 @@ Use plain decimal integers without signs or leading zeroes for counts and versio
 | `logging.format`, `logging.level` | Defaults `json`, `info`. Also allow `text` and levels `debug`, `warn`, `error`; identical redaction at every level. |
 | `backend.listen`, `backend.public_url` | Omit the entire section to disable WSS. Otherwise require both and a `wss` origin. Never derive identity from HTTP headers. Validate private TLS material separately before serving. |
 | `policies` | Required nonempty mapping. Each name and backend alias matches `[a-z][a-z0-9_-]{0,62}`. No implicit default policy. |
-| `policies.<name>.approval` | Required mapping. `mode: none` accepts no other approval keys. `mode: required` permits the timing settings below and always supports [local decisions](administration.md#local-recovery-decisions). The current loader's single `backend` field is replaced in the [M4 design](#backend-access-m4-design). |
+| `policies.<name>.approval` | Required mapping. `mode: none` accepts no other approval keys. `mode: required` permits the timing settings below and always supports [local decisions](administration.md#local-recovery-decisions). |
+| `policies.<name>.backends` | Optional [backend permissions](#backend-access-m4-design) by alias. Omission delegates nothing. |
 | `policies.<name>.key_rotation` | Optional [advisory schedule](../security-defaults.md). Defaults: `enabled: true`, `recommended_interval: 365d`, `warning_period: 30d`, `historical_review_after: 90d`. Even if disabled, validate supplied values and require warning shorter than interval. |
 
 Listeners use `:port`, `IPv4:port` or `[IPv6]:port`, numeric port 1–65535 without leading zeroes. No DNS resolution for binds. Reject overlapping binds, including a wildcard on the same port; treat unspecified addresses conservatively across both families. Origins use a lowercase scheme, ASCII DNS hostname or IP literal (bracket IPv6), optional port with the same bounds, **no** credentials, path (even `/`), escapes, query or fragment. Reject whitespace, zones and mapped IPv6 literals. An external port need not equal the bind port. Verify actual source preservation when [commissioning](../deployment/podman-networking.md).
@@ -85,10 +86,11 @@ policies:
 
 ## Backend access (M4 design)
 
-**Design example only.** The current loader and editor schema do not
-accept policy-level `backends`. This fragment shows how
-[ADR-0044](../decisions/0044-backend-permissions.md) will apply to
-devices assigned to these policies, with private WSS configured separately.
+**Configuration support only.** The loader and editor schema accept the
+[ADR-0044](../decisions/0044-backend-permissions.md) roles below. This
+build warns at startup when backend settings are present. It does not
+open a WSS listener, enroll backends or deliver remote observations or
+decisions. Use local approval for protected devices.
 
 ```yaml
 policies:
@@ -136,10 +138,9 @@ can decide first, but only Home Assistant gets history and may override
 another decision. `protected-local` permits observation without remote
 decisions. `local-only` needs no backend.
 
-Keep the top-level `backend` listener separate. M4 replaces the draft
-`approval.backend: home` used in the current [fleet example](../../examples/config/fleet.yaml)
-with `backends: {home: {respond: true}}` **beside** `approval`. Reject
-the old field at M4 activation rather than merging both forms. Existing
+Keep the top-level `backend` listener separate. Replace the rejected
+draft `approval.backend: home` with `backends: {home: {respond: true}}`
+**beside** `approval`, not inside it. Existing
 standalone policies and their timing settings need no changes.
 
 Under [ADR-0049](../decisions/0049-confirmed-backend-access.md), even
@@ -152,6 +153,14 @@ Confirmed enrollment activates matching roles immediately. Later YAML
 activation or device reassignment changes access without re-pairing.
 Suspension and revocation block the registration across restart; neither
 connectivity nor an alias alone authenticates a caller.
+
+`File.ResolveAccess` validates the registration snapshot, including
+unassigned policies. `Configured` looks up policy and alias for local
+preview. `Effective` looks up immutable registration and device IDs.
+An active registration with a configured listener retains permissions
+while offline. Disabled devices retain only observation. Missing policies
+grant nothing. Rebuild the view after changes; a permission alone does
+not prove session readiness, credential validity or decision ownership.
 
 ## History retention (schema 9)
 
@@ -207,6 +216,6 @@ requires fresh demand.
 Both example files must pass file preflight. Test each rejection independently, including mutations of otherwise valid fixtures:
 
 - Duplicate `mode` using a quoted second key, unknown nested field, `devices` or `backends` at root, second document, anchor/merge, tag, oversized or deeply nested input.
-- `version: "1"`, `mode: off`, a backend on `none`, an empty backend alias on `required`, `max_recoveries`, `121s` grant, `0s`, `106752d`, cap below overridden inactivity, warning equal to interval.
+- `version: "1"`, `mode: off`, a responder on `none`, an empty backend alias on `required`, `max_recoveries`, `121s` grant, `0s`, `106752d`, cap below overridden inactivity, warning equal to interval.
 - Empty proxy list, overlapping bind, origin with userinfo, proxy trust composed of two `/1`s, non-network CIDR, mapped address, broad unattended assignment without confirmation.
 - Zero registered backends succeeds even with assigned observer and responder roles. Isolate missing assigned policies. Reject inconsistent identities or attempted cap extension without partial activation. An absent or disconnected backend never converts a protected assignment to unattended.

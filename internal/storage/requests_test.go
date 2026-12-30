@@ -15,8 +15,13 @@ import (
 
 func localFixture(t *testing.T) (*Store, config.File, Device, worker.Prepared) {
 	t.Helper()
+	return localFixtureWithRoles(t, nil)
+}
+
+func localFixtureWithRoles(t *testing.T, roles map[string]config.Permissions) (*Store, config.File, Device, worker.Prepared) {
+	t.Helper()
 	s, f := setupDevices(t)
-	f.Policies["manual"] = config.Policy{Approval: config.Approval{Mode: "required"}}
+	f.Policies["manual"] = config.Policy{Approval: config.Approval{Mode: "required"}, Backends: roles}
 	if err := s.Prepare(f); err != nil {
 		t.Fatal(err)
 	}
@@ -35,6 +40,66 @@ func localFixture(t *testing.T) (*Store, config.File, Device, worker.Prepared) {
 		t.Fatal(err)
 	}
 	return s, f, d, post
+}
+
+func TestUnenrolledRespondersKeepLocalApproval(t *testing.T) {
+	s, f, d, p := localFixtureWithRoles(t, map[string]config.Permissions{
+		"home": {Observe: true, Respond: true, AllowOverride: true}, "chat": {Respond: true},
+	})
+	ctx := t.Context()
+	ip := netip.MustParseAddr("192.0.2.1")
+	if _, err := s.admit(ctx, f, d.ID, ip, p); err != ErrDenied {
+		t.Fatal("protected POST bypassed approval", err)
+	}
+	rows, _, err := s.Devices(ctx, f, Request{Action: "requests.list", Name: d.Name})
+	if err != nil || len(rows) != 1 || len(rows[0].Requests) != 1 {
+		t.Fatal(rows, err)
+	}
+	_, _, err = s.Devices(ctx, f, Request{Action: "requests.approve", Name: d.Name, RequestID: rows[0].Requests[0].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := s.admit(ctx, f, d.ID, ip, p)
+	if err != nil {
+		t.Fatal("local grant unavailable", err)
+	}
+	s.workers.release(l)
+	if _, err := s.admit(ctx, f, d.ID, ip, p); err != ErrDenied {
+		t.Fatal("additional responder multiplied the budget", err)
+	}
+}
+
+func TestUnenrolledObserverKeepsUnattendedRecovery(t *testing.T) {
+	s, f := setupDevices(t)
+	f.Policies["monitored"] = config.Policy{
+		Approval: config.Approval{Mode: "none"},
+		Backends: map[string]config.Permissions{"home": {Observe: true}},
+	}
+	if err := s.Prepare(f); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	ds, _, err := s.Devices(ctx, f, Request{Action: "create", Volumes: 1, Name: "nas", Policy: "monitored", Sources: []string{"192.0.2.1/32"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := ds[0]
+	post, err := (worker.Request{Method: "POST", Path: "/rec/" + d.Exchange, ContentType: worker.JWK, Body: []byte("{}")}).Prepare()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip := netip.MustParseAddr("192.0.2.1")
+	if _, err := s.admit(ctx, f, d.ID, ip.Next(), post); err != ErrDenied {
+		t.Fatal("observation changed source restrictions", err)
+	}
+	l, err := s.admit(ctx, f, d.ID, ip, post)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.workers.release(l)
+	if l.class != unattended {
+		t.Fatal("observation changed recovery mode")
+	}
 }
 
 func TestVolumeChangeAndMigration(t *testing.T) {
