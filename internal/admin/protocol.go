@@ -16,6 +16,7 @@ import (
 
 	auth "github.com/tangguard/tangguard/internal/authorization"
 	"github.com/tangguard/tangguard/internal/config"
+	"github.com/tangguard/tangguard/internal/pki"
 	"github.com/tangguard/tangguard/internal/recovery"
 	"github.com/tangguard/tangguard/internal/sqlite"
 	"github.com/tangguard/tangguard/internal/storage"
@@ -28,6 +29,8 @@ const (
 	ConfigCheck          = "/v1/config/check"
 	devices              = "/v1/devices"
 	backends             = "/v1/backends"
+	pairing              = "/v1/backends/pair"
+	pairRequestLimit     = pki.MaxRequest + 1024
 	history              = "/v1/history"
 	historyResponseLimit = 2 << 20
 	protocolVersion      = 1
@@ -42,6 +45,8 @@ type Response struct {
 	Error           string                  `json:"error,omitempty"`
 	Devices         []storage.Device        `json:"devices,omitempty"`
 	Backend         *storage.BackendReport  `json:"backend,omitempty"`
+	Preview         *storage.PairPreview    `json:"preview,omitempty"`
+	Pairing         string                  `json:"pairing,omitempty"`
 	Changed         bool                    `json:"changed,omitempty"`
 	History         *storage.LocalHistory   `json:"history,omitempty"`
 	HistoryStatus   *storage.HistoryStatus  `json:"history_status,omitempty"`
@@ -56,7 +61,7 @@ type handler struct {
 }
 
 func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if (r.RequestURI == devices || r.RequestURI == history || r.RequestURI == backends) && r.Method == http.MethodPost {
+	if (r.RequestURI == devices || r.RequestURI == history || r.RequestURI == backends || r.RequestURI == pairing) && r.Method == http.MethodPost {
 		h.post(w, r)
 		return
 	}
@@ -113,24 +118,32 @@ func (h handler) post(w http.ResponseWriter, r *http.Request) {
 	var req storage.Request
 	var filter storage.HistoryRequest
 	var backend storage.BackendRequest
+	var pair storage.PairRequest
+	var limit int64 = 4096
 	var target any = &req
 	if r.RequestURI == history {
 		target = &filter
 	} else if r.RequestURI == backends {
 		target = &backend
+	} else if r.RequestURI == pairing {
+		target = &pair
+		limit = pairRequestLimit
 	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, 4097))
-	if err != nil || len(raw) > 4096 || r.Header.Get("Content-Type") != "application/json" || json.Unmarshal(raw, target) != nil {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	if err != nil || int64(len(raw)) > limit || r.Header.Get("Content-Type") != "application/json" || json.Unmarshal(raw, target) != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	canonical, _ := json.Marshal(target)
-	if !bytes.Equal(raw, canonical) || r.RequestURI == history && !filter.Valid() || r.RequestURI == backends && !backend.Valid() {
+	if !bytes.Equal(raw, canonical) || r.RequestURI == history && !filter.Valid() || r.RequestURI == backends && !backend.Valid() || r.RequestURI == pairing && !pair.Valid() {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	res := Response{Version: protocolVersion, SQLite: sqlite.Version()}
-	if r.RequestURI == backends {
+	if r.RequestURI == pairing {
+		res.Storage, res.Preview, res.Pairing, err = h.store.Pair(h.active, pair)
+		res.Changed = err == nil && pair.Confirm != ""
+	} else if r.RequestURI == backends {
 		res.Storage, res.Backend, res.Changed, err = h.store.BackendAdmin(h.active, backend)
 	} else if r.RequestURI == history {
 		res.History, err = h.store.LocalHistory(r.Context(), filter)
@@ -142,7 +155,7 @@ func (h handler) post(w http.ResponseWriter, r *http.Request) {
 		h.logger.Info("local recovery decision", "origin", "local", "device", req.Name,
 			"device_id", res.Devices[0].ID, "request_id", req.RequestID, "source", x.Source, "decision", x.Status)
 	}
-	if r.RequestURI != backends {
+	if r.RequestURI != backends && r.RequestURI != pairing {
 		res.Storage = h.store.Info()
 	}
 	res.RecoveryReady = err == nil
@@ -256,6 +269,34 @@ func HistoryQuery(socket string, filter storage.HistoryRequest) (Response, error
 	return res, nil
 }
 
+func PairQuery(socket string, r storage.PairRequest) (Response, error) {
+	if !r.Valid() {
+		return Response{}, storage.ErrRequest
+	}
+	raw, err := json.Marshal(r)
+	if err != nil || len(raw) > pairRequestLimit {
+		return Response{}, storage.ErrRequest
+	}
+	res, err := query(socket, pairing, raw)
+	if err != nil {
+		return Response{}, err
+	}
+	if r.Pin != "" && res.Storage.InstanceID != r.Pin {
+		return Response{}, storage.ErrPin
+	}
+	if res.Devices != nil || res.Changed != (r.Confirm != "") {
+		return Response{}, ErrProtocol
+	}
+	if r.Confirm == "" {
+		if res.Pairing != "" || !res.Preview.ValidFor(r) {
+			return Response{}, ErrProtocol
+		}
+	} else if res.Preview != nil || len(res.Pairing) > pki.MaxResponse || res.Pairing == "" {
+		return Response{}, ErrProtocol
+	}
+	return res, nil
+}
+
 func BackendQuery(socket string, req storage.BackendRequest) (Response, error) {
 	if !req.Valid() {
 		return Response{}, storage.ErrRequest
@@ -361,13 +402,16 @@ func query(socket, endpoint string, body []byte) (Response, error) {
 	if result.History != nil && endpoint != history || result.HistoryStatus != nil && endpoint != Status || result.Backend != nil && endpoint != backends {
 		return Response{}, ErrProtocol
 	}
+	if endpoint != pairing && (result.Preview != nil || result.Pairing != "") {
+		return Response{}, ErrProtocol
+	}
 	if result.MissingPolicies != nil && (endpoint != ConfigCheck || resp.StatusCode != http.StatusUnprocessableEntity ||
 		result.Error != storage.ErrConfig.Error() || !result.Storage.Valid() || len(result.MissingPolicies) > 1024) {
 		return Response{}, ErrProtocol
 	}
 	switch {
-	case endpoint == backends && resp.StatusCode == http.StatusUnprocessableEntity:
-		for _, e := range []error{storage.ErrBackendNotFound, storage.ErrBackendConflict, storage.ErrPin, storage.ErrConfig, storage.ErrKeys, storage.ErrInvalid, storage.ErrUnsafe, storage.ErrWrite, storage.ErrMissing, storage.ErrUncertain, storage.ErrStale, storage.ErrSchema} {
+	case (endpoint == backends || endpoint == pairing) && resp.StatusCode == http.StatusUnprocessableEntity:
+		for _, e := range []error{pki.ErrCredential, pki.ErrTransfer, storage.ErrBackendNotFound, storage.ErrBackendConflict, storage.ErrPin, storage.ErrConfig, storage.ErrKeys, storage.ErrInvalid, storage.ErrUnsafe, storage.ErrWrite, storage.ErrMissing, storage.ErrUncertain, storage.ErrStale, storage.ErrSchema} {
 			if result.Error == e.Error() {
 				return Response{}, e
 			}

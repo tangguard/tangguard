@@ -20,8 +20,8 @@ const (
 	requestPrefix  = "tgcsr1_"
 	responsePrefix = "tgpair1_"
 	maxMetadata    = 1024
-	maxRequest     = 11000
-	maxResponse    = 35000
+	MaxRequest     = 11000
+	MaxResponse    = 35000
 )
 
 var (
@@ -65,7 +65,7 @@ func segments(r io.Reader, file bool, prefix string, limit int) ([]string, error
 }
 
 func ReadRequest(r io.Reader, file bool) (Request, error) {
-	parts, err := segments(r, file, requestPrefix, maxRequest)
+	parts, err := segments(r, file, requestPrefix, MaxRequest)
 	if err != nil || len(parts) != 1 {
 		return Request{}, ErrTransfer
 	}
@@ -158,7 +158,7 @@ func (r Response) Encode(req Request, now time.Time) (string, error) {
 	if len(r.Successor) > 0 {
 		body += "." + encoding.EncodeToString(r.Successor)
 	}
-	if len(body)+65 > maxResponse {
+	if len(body)+65 > MaxResponse {
 		return "", ErrTransfer
 	}
 	return body + "." + Digest([]byte(body)), nil
@@ -167,7 +167,17 @@ func (r Response) Encode(req Request, now time.Time) (string, error) {
 // ReadResponse checks a trusted transfer against the expected flow and key.
 // The checksum is not a substitute for an authenticated manual transfer.
 func ReadResponse(in io.Reader, file bool, want Metadata, req Request, now time.Time) (Response, error) {
-	parts, err := segments(in, file, responsePrefix, maxResponse)
+	return readResponse(in, file, want, req, now, false)
+}
+
+// CheckIssued permits a new registration ID only for initial enrollment.
+func CheckIssued(text string, want Metadata, req Request, now time.Time) error {
+	_, err := readResponse(strings.NewReader(text), false, want, req, now, want.Backend == "")
+	return err
+}
+
+func readResponse(in io.Reader, file bool, want Metadata, req Request, now time.Time, initial bool) (Response, error) {
+	parts, err := segments(in, file, responsePrefix, MaxResponse)
 	if err != nil || len(parts) != 3 && len(parts) != 4 {
 		return Response{}, ErrTransfer
 	}
@@ -176,6 +186,9 @@ func ReadResponse(in io.Reader, file bool, want Metadata, req Request, now time.
 		return Response{}, err
 	}
 	m, err := metadata(raw)
+	if initial {
+		want.Backend = m.Backend
+	}
 	if err != nil || m != want {
 		return Response{}, ErrTransfer
 	}

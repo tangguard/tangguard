@@ -236,8 +236,12 @@ func Load(m Material, instance, origin string, now time.Time) (*Issuer, error) {
 	return &Issuer{ca, server, key}, nil
 }
 
+func (i *Issuer) Accepts(req Request) bool {
+	return req.key != nil && !req.key.Equal(i.server.PublicKey) && !req.key.Equal(i.ca.PublicKey)
+}
+
 func (i *Issuer) Issue(req Request, id string, now time.Time) (*x509.Certificate, error) {
-	if req.key == nil || !validID(id) || req.key.Equal(i.server.PublicKey) || req.key.Equal(i.ca.PublicKey) ||
+	if !i.Accepts(req) || !validID(id) ||
 		now.Before(i.ca.NotBefore) || !now.Before(i.ca.NotAfter) || now.Before(i.server.NotBefore) || !now.Before(i.server.NotAfter) {
 		return nil, ErrCredential
 	}

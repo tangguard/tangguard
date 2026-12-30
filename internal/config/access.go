@@ -54,8 +54,12 @@ func (a Access) Configured(policy, alias string) Permissions {
 // caller-supplied alias. Session readiness and decision ownership are separate.
 func (a Access) Effective(backendID, deviceID string) Permissions {
 	d := a.devices[deviceID]
-	p := a.Configured(d.policy, a.active[backendID])
-	if !d.enabled {
+	return a.Configured(d.policy, a.active[backendID]).ForDevice(d.enabled)
+}
+
+// ForDevice applies the same device restriction to previews and active roles.
+func (p Permissions) ForDevice(enabled bool) Permissions {
+	if !enabled {
 		p.Respond, p.AllowOverride = false, false
 	}
 	return p

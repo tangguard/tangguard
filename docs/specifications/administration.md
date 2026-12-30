@@ -25,8 +25,8 @@ goes to stderr with exit 2. Operational errors exit 1.
 
 On `main`, use the running daemon's local administration socket. Each
 command accepts `--socket PATH` and `--json`. The daemon uses its active
-configuration; restart after changing YAML. Remote sessions and pairing
-are not available yet. To review a policy alias, no listener is required:
+configuration; restart after changing YAML. Remote sessions are not
+available yet. To review a policy alias, no listener is required:
 
 ```sh
 tangguardctl backend access homeassistant
@@ -63,6 +63,40 @@ JSON schema version 1 includes `instance_id`, `revision`, `changed`,
 and `policies` inside the `access` object. Empty collections are arrays.
 Times are UTC. A supplied `TANGGUARD_INSTANCE_ID` must match before mutation.
 
+## Backend pairing
+
+On `main`, initialize the listener credentials first. Transfer a fresh
+[signed request](../protocol/pairing.md) from the intended backend over
+a trusted channel. For example (abbreviated request):
+
+```sh
+tangguardctl backend pair homeassistant --request tgcsr1_EXAMPLE.CHECKSUM
+```
+
+Check the installation ID, origin, alias, policies and devices on stderr.
+Confirm with `y` or `yes` at the terminal. Empty input, EOF, no terminal
+or any other answer cancels. Return the single `tgpair1_` line on stdout
+to the originating flow. No JSON mode: the response is already a
+checksummed transfer. Remote connections and Home Assistant setup are
+still pending.
+
+- Use `--request-file PATH` instead of `--request` for a regular file
+  containing one request with optional LF or CRLF. No symlinks.
+- `--dry-run` validates and prints the review only. `--yes` authorizes
+  without reading input. They are mutually exclusive. Both use the same
+  validation as interactive pairing.
+- `--replace` requires an active registration and a fresh key. Check the
+  immutable backend ID. The old certificate becomes invalid at commit.
+  Suspension and revocation block replacement.
+
+The daemon validates the signed request on both calls. It holds no lock
+during review and recomputes the confirmation digest under the writer
+lock. Changed configuration, revision, request or registration requires
+a fresh review (`stale_revision`). A reused key or incompatible registration
+returns `backend_conflict`. A missing or damaged PKI returns
+`invalid_key_inventory`. If the response is lost, check `backend show NAME`
+before retrying: committed credentials require a fresh request and replacement.
+
 ## Optional shell completion
 
 Fresh `init` deployments include `shell/` with executable wrappers (0700)
@@ -96,10 +130,14 @@ install -Dm600 shell/tangguardctl.bash "$completions/tangguardctl"
 
 Ensure `$HOME/.local/bin` is on your PATH and remove any competing alias.
 Both wrappers use `exec` against the generated container name `tangguard`
-from any working directory. They pass arguments unchanged and allocate a
-terminal only when both stdin and stdout are terminals. This lets interactive
-confirmations work without mixing terminal output into pipelines or completion.
-File paths are inside the container. Run `tangguardctl status` to check the target.
+from any working directory. They allocate a terminal only when both stdin
+and stdout are terminals, skipping it for pairing `--dry-run` and `--yes`.
+Container TTYs merge streams; for scripted capture use `--yes` only after
+authorizing the operation. Current wrappers read `backend pair --request-file`
+on the host with `od` and `awk`, passing the bounded public request as
+an argument. Other paths and **all** paths with older wrappers refer to
+the container. Existing wrappers are not rewritten on upgrade. Use
+`--request` with older wrappers. Run `tangguardctl status` to check the target.
 
 In Bash, run `source "$completions/tangguardctl"` for this session. For
 other shells create the destination directory, then use an absolute symlink

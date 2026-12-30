@@ -66,8 +66,9 @@ The [issuer](../../internal/pki/credentials.go) uses `crypto/x509` random
 serials independent of database revisions. Validate the signed empty-subject
 CSR, reject previously used keys, sign for client authentication only,
 and verify the [response](../protocol/pairing.md) before committing.
-Release the response only after the pin and audit commit. These internal
-operations are not yet exposed via the CLI or a network listener.
+Release the response only after the pin and audit commit. The
+[local pairing command](administration.md#backend-pairing) uses a stateless
+preview followed by a revision-checked commit. No enrollment network endpoint.
 
 Each change and its administrative event share a revision and commit
 atomically. The audit reason includes a digest of the installation,

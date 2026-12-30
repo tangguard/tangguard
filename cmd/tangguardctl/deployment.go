@@ -37,7 +37,48 @@ var guide string
 // Both generated deployments name the container tangguard. Keep the host
 // wrapper independent of the installation path and the current directory.
 const hostWrapper = `#!/bin/sh
-if [ -t 0 ] && [ -t 1 ]; then
+interactive=yes
+if [ "$1" = backend ] && [ "$2" = pair ]; then
+    for arg do
+        case "$arg" in
+            -h|--help) set -- backend pair --help; break ;;
+            --yes|--dry-run) interactive=no ;;
+        esac
+    done
+    invalid() { echo 'TangGuard: invalid_pairing_transfer' >&2; exit 1; }
+    # Rotate the original arguments once. Read with host authority, never
+    # mount the input or pass a host path. Inspect bytes before shell string
+    # conversion so NULs and extra final newlines cannot disappear.
+    file=no
+    for arg do
+        shift
+        if [ "$file" = yes ]; then
+            case "$arg" in ''|--*) exit 2 ;; esac
+            [ -f "$arg" ] && [ ! -L "$arg" ] || invalid
+            bytes=$(LC_ALL=C od -An -v -tu1 -N11003 2>/dev/null < "$arg") || invalid
+            text=$(printf '%s\n' "$bytes" | LC_ALL=C awk '
+                { for (i=1; i<=NF; i++) {
+                    n=$i+0
+                    if (end || (cr && n!=10)) exit 1
+                    if (n==13) {cr=1; continue}
+                    if (n==10) {end=1; continue}
+                    if (n<33 || n>126 || ++size>11000) exit 1
+                    printf "%c", n
+                }}
+                END {if (!size || (cr && !end)) exit 1}
+            ') || invalid
+            case "$text" in tgcsr1_*) ;; *) invalid ;; esac
+            set -- "$@" --request "$text"
+            file=no
+        elif [ "$arg" = --request-file ]; then
+            file=yes
+        else
+            set -- "$@" "$arg"
+        fi
+    done
+    [ "$file" = no ] || exit 2
+fi
+if [ "$interactive" = yes ] && [ -t 0 ] && [ -t 1 ]; then
     exec @ENGINE@ exec -it tangguard tangguardctl "$@"
 fi
 exec @ENGINE@ exec tangguard tangguardctl "$@"

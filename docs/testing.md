@@ -87,6 +87,14 @@ Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the productio
 
 ## Managed backend PKI acceptance (M4)
 
+[Pairing tests](../internal/storage/pair_test.go) reject changed requests,
+aliases, operations, pins, policies, devices and credentials. Concurrent
+commits of one preview yield one response. [CLI tests](../cmd/tangguardctl/pair_test.go)
+exercise refusal, incomplete review, dry run, automated replacement,
+output separation, file framing and generated wrappers with stand-in
+engines. [Socket tests](../internal/admin/protocol_test.go) send a full
+v1 request and reject replay after issuance.
+
 [Local socket tests](../internal/admin/protocol_test.go) cover explicit
 initialization, wrong installation pins, unchanged retries, missing keys,
 unknown aliases and malformed commands. [Access tests](../internal/storage/pki_test.go)
