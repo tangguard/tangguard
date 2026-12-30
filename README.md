@@ -86,6 +86,7 @@ The [standalone design](docs/decisions/0023-standalone-transport.md) needs one c
 - TG-006: [authorization resource measurements](docs/research/TG-006-resources.md)
 - [RFC-003: Native Go mTLS and private trust](docs/research/RFC-003.md) · [Built-in and external PKI enrollment](docs/deployment/private-pki.md)
 - [RFC-014: Post-quantum backend TLS qualification](docs/research/RFC-014.md)
+- [RFC-015: Compact pairing response investigation](docs/research/RFC-015.md)
 - [RFC-004: Storage comparison](docs/research/RFC-004.md) · [State ownership](docs/specifications/storage.md) · [Backup and standby restore](docs/deployment/backup-and-restore.md)
 - [RFC-006: Clevis boot compatibility, retries and manual recovery](docs/research/RFC-006.md)
 - [RFC-010: Licensing and OCI redistribution](docs/research/RFC-010.md) · [Release checks](docs/licensing.md)
