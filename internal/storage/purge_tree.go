@@ -68,36 +68,43 @@ func (p *keyDir) only(names ...string) bool {
 }
 
 func (p *keyDir) key(alg, want string) (os.FileInfo, error) {
-	name := alg + ".jwk"
-	fi, err := p.Lstat(name)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil || fi.Mode() != 0400 {
-		return nil, ErrKeys
-	}
-	st := fi.Sys().(*syscall.Stat_t)
-	if st.Uid != uint32(os.Geteuid()) || st.Nlink != 1 || st.Dev != p.info.Sys().(*syscall.Stat_t).Dev {
-		return nil, ErrKeys
-	}
-	f, err := p.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return nil, ErrKeys
-	}
-	defer f.Close()
-	current, err := f.Stat()
-	if err != nil || !os.SameFile(fi, current) {
-		return nil, ErrKeys
-	}
-	raw, err := io.ReadAll(io.LimitReader(f, keyLimit+1))
-	if err != nil || len(raw) > keyLimit {
-		return nil, ErrKeys
+	fi, raw, err := p.readPrivate(alg+".jwk", keyLimit)
+	if fi == nil || err != nil {
+		return nil, err
 	}
 	got, err := thumb(raw, alg)
 	if err != nil || got != want {
 		return nil, ErrKeys
 	}
 	return fi, nil
+}
+
+func (p *keyDir) readPrivate(name string, limit int64) (os.FileInfo, []byte, error) {
+	fi, err := p.Lstat(name)
+	if os.IsNotExist(err) {
+		return nil, nil, nil
+	}
+	if err != nil || fi.Mode() != 0400 {
+		return nil, nil, ErrKeys
+	}
+	st := fi.Sys().(*syscall.Stat_t)
+	if st.Uid != uint32(os.Geteuid()) || st.Nlink != 1 || st.Dev != p.info.Sys().(*syscall.Stat_t).Dev {
+		return nil, nil, ErrKeys
+	}
+	f, err := p.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, ErrKeys
+	}
+	defer f.Close()
+	current, err := f.Stat()
+	if err != nil || !os.SameFile(fi, current) {
+		return nil, nil, ErrKeys
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil || int64(len(raw)) > limit {
+		return nil, nil, ErrKeys
+	}
+	return fi, raw, nil
 }
 
 func (p *keyDir) remove(name string, expected os.FileInfo) error {

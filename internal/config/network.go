@@ -74,6 +74,10 @@ func validOrigin(raw, scheme string) bool {
 
 const PublicURLEnv = "TANGGUARD_PUBLIC_URL"
 
+func ValidBackendOrigin(origin string) bool {
+	return len(origin) <= 265 && validOrigin(origin, "wss")
+}
+
 // CheckPublicURL validates an advertised origin, independently of the bind
 // address. HTTPS is only supported behind an explicitly trusted proxy.
 func (r Recovery) CheckPublicURL(origin string) error {
@@ -114,7 +118,7 @@ func (f File) validateListeners() error {
 		(backend.Addr().IsUnspecified() || recovery.Addr().IsUnspecified())) {
 		return invalid("backend.listen", "overlaps recovery listener")
 	}
-	if !validOrigin(f.Backend.PublicURL, "wss") {
+	if !ValidBackendOrigin(f.Backend.PublicURL) {
 		return invalid("backend.public_url", "expected a WSS origin")
 	}
 	return nil

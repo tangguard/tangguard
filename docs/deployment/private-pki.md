@@ -1,7 +1,10 @@
 # Managed private PKI for backends
 
-[RFC-007 design](../decisions/0046-managed-backend-pki.md). Commands and
-envelopes below are proposed, not available in the standalone releases.
+[RFC-007 design](../decisions/0046-managed-backend-pki.md). On `main`,
+fresh installation PKI initialization and the internal issuance and
+transfer routines are implemented. The `backend` commands, remote sessions
+and automatic maintenance below are still planned. Published standalone
+releases do not include backend support.
 No CA is needed for unattended or local-only operation without observers.
 
 For managed v1 use [ADR-0048](../decisions/0048-backend-pq.md) throughout
@@ -14,7 +17,9 @@ some Python clients depend on the authenticated server to enforce the group.
 
 Use the existing `backend.listen` and `backend.public_url` settings.
 On explicit fresh initialization with backend support configured, create
-the installation CA and server credentials. For an existing installation
+the installation CA and server credentials. Policy aliases alone do not
+enable this. Include the [private PKI directory](../specifications/storage.md#managed-backend-credentials-m4-design)
+in every coordinated backup. For an existing installation
 enabling backends later, use an explicit local `tangguardctl backend init`
 once. Do not change the no-overwrite behavior of `tangguardctl init`.
 Disabling the listener preserves the identity. No external PKI settings

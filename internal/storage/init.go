@@ -171,6 +171,16 @@ func (opts *InitOptions) Run(root, pin string) (Info, bool, error) {
 	if conn.Close() != nil || err != nil {
 		return Info{}, false, ErrWrite
 	}
+	if f.Backend != nil {
+		s, err := Open(stage, id)
+		if err != nil {
+			return Info{}, false, err
+		}
+		err = s.InitBackend(s.Info(), f)
+		if s.Close() != nil || err != nil {
+			return Info{}, false, ErrKeys
+		}
+	}
 	if _, err := Inspect(stage, id); err != nil {
 		return Info{}, false, err
 	}

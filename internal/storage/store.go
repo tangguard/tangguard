@@ -42,6 +42,8 @@ type Store struct {
 	lock            *os.File
 	file            os.FileInfo
 	devicesDir      os.FileInfo
+	pkiDir          os.FileInfo
+	backendOrigin   string
 	conn            *sql.Conn
 	info            Info
 	historyLimit    int64
@@ -150,6 +152,11 @@ func open(data, pin string, offline bool) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{dir: dir, lock: lock}
+	s.pkiDir, err = os.Lstat(filepath.Join(dir, "pki"))
+	if err != nil {
+		s.Close()
+		return nil, ErrUnsafe
+	}
 	s.devicesDir, err = os.Lstat(filepath.Join(dir, "devices"))
 	if err != nil {
 		s.Close()
@@ -228,6 +235,11 @@ func (s *Store) Snapshot(check bool) (Info, error) {
 		info, err := verify(s.conn, s.info.InstanceID)
 		if err != nil || info != s.info {
 			return Info{}, ErrInvalid
+		}
+		if info.Schema >= 10 {
+			if err := s.checkPKI(s.backendOrigin); err != nil {
+				return Info{}, err
+			}
 		}
 		if info.Schema >= 2 {
 			ds, err := registrations(s.conn, info.Schema)

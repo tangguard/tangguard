@@ -87,6 +87,15 @@ Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the productio
 
 ## Managed backend PKI acceptance (M4)
 
+[Profile and transfer tests](../internal/pki/credentials_test.go) exercise
+the 36 public transfers, real ML-DSA-65 signatures, DNS and IP SANs,
+key mismatch, requested extensions and validity boundaries.
+[Storage integration](../internal/storage/pki_test.go) uses disposable
+credentials and the real writer. Check fresh and repeated initialization,
+replacement, stale revision, reuse, lost publication and failed issuance
+audit. Refuse missing, corrupt, linked, permissive or extra files and
+changed listener names without regenerating credentials.
+
 The [pairing](protocol/pairing.md) and [maintenance](protocol/credentials.md)
 fixtures check transfer limits, credential bindings, deadlines and
 interrupted confirmation. Repeat the following

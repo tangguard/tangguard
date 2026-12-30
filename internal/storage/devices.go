@@ -380,6 +380,9 @@ func (s *Store) Prepare(f config.File) error {
 	if err != nil {
 		return err
 	}
+	if f.Backend != nil {
+		s.backendOrigin = f.Backend.PublicURL
+	}
 	if s.logger != nil {
 		for _, m := range missing {
 			s.logger.Warn("device recovery blocked", "device", m.Device, "policy", m.Policy, "status", "missing_policy")

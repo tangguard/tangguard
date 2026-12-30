@@ -174,7 +174,7 @@ func serve(ctx context.Context, public net.Listener, socket string, active confi
 		return err
 	}
 	if _, err := store.Snapshot(true); err == storage.ErrKeys {
-		logger.Error("key inventory degraded; inspect devices and unregistered directories")
+		logger.Error("key inventory degraded; inspect device and backend PKI directories")
 	} else if err != nil {
 		return err
 	}
