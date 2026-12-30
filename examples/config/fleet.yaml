@@ -8,6 +8,7 @@ admin:
 logging:
   format: json
   level: info
+# Validated for M4. This build serves local decisions only.
 backend:
   listen: ":9443"
   public_url: "wss://approval.example.com:9443"
@@ -15,6 +16,9 @@ policies:
   automation:
     approval:
       mode: none
+    backends:
+      homeassistant:
+        observe: true
     key_rotation:
       enabled: true
       recommended_interval: 365d
@@ -23,4 +27,10 @@ policies:
   protected:
     approval:
       mode: required
-      backend: home
+    backends:
+      homeassistant:
+        observe: true
+        respond: true
+        allow_override: true
+      slack:
+        respond: true

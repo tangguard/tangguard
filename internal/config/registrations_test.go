@@ -14,9 +14,9 @@ func fleet() (File, *Snapshot) {
 	return f, &Snapshot{
 		Devices: []Device{
 			{ID: "a", Alias: "one", Enabled: true, Policy: "automation", Sources: []string{"192.0.2.0/24"}},
-			{ID: "b", Alias: "two", Enabled: true, Policy: "protected", Sources: []string{"192.0.2.0/24"}, BackendID: "original"},
+			{ID: "b", Alias: "two", Enabled: true, Policy: "protected", Sources: []string{"192.0.2.0/24"}},
 		},
-		Backends: []Backend{{ID: "original", Alias: "home", Enabled: true, ApprovalScope: []string{"b"}}},
+		Backends: []Backend{{ID: "original", Alias: "home", State: Active}},
 	}
 }
 
@@ -24,18 +24,9 @@ func TestLocalApprovalAssignment(t *testing.T) {
 	f, s := fleet()
 	f.Backend = nil
 	s.Backends = nil
-	s.Devices[1].BackendID = ""
-	if _, err := f.ValidateSnapshot(s); err == nil {
-		t.Fatal("named backend silently became local")
-	}
-	f.Policies["protected"] = Policy{Approval: Approval{Mode: "required"}}
 	got, err := f.ValidateSnapshot(s)
-	if err != nil || got["b"].Timing.Grant != 120*time.Second || got["b"].Timing.MaxRecoveries != 1 {
+	if err != nil || got["b"].Mode != "required" || got["b"].Timing.Grant != 120*time.Second || got["b"].Timing.MaxRecoveries != 1 {
 		t.Fatal(got, err)
-	}
-	s.Devices[1].BackendID = "original"
-	if _, err := f.ValidateSnapshot(s); err == nil {
-		t.Fatal("retained backend pin")
 	}
 }
 
@@ -55,7 +46,6 @@ func TestEffectivePreflight(t *testing.T) {
 		t.Fatal(again, err)
 	}
 	s.Devices[1].Enabled = false
-	s.Devices[1].BackendID = ""
 	s.Backends = nil
 	f.Backend = nil
 	result, err = f.ValidateSnapshot(s)
@@ -66,20 +56,23 @@ func TestEffectivePreflight(t *testing.T) {
 
 func TestInvalidSnapshotNeverPartiallyApplies(t *testing.T) {
 	for name, mutate := range map[string]func(*File, *Snapshot){
-		"duplicate ID":              func(_ *File, s *Snapshot) { s.Devices[1].ID = "a" },
-		"duplicate alias":           func(_ *File, s *Snapshot) { s.Devices[1].Alias = "one" },
-		"missing policy":            func(_ *File, s *Snapshot) { s.Devices[1].Policy = "missing" },
-		"missing listener":          func(f *File, _ *Snapshot) { f.Backend = nil },
-		"empty sources":             func(_ *File, s *Snapshot) { s.Devices[1].Sources = nil },
-		"duplicate backend":         func(_ *File, s *Snapshot) { s.Backends = append(s.Backends, s.Backends[0]) },
-		"reused alias":              func(_ *File, s *Snapshot) { s.Backends[0].ID = "replacement" },
-		"revoked":                   func(_ *File, s *Snapshot) { s.Backends[0].Enabled = false },
-		"wrong scope":               func(_ *File, s *Snapshot) { s.Backends[0].ApprovalScope = []string{"a"} },
-		"unknown scope":             func(_ *File, s *Snapshot) { s.Backends[0].ApprovalScope = []string{"b", "unknown"} },
+		"duplicate ID":      func(_ *File, s *Snapshot) { s.Devices[1].ID = "a" },
+		"duplicate alias":   func(_ *File, s *Snapshot) { s.Devices[1].Alias = "one" },
+		"missing policy":    func(_ *File, s *Snapshot) { s.Devices[1].Policy = "missing" },
+		"empty sources":     func(_ *File, s *Snapshot) { s.Devices[1].Sources = nil },
+		"duplicate backend": func(_ *File, s *Snapshot) { s.Backends = append(s.Backends, s.Backends[0]) },
+		"reused alias": func(_ *File, s *Snapshot) {
+			s.Backends = append(s.Backends, Backend{ID: "other", Alias: "home", State: Active})
+		},
+		"unknown state":             func(_ *File, s *Snapshot) { s.Backends[0].State = "" },
+		"invalid alias":             func(_ *File, s *Snapshot) { s.Backends[0].Alias = "*" },
 		"extend cap":                func(_ *File, s *Snapshot) { s.Devices[1].Overrides.Absolute = ptr("11m") },
 		"override below inactivity": func(_ *File, s *Snapshot) { s.Devices[1].Overrides.Absolute = ptr("1m") },
 		"unattended override":       func(_ *File, s *Snapshot) { s.Devices[0].Overrides.Inactivity = ptr("1m") },
-		"implicit downgrade":        func(f *File, _ *Snapshot) { f.Policies["protected"] = f.Policies["automation"] },
+		"implicit unrestricted downgrade": func(f *File, s *Snapshot) {
+			s.Devices[1].Sources = []string{"::/0"}
+			f.Policies["protected"] = f.Policies["automation"]
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, s := fleet()

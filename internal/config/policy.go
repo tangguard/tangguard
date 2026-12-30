@@ -7,14 +7,32 @@ import (
 )
 
 type Policy struct {
-	Approval Approval `yaml:"approval"`
-	Rotation Rotation `yaml:"key_rotation"`
+	Approval Approval               `yaml:"approval"`
+	Backends map[string]Permissions `yaml:"backends"`
+	Rotation Rotation               `yaml:"key_rotation"`
+}
+
+type Permissions struct {
+	Observe       bool `yaml:"observe"`
+	Respond       bool `yaml:"respond"`
+	AllowOverride bool `yaml:"allow_override"`
+}
+
+func (p Permissions) validate(field, mode string) error {
+	switch {
+	case p.AllowOverride && !p.Respond:
+		return invalid(field+".allow_override", "override requires response permission")
+	case p.Respond && mode != "required":
+		return invalid(field+".respond", "response requires protected recovery")
+	case !p.Observe && !p.Respond:
+		return invalid(field, "expected observation or response permission")
+	}
+	return nil
 }
 
 // Pointers distinguish omission from an explicitly empty or zero value.
 type Approval struct {
 	Mode       string  `yaml:"mode"`
-	Backend    *string `yaml:"backend"`
 	Inactivity *string `yaml:"inactivity_timeout"`
 	Absolute   *string `yaml:"absolute_lifetime"`
 	Grant      *string `yaml:"grant_lifetime"`
@@ -85,9 +103,6 @@ func (a Approval) resolve(field string) (Timing, error) {
 		}
 		return Timing{}, nil
 	case "required":
-		if a.Backend != nil && !namePattern.MatchString(*a.Backend) {
-			return Timing{}, invalid(field+".backend", "expected a backend alias")
-		}
 	default:
 		return Timing{}, invalid(field+".mode", "expected none or required")
 	}

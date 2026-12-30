@@ -64,6 +64,15 @@ func Defaults() File {
 	}
 }
 
+func (f File) HasBackendConfig() bool {
+	for _, p := range f.Policies {
+		if len(p.Backends) != 0 {
+			return true
+		}
+	}
+	return f.Backend != nil
+}
+
 func (f File) Validate() error {
 	if f.Version != 1 {
 		return invalid("version", "expected version 1")
@@ -98,6 +107,15 @@ func (f File) Validate() error {
 		p := f.Policies[name]
 		if _, err := p.Approval.resolve(field + ".approval"); err != nil {
 			return err
+		}
+		for j, alias := range slices.Sorted(maps.Keys(p.Backends)) {
+			entry := fmt.Sprintf("%s.backends[%d]", field, j)
+			if !namePattern.MatchString(alias) {
+				return invalid(entry, "invalid backend alias")
+			}
+			if err := p.Backends[alias].validate(entry, p.Approval.Mode); err != nil {
+				return err
+			}
 		}
 		if err := p.Rotation.validate(field + ".key_rotation"); err != nil {
 			return err

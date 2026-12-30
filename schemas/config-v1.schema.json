@@ -69,7 +69,20 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["approval"],
+        "if": { "properties": { "approval": { "$ref": "#/$defs/unattended" } } },
+        "then": {
+          "properties": {
+            "backends": {
+              "additionalProperties": { "properties": { "respond": { "const": false } } }
+            }
+          }
+        },
         "properties": {
+          "backends": {
+            "type": "object",
+            "propertyNames": { "$ref": "#/$defs/name" },
+            "additionalProperties": { "$ref": "#/$defs/permissions" }
+          },
           "approval": { "oneOf": [
             { "$ref": "#/$defs/unattended" },
             { "$ref": "#/$defs/protected" }
@@ -90,13 +103,25 @@
       "required": ["mode"],
       "properties": { "mode": { "const": "none" } }
     },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "observe": { "type": "boolean", "default": false },
+        "respond": { "type": "boolean", "default": false },
+        "allow_override": { "type": "boolean", "default": false }
+      },
+      "anyOf": [
+        { "required": ["respond"], "properties": { "respond": { "const": true } } },
+        { "required": ["observe"], "properties": { "observe": { "const": true }, "allow_override": { "const": false } } }
+      ]
+    },
     "protected": {
       "type": "object",
       "additionalProperties": false,
       "required": ["mode"],
       "properties": {
         "mode": { "const": "required" },
-        "backend": { "$ref": "#/$defs/name" },
         "inactivity_timeout": { "$ref": "#/$defs/duration", "default": "120s" },
         "absolute_lifetime": { "$ref": "#/$defs/duration" },
         "grant_lifetime": {
