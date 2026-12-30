@@ -135,6 +135,7 @@ func (Material) String() string { return "[private PKI material]" }
 type Issuer struct {
 	ca, server *x509.Certificate
 	signer     *mldsa.PrivateKey
+	serverKey  *mldsa.PrivateKey
 }
 
 // Leave SerialNumber unset for crypto/x509's random RFC 5280 serials.
@@ -217,7 +218,7 @@ func Load(m Material, instance, origin string, now time.Time) (*Issuer, error) {
 	}
 	server, err := leaf(m.Server, ca, now, x509.ExtKeyUsageServerAuth)
 	if err != nil || len(server.DNSNames)+len(server.IPAddresses) != 1 ||
-		len(server.EmailAddresses)+len(server.URIs) != 0 || matchingKey(m.ServerKey, server) == nil {
+		len(server.EmailAddresses)+len(server.URIs) != 0 {
 		return nil, ErrCredential
 	}
 	if origin != "" {
@@ -230,10 +231,11 @@ func Load(m Material, instance, origin string, now time.Time) (*Issuer, error) {
 		}
 	}
 	key := matchingKey(m.CAKey, ca)
-	if key == nil {
+	serverKey := matchingKey(m.ServerKey, server)
+	if key == nil || serverKey == nil {
 		return nil, ErrCredential
 	}
-	return &Issuer{ca, server, key}, nil
+	return &Issuer{ca, server, key, serverKey}, nil
 }
 
 func (i *Issuer) Accepts(req Request) bool {

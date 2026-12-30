@@ -44,7 +44,8 @@ See [permission review](../deployment/private-pki.md#review-access-before-enroll
 On an existing installation, configure `backend.listen` and
 `backend.public_url`, restart, then run `tangguardctl backend init`.
 This creates the [managed credentials](storage.md#managed-backend-credentials-m4-design)
-once. Include `data/pki` in coordinated backups. Repeating the command
+once. Restart after initialization to start the backend TLS listener.
+Include `data/pki` in coordinated backups. Repeating the command
 verifies existing credentials. A missing listener returns
 `invalid_configuration`; damaged or interrupted PKI returns
 `invalid_key_inventory` and requires reconciliation. Never delete keys

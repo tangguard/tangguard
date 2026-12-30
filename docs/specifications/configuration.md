@@ -91,8 +91,10 @@ policies:
 build warns at startup when backend settings are present. A top-level
 `backend` listener enables [managed PKI initialization](../deployment/private-pki.md#initialization)
 on fresh `init`. [Local enrollment](administration.md#backend-pairing) is available.
-The daemon does not yet open WSS or deliver remote observations or
-decisions. Use local approval for protected devices.
+On `main`, the daemon now binds `backend.listen` at startup with
+[managed mutual TLS](../deployment/private-pki.md#listener-on-main).
+It closes authenticated connections before HTTP upgrade. Use local
+approval for protected devices.
 
 ```yaml
 policies:

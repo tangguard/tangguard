@@ -87,6 +87,27 @@ Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the productio
 
 ## Managed backend PKI acceptance (M4)
 
+The [listener tests](../internal/backend/listener_test.go) check fresh
+hybrid TLS, private trust, SAN, proof of possession, registration changes,
+overload, stalled handshakes and shutdown. [Pin tests](../internal/storage/backend_tls_test.go)
+cover validity boundaries and writer loss.
+
+TG-009 4a, Linux AMD64, disposable Podman loopback: initialize a fresh
+installation, pair a Python-generated ML-DSA-65 request via the CLI and
+use only the returned CA and leaf with the originating key. The runtime
+image with embedded Go 1.27.5 policy passed ten fresh TLS 1.3 handshakes
+per interpreter: Python 3.13.18, 3.14.11 and 3.15.3 (OpenSSL 3.5.10),
+and Home Assistant 2026.12.3's Python 3.14.10 (OpenSSL 3.5.9).
+Require a clean TLS close, not just client handshake return. All rejected
+missing credentials. Python 3.15 verified `X25519MLKEM768` and rejected
+a P-256-only offer. Python 3.13 confirmed suspension, resume, replacement
+and revocation without restarting the daemon.
+
+Hold 16 idle TCP sockets on the backend port; check that a seventeenth
+closes immediately. Real Clevis decrypted a disposable unattended payload
+while all 16 remained open. This run did not qualify ARM64 execution,
+enforced cgroup limits, WebSockets or Home Assistant setup.
+
 [Lifecycle integration](../internal/storage/backend_lifecycle_test.go)
 checks suspension across revocation and restart, fresh-key reactivation,
 concurrent removal, preservation of a local grant, alias reuse, disabled

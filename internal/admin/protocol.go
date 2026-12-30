@@ -12,9 +12,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	auth "github.com/tangguard/tangguard/internal/authorization"
+	"github.com/tangguard/tangguard/internal/backend"
 	"github.com/tangguard/tangguard/internal/config"
 	"github.com/tangguard/tangguard/internal/pki"
 	"github.com/tangguard/tangguard/internal/recovery"
@@ -207,11 +209,25 @@ func serve(ctx context.Context, public net.Listener, socket string, active confi
 	srv.SetKeepAlivesEnabled(false)
 	ingress := recovery.Server(active, store)
 	maintenance, stopMaintenance := context.WithCancel(context.Background())
+	var backendWorkers sync.WaitGroup
+	if active.Backend != nil {
+		listener, err := backend.Listen(active.Backend.Listen, store)
+		if err != nil {
+			logger.Error("backend TLS unavailable; check backend.listen, TLS policy and managed credentials, then restart")
+		} else {
+			backendWorkers.Go(func() {
+				if err := listener.Serve(maintenance); err != nil {
+					logger.Error("backend TLS listener stopped")
+				}
+			})
+			logger.Warn("backend mutual TLS enabled; authenticated connections close without application data in this build")
+		}
+	}
 	done := make(chan error, 3)
 	go func() { done <- store.RunAuthorization(maintenance) }()
 	go func() { done <- srv.Serve(l) }()
 	go func() { done <- ingress.Serve(public) }()
-	if active.HasBackendConfig() {
+	if active.Backend == nil && active.HasBackendConfig() {
 		logger.Warn("backend configuration validated; remote sessions are not available in this build")
 	}
 	logger.Info("local administration and recovery ready", "recovery_ready", true)
@@ -226,6 +242,7 @@ func serve(ctx context.Context, public net.Listener, socket string, active confi
 	// the administrative socket or installation ownership.
 	failure = errors.Join(failure, ingress.Close())
 	stopMaintenance()
+	backendWorkers.Wait()
 	stop, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(stop); err != nil {

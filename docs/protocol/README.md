@@ -3,7 +3,8 @@
 Start with [local pairing](pairing.md), the [v1 session lifecycle and fixture runner](transport.md),
 [credential maintenance](credentials.md), [approval reviews](approvals.md),
 [observation and replay](observation.md) and [failure rules](errors.md).
-This contract precedes the listener and client implementations. The server
+On `main` the [listener](../deployment/private-pki.md#listener-on-main)
+implements mutual TLS only. The server
 owns policy, time and permits. A backend authenticates the operator locally.
 
 [ADR-0041](../decisions/0041-source-scoped-decisions.md) requires candidate
