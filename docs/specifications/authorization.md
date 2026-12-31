@@ -17,20 +17,20 @@
 | Granted | Authorized denial before exhaustion | Revoke remaining permits and persist indefinite denial for this IP |
 | Granted | Matching eligible POST | Durably debit before forwarding; idle on exhaustion |
 | Granted | Expired | Discard remaining permits |
-| Remote grant | Issuer disconnect | Suspend without extending deadlines; another responder cannot spend or resume it |
-| Suspended or restarted | Issuing authority freshly ready | Recheck eligibility and expiry; resume valid state without repeating acknowledged alerts |
+| Remote grant | Issuer disconnect | Discard session actions; preserve original issuer, scope, budget and deadline |
+| Committed grant | Ordinary restart | Revalidate locally before use, without waiting for a responder |
 | Local grant | CLI disconnect or backend outage | Preserve original scope, budget and deadline |
 | Any, including denied or suspended | Local device disable | End interaction, revoke unused permits and clear all source denials atomically; block advertisements and recovery |
 | Disabled | Valid local enable | Idle under current policy; no grant or replay |
 
-**AUTH-002.** A grant MUST have a positive TTL (default and maximum 120 seconds) and a forward budget equal to the device's configured volume count (1–255). No refund on downstream failure. A grant uses its own fixed TTL after approval; retries cannot extend it. Recheck issuing authority readiness and current policy atomically with consumption.
+**AUTH-002.** A grant MUST have a positive TTL (default and maximum 120 seconds) and a forward budget equal to the device's configured volume count (1–255). No refund on downstream failure. A grant uses its own fixed TTL after approval; retries cannot extend it. Recheck current policy and issuer eligibility atomically with consumption. For a remote grant verify the original registration, credential validity and continuous response rights [independently of connectivity](../decisions/0050-committed-grant-continuity.md).
 
 Use [synchronized host UTC](operations.md#host-time) for persistent
 deadlines and Linux `CLOCK_BOOTTIME` for suspend-aware elapsed time.
 Expire at equality. Never rebuild a deadline from the restart time.
 An unusable clock denies positive authority without clearing denials.
 
-**AUTH-003.** First valid committed change per displayed version wins. Apply [ADR-0040](../decisions/0040-reversible-decisions.md) for reversals and [ADR-0039](../decisions/0039-authorization-continuity.md) for restart, disconnect, time and restore. Invalidate old sessions immediately. A plain reconnect can resume the same interaction ID or remaining grant only after fresh authentication, readiness and scope checks. No traffic refreshes suspended work. Relevant policy or permission changes, credential invalidation, revocation and disablement retire affected positive state. An exchange already forwarded cannot be recalled. Explicit denial survives disconnect and restart; see [STATE-001](operations.md).
+**AUTH-003.** First valid committed change per displayed version wins. Apply [ADR-0040](../decisions/0040-reversible-decisions.md) for reversals and [ADR-0039](../decisions/0039-authorization-continuity.md) for restart, disconnect, time and restore. Invalidate old sessions immediately. Require fresh authentication, readiness and scope checks before remote reconciliation, decisions or reversals. Reconnection cannot refresh a grant. Relevant policy or permission changes, credential invalidation, revocation and disablement retire affected positive state. An exchange already forwarded cannot be recalled. Explicit denial survives disconnect and restart; see [STATE-001](operations.md).
 
 **AUTH-004.** Bound timers and queues by registrations and enforce global, per-device and per-source limits, including new interactions after inactivity or reconnect. No per-retry goroutines or network calls under state locks. Dispatch once per pending interaction per responder; no periodic reminders. For failed or ambiguous delivery use a finite attempt budget per recipient and ID, ten seconds apart, with the same ID and stable tag. Matching POSTs cannot replenish the budget. Stop that recipient's attempts on acknowledgement, exhaustion or loss of access. Stop all obsolete attempts on a decision. A late failure cannot undo an accepted decision. Serialize terminal updates and clear notifications best-effort without clearing newer actions.
 
@@ -98,8 +98,9 @@ Reserve at most three delivery attempts per responder and ID, including ambiguou
 to the transport. `Present` records actual presentation on the current
 session, including silent reconciliation. Only `Send` permits a new alert.
 Only `Forward` permits one immediate worker attempt under the verified lease.
-`Debited` alone records consumption. Recheck readiness, session, policy,
-deadline and cancellation after commit; suppress forwarding without refund
+`Debited` alone records consumption. Recheck the session for delivery.
+Recheck issuer eligibility, policy, deadline and cancellation after
+the debit commits; suppress forwarding without refund
 if a check fails. The policy compares device, backend and timing directly
 and binds installation ID, generation, signing and exchange thumbprints,
 policy name and effective source prefixes by a SHA-256 digest. The resolver
@@ -107,5 +108,5 @@ and admission must derive the same binding. Renames do not change it.
 Never queue or replay either effect. A commit error blocks the slot until
 exclusive reconciliation. The writer compares the last durable record and
 commits audit and terminal outcomes alongside replacement or removal.
-Suspension is a property of the live session; terminal events retire the
-record. Neither is reusable authority.
+Session loss suspends remote actions only. Terminal events retire the
+record and convey no reusable authority.

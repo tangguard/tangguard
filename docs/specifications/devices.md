@@ -93,7 +93,8 @@ without individual candidates, decision actors or delivery records.
   and, when applicable, earliest retry time. It is null without pending work
   or for local-only reviews (`@local`).
   `backend_readiness` describes the ready responder for pending or granted
-  work (`ready` or `unavailable`), otherwise `unknown`.
+  work (`ready` or `unavailable`), otherwise `unknown`. An unavailable
+  responder alone does not suspend an approved grant.
 - `grant` is null or contains the selected target, actor, decision time,
   expiry and permit budget (`issued`, `consumed`, `remaining`). Previously
   consumed permits count against that budget after reversal. Consumption

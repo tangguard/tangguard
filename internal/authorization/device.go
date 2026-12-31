@@ -329,7 +329,7 @@ func (d *Device) snapshot(dst []Result, env Environment, trusted bool, effect Re
 	for i, slot := range d.targets {
 		out.Dirty = out.Dirty || slot.live != slot.saved
 		out.Targets[i] = Result{Current: slot.live, Recent: slot.recent,
-			Suspended: env.Session == "" || !env.Eligible || slot.live.Policy != env.Policy || !trusted}
+			Suspended: slot.live.suspended(env, trusted)}
 	}
 	return out
 }

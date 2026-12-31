@@ -63,11 +63,9 @@ func TestAuthorizationLifecycle(t *testing.T) {
 	} else {
 		end, err := os.ReadFile(deadlinePath)
 		got := l.do(auth.Check)
-		if err != nil || !got.Suspended || got.Current.Remaining() != 1 || got.Current.Until.Format(instant) != string(end) {
-			t.Fatal("lost suspended budget or deadline", err)
+		if err != nil || got.Suspended || got.Current.Remaining() != 1 || got.Current.Until.Format(instant) != string(end) {
+			t.Fatal("lost offline budget or deadline", err)
 		}
-		l.refuse(t.Context(), ErrDenied)
-		l.env.Session = "fresh"
 	}
 	held, err := l.admit(t.Context())
 	if err != nil {

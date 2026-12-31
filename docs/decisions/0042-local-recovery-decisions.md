@@ -36,8 +36,9 @@ explicitly and commit the audit and state change together.
 
 The daemon renews its local runtime identity on startup and revalidates
 scope and original deadlines. A CLI disconnect does not suspend local
-authority. A local grant never depends on a remote session. Remote grants
-still require fresh remote readiness; they cannot be relabeled local.
+authority. A local grant never depends on a remote session. Under
+[ADR-0050](0050-committed-grant-continuity.md), remote grants retain
+their original issuer even while offline; they cannot be relabeled local.
 
 ## Consequences
 

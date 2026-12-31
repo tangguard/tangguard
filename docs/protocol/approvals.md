@@ -205,9 +205,13 @@ Stop obsolete retries and publish committed updates independently to
 all eligible responders, without waiting for acknowledgements or quorum.
 On uncertain commit fail closed and reconcile; never report success early.
 
-Transport loss suspends only that issuer's remote grants. Resume only
-after fresh readiness of the same eligible issuer and credential within
-the original deadline. Suspension by an administrator, revocation,
+Transport loss invalidates session actions, not committed grants. A matching
+retry can consume a grant after local revalidation even before reconnect.
+Keep the original issuer, credential, deadline and remaining budget.
+`suspended` describes a hold on use, never mere issuer disconnection.
+The revision 4 `other-offline` transcript tests client handling of a
+suspended snapshot, not a required server transition on transport loss.
+Suspension by an administrator, revocation,
 credential replacement or responder removal invalidates the affected
 authority. Preserve denials and local decisions. Observation withdrawal
 alone does not remove response rights.

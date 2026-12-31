@@ -51,3 +51,4 @@ Accepted records describe design intent, not completed features. Proposed record
 - [0047 · Include Tang key maintenance status in observation](0047-observer-key-maintenance.md) — Accepted design
 - [0048 · Require post-quantum protection on the managed backend channel](0048-backend-pq.md) — Accepted design
 - [0049 · Confirm backend access at enrollment](0049-confirmed-backend-access.md) — Accepted design
+- [0050 · Honor committed approvals while the responder is offline](0050-committed-grant-continuity.md) — Accepted design

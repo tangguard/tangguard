@@ -247,7 +247,7 @@ func (s *Store) protectedPolicy(d Device, a config.Assignment) (auth.Policy, err
 }
 
 // Called only under Store.mu with capacity and a verified descriptor held.
-// The engine resamples session, policy and time before and after the commit.
+// The engine resamples issuer eligibility, policy and time around the commit.
 func (s *Store) debit(ctx context.Context, d Device, assignment config.Assignment, target auth.Target) error {
 	a := s.authorization
 	review := a.devices[d.ID]
@@ -259,12 +259,11 @@ func (s *Store) debit(ctx context.Context, d Device, assignment config.Assignmen
 	if grant.Target != target || target.Key != d.Exchange || grant.Policy != policy {
 		return ErrDenied
 	}
-	session := a.resolve(d.ID).Session
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	out, err := a.transition(d.ID, auth.Event{
-		Op: auth.Debit, Ref: grant.Ref, Target: target, Session: session, Canceled: ctx.Done(),
+		Op: auth.Debit, Ref: grant.Ref, Target: target, Canceled: ctx.Done(),
 	}, review.header.Version)
 	switch {
 	case err == ErrUncertain:

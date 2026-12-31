@@ -121,13 +121,11 @@ restrictions or clock checks.
    this session and the exact candidate and review version for decisions.
    Check each member of a group independently; groups cannot reverse
    decisions. Serialize changes with revocation, debit and local actions.
-3. Recheck the issuing authority at consumption. On transport loss,
-   invalidate only that session's actions and suspend that issuer's
-   grants. Other responders can still decide pending work. Another
-   connection cannot resume, adopt or duplicate a suspended grant.
-   Fresh readiness of the original issuer may resume valid work within
-   original deadlines, without replaying decisions or acknowledged alerts.
-   A suspended remote grant never becomes local. Local decisions and
+3. Recheck the issuing authority locally at consumption. Under
+   [ADR-0050](0050-committed-grant-continuity.md), transport loss
+   invalidates session actions but leaves committed grants usable within
+   their original limits. Other responders can still decide pending work.
+   No connection can adopt or duplicate a grant. Local decisions and
    unattended recovery never wait for an observer or a responder.
 4. Local suspension of a backend is **not** a transport outage. Persist
    the block, close its sessions and prevent reconnect until explicitly
