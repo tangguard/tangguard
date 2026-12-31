@@ -78,11 +78,19 @@ preview cannot affect a new registration under the same alias.
 
 The [TLS pin index](../../internal/storage/backend_tls.go) is an immutable
 in-memory view of active registrations rebuilt from the journal at startup.
-Backend mutations withdraw it during commit and publish the updated view
-only after success. Writer loss clears it. Handshakes never acquire the
+Backend mutations withhold only the affected ID during commit and publish
+the updated view only after success. Writer loss clears the index and
+signals all connections to close. Handshakes never acquire the
 writer or access key files. Check the pin, generation, public key and
 validity during verification and again after proof of possession. An
 authenticated registration alone grants no device authority.
+
+Each uninterrupted active credential has one in-memory reservation slot.
+Unchanged credentials retain their slots across unrelated commits. Retiring
+a credential cancels its lifetime without doing network I/O in the writer.
+Resume creates a fresh slot even with the same pin. Only the exact owner
+can release a reservation; a late close cannot clear a successor. Session
+IDs, readiness and connection changes are never journaled or restored.
 
 Each change and its administrative event share a revision and commit
 atomically. The audit reason includes a digest of the installation,

@@ -1,23 +1,75 @@
 package storage
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"sync/atomic"
 	"time"
 
 	"github.com/tangguard/tangguard/internal/config"
 	"github.com/tangguard/tangguard/internal/pki"
 )
 
-// Immutable after publication. Untrusted handshakes never acquire the
-// installation writer, replay the journal or read private files.
+// The index is immutable after publication. Untrusted handshakes never
+// acquire the installation writer, replay the journal or read private files.
 type backendPins struct {
-	pki    BackendPKI
-	active map[string]BackendRegistration
+	pki     BackendPKI
+	active  map[string]*BackendPin
+	blocked string
 }
 
-func activePins(state backendState) *backendPins {
-	pins := &backendPins{pki: state.pki, active: make(map[string]BackendRegistration)}
+// BackendPin identifies one continuous period of eligibility. Even when
+// resume restores the same certificate it cannot restore an old socket.
+type BackendPin struct {
+	reg      BackendRegistration
+	lifetime context.Context
+	cancel   context.CancelCauseFunc
+	owner    atomic.Pointer[BackendSession]
+}
+
+func (p *BackendPin) ID() string                { return p.reg.ID }
+func (p *BackendPin) Lifetime() context.Context { return p.lifetime }
+
+// BackendSession is process-local. Only the exact connection that acquired
+// this reservation can publish readiness or release it.
+type BackendSession struct {
+	pin   *BackendPin
+	ready atomic.Bool
+}
+
+func (p *BackendPin) Reserve() *BackendSession {
+	s := &BackendSession{pin: p}
+	if !p.owner.CompareAndSwap(nil, s) {
+		return nil
+	}
+	return s
+}
+
+func (s *BackendSession) Ready() {
+	s.ready.Store(true)
+}
+
+func (s *BackendSession) Release() {
+	s.pin.owner.CompareAndSwap(s, nil)
+}
+
+func (s *Store) connection(b BackendRegistration) string {
+	if pins := s.backendPins.Load(); pins != nil {
+		if p := pins.active[b.Credential.Pin]; p != nil && p.reg == b {
+			if owner := p.owner.Load(); owner != nil {
+				if owner.ready.Load() {
+					return "ready"
+				}
+				return "connecting"
+			}
+		}
+	}
+	return "disconnected"
+}
+
+func activePins(state backendState, previous *backendPins) *backendPins {
+	pins := &backendPins{pki: state.pki, active: make(map[string]*BackendPin)}
 	for _, b := range state.byAlias {
 		if b.State() != config.Active {
 			continue
@@ -25,9 +77,33 @@ func activePins(state backendState) *backendPins {
 		if _, duplicate := pins.active[b.Credential.Pin]; duplicate {
 			return nil
 		}
-		pins.active[b.Credential.Pin] = b
+		key := b.Credential.Pin
+		if previous != nil && previous.pki == state.pki {
+			if p := previous.active[key]; p != nil && p.reg == b {
+				pins.active[key] = p
+				continue
+			}
+		}
+		ctx, cancel := context.WithCancelCause(context.Background())
+		pins.active[key] = &BackendPin{reg: b, lifetime: ctx, cancel: cancel}
 	}
 	return pins
+}
+
+// Called only by the serialized writer. Publish the new authority before
+// signaling retirement. Never wait here for a client or a network write.
+func (s *Store) publishPins(next *backendPins) {
+	old := s.backendPins.Swap(next)
+	if old == nil {
+		return
+	}
+	for key, p := range old.active {
+		if next == nil {
+			p.cancel(ErrUncertain)
+		} else if next.active[key] != p {
+			p.cancel(ErrStale)
+		}
+	}
 }
 
 // BackendTLS is opened after Prepare and before accepting traffic. Pin
@@ -61,12 +137,12 @@ func (s *Store) BackendTLS() (*BackendTLS, error) {
 	if err != nil {
 		return nil, err
 	}
-	pins := activePins(state)
+	pins := activePins(state, s.backendPins.Load())
 	if pins == nil {
 		return nil, ErrInvalid
 	}
 	cfg, server := issuer.ServerTLS()
-	s.backendPins.Store(pins)
+	s.publishPins(pins)
 	return &BackendTLS{Config: cfg, Origin: s.backendOrigin, InstanceID: s.info.InstanceID, store: s, ref: state.pki, server: server}, nil
 }
 
@@ -81,27 +157,33 @@ func (b *BackendTLS) Expires(client *x509.Certificate) time.Time {
 
 // Lookup is a pin precondition, not proof of possession. Check again
 // after CertificateVerify and Finished, before dispatching any work.
-func (b *BackendTLS) Lookup(client *x509.Certificate) (BackendRegistration, error) {
+func (b *BackendTLS) Lookup(client *x509.Certificate) (*BackendPin, error) {
 	return b.lookupAt(client, time.Now())
 }
 
-func (b *BackendTLS) lookupAt(client *x509.Certificate, now time.Time) (BackendRegistration, error) {
+func (b *BackendTLS) lookupAt(client *x509.Certificate, now time.Time) (*BackendPin, error) {
 	pins := b.store.backendPins.Load()
 	// Withheld during a commit or on writer loss. Fail closed without
 	// reporting permanent revocation to an unrelated connected backend.
 	if pins == nil {
-		return BackendRegistration{}, ErrUncertain
+		return nil, ErrUncertain
 	}
 	if pins.pki != b.ref || now.Before(b.server.NotBefore) || !now.Before(b.server.NotAfter) ||
 		now.Before(client.NotBefore) || !now.Before(client.NotAfter) {
-		return BackendRegistration{}, pki.ErrCredential
+		return nil, pki.ErrCredential
 	}
 	pin := pki.Digest(client.Raw)
-	reg, ok := pins.active[pin]
-	k := reg.Credential
-	if !ok || k.Generation != b.ref.Generation || k.KeyDigest != pki.Digest(client.RawSubjectPublicKeyInfo) ||
-		k.ValidFrom != client.NotBefore.Unix() || k.ValidUntil != client.NotAfter.Unix() {
-		return BackendRegistration{}, pki.ErrCredential
+	p := pins.active[pin]
+	if p == nil {
+		return nil, pki.ErrCredential
 	}
-	return reg, nil
+	if p.ID() == pins.blocked {
+		return nil, ErrUncertain
+	}
+	k := p.reg.Credential
+	if k.Generation != b.ref.Generation || k.KeyDigest != pki.Digest(client.RawSubjectPublicKeyInfo) ||
+		k.ValidFrom != client.NotBefore.Unix() || k.ValidUntil != client.NotAfter.Unix() {
+		return nil, pki.ErrCredential
+	}
+	return p, nil
 }

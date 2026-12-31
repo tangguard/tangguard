@@ -43,6 +43,7 @@ type BackendReport struct {
 }
 
 type BackendSummary struct {
+	Connection         string              `json:"connection"`
 	Alias              string              `json:"alias"`
 	ID                 string              `json:"backend_id"`
 	State              config.BackendState `json:"state"`
@@ -156,6 +157,7 @@ func (s *Store) BackendAdmin(f config.File, r BackendRequest) (Info, *BackendRep
 		b := v.ByAlias[alias]
 		c := b.Credential
 		row := BackendSummary{Alias: alias, ID: b.ID, State: b.State(), Suspended: b.Suspended, CredentialRevision: b.CredentialRevision}
+		row.Connection = s.connection(b)
 		if c.Pin != "" {
 			row.Generation = c.Generation
 			row.ValidFrom = time.Unix(c.ValidFrom, 0).UTC().Format(time.RFC3339)

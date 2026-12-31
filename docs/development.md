@@ -37,6 +37,7 @@ reproduce, run `bash scripts/check-build-context docker` or substitute `podman`.
 ./bin/tangguardctl version --json
 ./bin/tangguardctl config validate --file examples/config/fleet.yaml --json
 ./scripts/dev check
+./scripts/dev session-check
 ./scripts/dev cross
 ./scripts/dev vulncheck
 ```
@@ -44,6 +45,12 @@ reproduce, run `bash scripts/check-build-context docker` or substitute `podman`.
 `check` runs module checks, formatting verification, vet, Staticcheck, tests, race detection, a build and a redacted working-tree secret scan. `cross` builds both target directories under `bin/`, includes notices and prints embedded build metadata. `vulncheck` separately accesses the public Go vulnerability database. The wrapper disables networking on all other runs, including `shell`. `fmt` rewrites Go sources. `clean` removes only `bin/`. `rebuild` bypasses the image build cache.
 
 The wrapper mounts the checkout writable and caches under `${XDG_CACHE_HOME:-$HOME/.cache}/tangguard/` keyed by the Containerfile, `go.mod` and `go.sum`. Podman uses keep-id, Docker uses the caller UID/GID. Shared SELinux labels apply to these two paths. Do not mount credentials or a container engine socket. The optional [Dev Container](../.devcontainer/devcontainer.json) uses the same image and `/workspace`; use the wrapper for CI network isolation. On non-Linux hosts run the binaries from `./scripts/dev shell`.
+
+`session-check` compiles the backend test binary before running it in
+a separate networkless container. It requests one CPU, 256 MiB and no
+swap. Hosted CI requires those cgroup v2 limits. A local run without
+delegated controllers checks functionality only. See the [capacity
+fixture](testing.md#managed-backend-pki-acceptance-m4).
 
 ## Runtime inventory
 

@@ -87,6 +87,29 @@ Repeat the [RFC-004 lab](../experiments/RFC-004/README.md) against the productio
 
 ## Managed backend PKI acceptance (M4)
 
+TG-009 4d: [lifecycle tests](../internal/backend/lifecycle_test.go)
+check independent concurrent backends, setup and ready state, immediate
+idle disconnect, fast suspend/resume, replacement, revocation, reactivation,
+alias reuse and stalled close. Keep the old close outstanding while the
+new session connects. [Storage tests](../internal/storage/backend_tls_test.go)
+check delayed readiness, stale cleanup and writer loss.
+
+Run `./scripts/dev session-check` to establish 64 distinct ready
+registrations and require HTTP 503 for a 65th, then drain the listener.
+The isolated cgroup includes the listener, all Go test clients and
+disposable installation; the peak is not daemon-only RSS. Compilation
+runs outside the measurement. Check the actual limits in the test log.
+
+On Linux AMD64, the 4d runtime image and Home Assistant 2026.12.3's
+packaged `aiohttp` completed four disposable loopback sessions with the
+same registration and fresh session IDs. Verify `connecting` before
+`ready`, then suspend the idle peer and require `access_lost` and 1008.
+While suspended, unattended Clevis recovery and local denial followed by
+approval worked. Resume, reconnect and restart the daemon. The approved
+grant was consumed once after restart; a retry required fresh approval.
+Recreate the container with the original storage and confirm disconnected
+status before reconnecting. Normal shutdown returned 1000.
+
 TG-009 4c: the [session tests](../internal/backend/session_test.go)
 replay all 24 single-step current-pin client rejection cases in the
 revision 4 foundation manifest over managed mTLS. Six valid greeting

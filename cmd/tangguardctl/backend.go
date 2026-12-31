@@ -23,7 +23,7 @@ func newBackendCommand() *cobra.Command {
 	addLifecycleCommands(g)
 	for _, spec := range []struct{ use, short, detail, example string }{
 		{"init", "Initialize managed PKI for the configured backend listener", "Enable backend in config.yaml and restart first. A healthy installation is unchanged. Missing or damaged credentials require reconciliation.", "init"},
-		{"list", "List registered backends and credential expiry", "Only enrolled aliases appear here. Use backend access to preview an unenrolled alias.", "list --json"},
+		{"list", "List registered backends, connections and credential expiry", "Only enrolled aliases appear here. A ready connection has completed the handshake. Use backend access to preview an unenrolled alias.", "list --json"},
 		{"show NAME", "Inspect a registered backend and its certificate", "Show the immutable ID, suspension, certificate fingerprint and UTC validity period.", "show homeassistant"},
 		{"access NAME", "Review configured and effective device permissions", "Use the active policies, including policies without devices. No enrollment or certificate request is required. Effective permissions do not imply a live session.", "access homeassistant --json"},
 	} {
@@ -103,9 +103,9 @@ func writeBackend(out io.Writer, res admin.Response, action string, machine bool
 	}
 	w := tabwriter.NewWriter(&buf, 0, 4, 2, ' ', 0)
 	if len(b.Registrations) > 0 {
-		fmt.Fprintln(w, "NAME\tSTATE\tSUSPENDED\tBACKEND ID\tEXPIRES (UTC)")
+		fmt.Fprintln(w, "NAME\tSTATE\tCONNECTION\tSUSPENDED\tBACKEND ID\tEXPIRES (UTC)")
 		for _, row := range b.Registrations {
-			fmt.Fprintf(w, "%s\t%s\t%t\t%s\t%s\n", row.Alias, row.State, row.Suspended, row.ID, row.ValidUntil)
+			fmt.Fprintf(w, "%s\t%s\t%s\t%t\t%s\t%s\n", row.Alias, row.State, row.Connection, row.Suspended, row.ID, row.ValidUntil)
 		}
 		w.Flush()
 		if action == "show" {

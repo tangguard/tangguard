@@ -10,6 +10,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/tangguard/tangguard/internal/storage"
 )
 
 const hello = `{"type":"hello","version":1,"capabilities":[]}`
@@ -172,7 +174,6 @@ func TestSessionLifetime(t *testing.T) {
 		t.Fatal("session id reused")
 	}
 	x.change(t, "suspend")
-	w.send(t, 0x81, []byte(ready))
 	w.failure(t, "access_lost", 1008)
 }
 
@@ -183,6 +184,7 @@ func TestSessionDeadlines(t *testing.T) {
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
 				s := newStream()
+				s.peer.owner = new(storage.BackendSession)
 				s.peer.check = func() error { return nil }
 				go establish(ctx, s)
 				if name == "no hello" {

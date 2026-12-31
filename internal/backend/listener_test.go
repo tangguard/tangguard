@@ -64,6 +64,11 @@ func setup(t *testing.T) fixture {
 
 func (x fixture) enroll(t *testing.T, op string) (*tls.Config, string) {
 	t.Helper()
+	return x.enrollAlias(t, op, "home")
+}
+
+func (x fixture) enrollAlias(t *testing.T, op, alias string) (*tls.Config, string) {
+	t.Helper()
 	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +78,7 @@ func (x fixture) enroll(t *testing.T, op string) (*tls.Config, string) {
 		t.Fatal(err)
 	}
 	body := "tgcsr1_" + base64.RawURLEncoding.EncodeToString(der)
-	r := storage.PairRequest{Operation: op, Alias: "home", Request: body + "." + pki.Digest([]byte(body))}
+	r := storage.PairRequest{Operation: op, Alias: alias, Request: body + "." + pki.Digest([]byte(body))}
 	info, p, _, err := x.s.Pair(x.f, r)
 	if err != nil {
 		t.Fatal(err)
@@ -157,12 +162,12 @@ func (x fixture) exchange(t *testing.T, c *tls.Config, want string) {
 	}
 	clientErr := <-done
 	if want == "" {
-		if err == nil || conn != nil || b.ID != "" {
+		if err == nil || conn != nil || b != nil {
 			t.Fatal("unexpected authenticated peer")
 		}
 		return
 	}
-	if err != nil || clientErr != nil || b.ID != want {
+	if err != nil || clientErr != nil || b.ID() != want {
 		t.Fatal("authentication", err, clientErr)
 	}
 	for _, state := range []tls.ConnectionState{client.ConnectionState(), conn.ConnectionState()} {

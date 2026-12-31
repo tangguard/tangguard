@@ -31,7 +31,7 @@ if [ "$engine" = docker ]; then
 fi
 target=${1:-check}
 case "$target" in
-    image|rebuild|runtime|runtime-check|runtime-inventory|runtime-sbom|runtime-scan|runtime-sources|source-archive|source-verify|shell|build|cross|test|test-race|worker-fixture|check|fmt|fmt-check|vet|lint|modules|vulncheck|secrets|clean) ;;
+    image|rebuild|runtime|runtime-check|runtime-inventory|runtime-sbom|runtime-scan|runtime-sources|source-archive|source-verify|shell|build|cross|test|test-race|worker-fixture|session-check|check|fmt|fmt-check|vet|lint|modules|vulncheck|secrets|clean) ;;
     *) echo "Unknown development target" >&2; exit 2 ;;
 esac
 if [ "$#" -gt 1 ]; then echo "Use one target per invocation" >&2; exit 2; fi
@@ -107,5 +107,13 @@ fi
 if [ "$target" != vulncheck ]; then set -- "$@" --network=none; fi
 if [ "$target" = shell ]; then
     exec "$engine" "$@" -it "$image" /bin/sh
+fi
+if [ "$target" = session-check ]; then
+    "$engine" "$@" "$image" make session-check
+    exec "$engine" run --rm --pull=never --network=none --read-only --user=10001:10001 --cap-drop=ALL \
+        --security-opt=no-new-privileges --tmpfs /tmp:mode=1777,size=32m \
+        --cpus=1 --memory=256m --memory-swap=256m -e TG_SESSION_CHECK=1 -e GITHUB_ACTIONS \
+        -v "$PWD/bin/backend.test:/backend.test:ro,z" --entrypoint /backend.test "$image" \
+        -test.run='^TestSessionCapacity$' -test.v -test.timeout=60s
 fi
 exec "$engine" "$@" "$image" make "$target"

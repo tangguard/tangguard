@@ -74,7 +74,7 @@ func rejectBusy(c *tls.Conn) {
 	}
 }
 
-func (l *Listener) upgrade(ctx context.Context, c *tls.Conn, reg storage.BackendRegistration, upgrades, sessions chan struct{}) {
+func (l *Listener) upgrade(ctx context.Context, c *tls.Conn, reg *storage.BackendPin, upgrades, sessions chan struct{}) {
 	release := sync.OnceFunc(func() { <-upgrades })
 	defer release()
 	deadline := time.Now().Add(setupTimeout)
@@ -83,6 +83,8 @@ func (l *Listener) upgrade(ctx context.Context, c *tls.Conn, reg storage.Backend
 	}
 	stop := context.AfterFunc(ctx, func() { c.NetConn().Close() })
 	defer stop()
+	retire := context.AfterFunc(reg.Lifetime(), func() { c.NetConn().Close() })
+	defer retire()
 	w := &exchange{c: c, header: make(http.Header)}
 	w.br = bufio.NewReader(io.LimitReader(c, 8192))
 	r, err := http.ReadRequest(w.br)
@@ -101,11 +103,12 @@ func (l *Listener) upgrade(ctx context.Context, c *tls.Conn, reg storage.Backend
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
-	if _, busy := l.owners.LoadOrStore(reg.ID, c); busy {
+	owner := reg.Reserve()
+	if owner == nil {
 		w.WriteHeader(http.StatusConflict)
 		return
 	}
-	defer l.owners.CompareAndDelete(reg.ID, c)
+	defer owner.Release()
 	select {
 	case sessions <- struct{}{}:
 		defer func() { <-sessions }()
@@ -118,14 +121,15 @@ func (l *Listener) upgrade(ctx context.Context, c *tls.Conn, reg storage.Backend
 		return
 	}
 	defer ws.CloseNow()
-	if !stop() || !time.Now().Before(deadline) || ws.Subprotocol() != subprotocol || c.SetDeadline(time.Time{}) != nil {
+	if !stop() || !retire() || !time.Now().Before(deadline) || ws.Subprotocol() != subprotocol || c.SetDeadline(time.Time{}) != nil {
 		return
 	}
 	release()
 	state := c.ConnectionState()
 	client := state.PeerCertificates[0]
 	l.protocol.run(ctx, ws, c.NetConn(), peer{
-		installation: l.identity.InstanceID, backend: reg.ID, expires: l.identity.Expires(client),
+		installation: l.identity.InstanceID, backend: reg.ID(), expires: l.identity.Expires(client),
+		lifetime: reg.Lifetime(), owner: owner,
 		check: func() error {
 			current, err := l.identity.Lookup(client)
 			if err != nil {

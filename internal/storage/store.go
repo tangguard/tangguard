@@ -62,7 +62,7 @@ func (s *Store) Info() Info {
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.backendPins.Store(nil)
+	s.publishPins(nil)
 	s.workers.drain("")
 	var err error
 	if s.authorization != nil && s.conn != nil {
@@ -351,7 +351,7 @@ func (s *Store) update(expected int64, event Event, change func(*sql.Tx) error) 
 }
 
 func (s *Store) poison() error {
-	s.backendPins.Store(nil)
+	s.publishPins(nil)
 	s.workers.drain("")
 	s.conn.Close()
 	s.conn = nil

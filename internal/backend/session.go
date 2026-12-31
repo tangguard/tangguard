@@ -17,6 +17,8 @@ const readyTimeout = 30 * time.Second
 // Both identities come from the pinned installation and mTLS registration.
 // Neither the HTTP request nor a greeting can supply them.
 type peer struct {
+	lifetime              context.Context
+	owner                 *storage.BackendSession
 	installation, backend string
 	expires               time.Time
 	check                 func() error
@@ -103,5 +105,6 @@ func establish(ctx context.Context, s *stream) {
 	}
 	// Active with an empty selection. Only a terminal peer error is
 	// meaningful until a server-initiated maintenance exchange exists.
+	s.peer.owner.Ready()
 	s.receive(ctx, "", time.Time{}, time.Time{})
 }
