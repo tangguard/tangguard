@@ -21,11 +21,11 @@ tmpfs would need separate mounts and would not survive a host reboot.
 
 ## Decision
 
-Use the existing installation SQLite database and single writer. Treat the
-last committed interaction as **suspended** on startup or transport loss.
-Time keeps running. No protected forward, decision or delivery until the
-same authorized backend registration authenticates in a fresh ready session
-and the server revalidates the record. A connection is never itself consent.
+Use the existing installation SQLite database and single writer.
+Under [ADR-0050](0050-committed-grant-continuity.md), revalidate committed
+grants locally on startup and use. Transport loss ends session actions;
+only remote decisions and delivery require a fresh ready session.
+Time keeps running. A connection is never itself consent.
 An unattended policy retains no backend or clock dependency for this feature.
 
 ### One current record per device
@@ -47,7 +47,7 @@ An unattended policy retains no backend or clock dependency for this feature.
   decision for the resolved ID. Record approval time, original effective end
   (including any tighter negotiated cap) and unspent count. Keep the
   [120-second ceiling and ten-permit maximum](0031-protected-retry-window.md).
-- Reserve capacity and verify inventory first. Recheck current scope, session,
+- Reserve capacity and verify inventory first. Recheck current scope, issuer,
   prohibitions, time and version under serialization. Commit the conditional
   decrement or final deletion before exactly one worker attempt. If eligibility
   or time lapses during commit, do not forward. Never refund, including after

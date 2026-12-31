@@ -67,7 +67,7 @@ func TestLocalStatus(t *testing.T) {
 	l.edit(Request{Action: "denials.clear", All: true}, false)
 	l.env.Session = ""
 	got := l.edit(inspect, false).Authorization
-	if !got.Suspended || got.State != "approved" || got.Actor != "alice" || got.Spent != 1 || got.Remaining != 2 ||
+	if got.Suspended || got.State != "approved" || got.Actor != "alice" || got.Spent != 1 || got.Remaining != 2 ||
 		got.BackendReadiness != "unavailable" || got.Grant == nil || got.Grant.Issued != 3 || got.Grant.Spent != 1 || got.Grant.Remaining != 2 || got.Grant.Exchange != r.Target.Key || got.Notification != nil {
 		t.Fatal(got)
 	}

@@ -197,11 +197,13 @@ func TestAuthorizationCrash(t *testing.T) {
 				case op == "debit" || op == "final" || op == "disable" || op == "reverse" || after && op == "approve":
 					want = auth.Granted
 				}
-				if r.Phase != want || !l.do(auth.Check).Suspended {
+				if r.Phase != want || l.do(auth.Check).Suspended != (want != auth.Granted) {
 					t.Fatal("wrong recovery state", r.Phase)
 				}
-				l.refuse(t.Context(), ErrDenied)
-				l.env.Session = "replacement"
+				if want != auth.Granted {
+					l.refuse(t.Context(), ErrDenied)
+					l.env.Session = "replacement"
+				}
 				switch want {
 				case auth.Granted:
 					spent := 0

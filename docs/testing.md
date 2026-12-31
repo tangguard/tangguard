@@ -278,16 +278,16 @@ not results from the standalone alphas.
   commit per version, one grant budget and fresh actions on both channels.
   Home Assistant may reverse Slack's decision after review, not vice versa.
 - Disconnect a responder before and after it issues a grant. Another can
-  decide pending requests but cannot resume that grant. Verify a non-issuer
-  disconnect does not suspend it. Revoke one responder without disabling
+  decide pending requests but cannot adopt that grant. Verify neither
+  disconnect suspends it. Revoke one responder without disabling
   the other or transferring the revoked authority.
 - Race two source candidates, a CLI decision, a remote reversal and the
   last permit debit. Only the current version and presented target may
   change. Test both reversal directions and single-source clear. Repeat
   after a local reversal with override off and on. Reject bulk clear,
   advance approval, lost scope, disabled devices and spent permit refunds.
-- Disconnect and restart during a grant. Remote use requires fresh readiness
-  and original deadlines; CLI decisions and local grants remain independent.
+- Disconnect and restart during a grant. Consume remaining permits before
+  reconnect within the original deadline. Reject stale session actions.
   Suspend or revoke with messages queued; reject old actions and
   unconfirmed replacements. Verify denial survives. Removing observation alone must
   neither revoke a grant nor stall recovery.
@@ -495,19 +495,20 @@ at the storage admission boundary. Race 100 callers for one permit. Check
 the committed summary before execution, preserve partial budgets across
 reopen, and race disablement and denial against consumption. Test changed
 scope, wrong key and source, capacity, broken inventory and cancellation.
-Move expiry and disconnect across commit. Force a deferred SQLite constraint
+Move expiry and disconnect across commit. Expiry blocks forwarding;
+disconnect alone permits it on either side of the debit. Force a deferred SQLite constraint
 failure with another worker active; require drain without self-deadlock,
 no forwarding and reconciliation on reopen.
 
 Run `./scripts/test-worker` with the disposable RFC-001 image. In addition
 to the unattended Clevis round trip, `TestProtectedWorkerFixture` sends
-the winning prepared request to the confined Tang executable and requires
+the winning prepared request with the simulated issuer offline to the confined Tang executable and requires
 HTTP 200 with a JWK response. Reopen and reject reuse. Protected HTTP
 orchestration and backend authentication are separate integration gates.
 
 Repeat across disconnect, process death, planned container replacement and
-host reboot. Require zero protected forwards until the same backend is
-freshly ready. Reconcile one acknowledged interaction without a second
+host reboot. Require zero protected forwards without a valid matching grant.
+Revalidate a committed grant without a session. Reconcile one acknowledged interaction without a second
 alert. Reject old actions and stale acknowledgements. Crash before and after
 attempt reservation, acknowledgement, decision and debit commits. Verify
 remaining permits, no refund, no replenished delivery budget and no fresh

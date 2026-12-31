@@ -114,11 +114,9 @@ func TestProtectedTargetAndBudget(t *testing.T) {
 	cancel()
 	l.refuse(canceled, context.Canceled)
 	l.env.Session = ""
-	l.refuse(ctx, ErrDenied)
 	if l.disk() != before || len(l.s.workers.active) != 0 {
 		t.Fatal("premature debit or leaked reservation")
 	}
-	l.env.Session = "replacement"
 	for i := 1; i <= 3; i++ {
 		held, err := l.admit(ctx)
 		if err != nil {
@@ -131,8 +129,6 @@ func TestProtectedTargetAndBudget(t *testing.T) {
 			t.Fatal("expected cancelled worker", err)
 		}
 		l.restart()
-		l.refuse(ctx, ErrDenied)
-		l.env.Session = fmt.Sprintf("ready-%d", i)
 		if i < 3 {
 			got := l.disk()
 			if got.Spent != i || got.Remaining() != 3-i || got.Until != before.Until {
@@ -186,7 +182,16 @@ func TestProtectedCommitBoundary(t *testing.T) {
 				}
 				return clock()
 			}
-			if tc.after {
+			if tc.change == "session" {
+				held, err := l.admit(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				l.s.workers.release(held)
+				if l.env.Session != "" {
+					t.Fatal("disconnect not exercised")
+				}
+			} else if tc.after {
 				l.refuse(ctx, ErrSpent)
 			} else {
 				l.refuse(ctx, ErrDenied)
@@ -195,14 +200,15 @@ func TestProtectedCommitBoundary(t *testing.T) {
 				t.Fatal("leaked lease")
 			}
 			l.restart()
-			if tc.after {
+			spent := tc.after || tc.change == "session"
+			if spent {
 				expectHistory(t, l.s, "requests.consumed")
 			}
 			last, ok, err := l.a.Latest(l.d.ID, "home")
-			if err != nil || (ok && last.Outcome == "consumed") != tc.after {
+			if err != nil || (ok && last.Outcome == "consumed") != spent {
 				t.Fatal(last, ok, err)
 			}
-			if !tc.after && tc.change != "expire" && l.disk().Remaining() != 1 {
+			if !spent && tc.change != "expire" && l.disk().Remaining() != 1 {
 				t.Fatal("spent before debit")
 			}
 		})
@@ -260,6 +266,13 @@ func TestProtectedFailedCommitDrains(t *testing.T) {
 	if l.disk() != before {
 		t.Fatal("failed commit escaped rollback")
 	}
+	// Reopening reconciled the failed transaction. The original permit
+	// is still available exactly once, without an issuer reconnect.
+	held, err := l.admit(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.s.workers.release(held)
 	l.refuse(t.Context(), ErrDenied)
 }
 
@@ -369,6 +382,7 @@ func TestProtectedWorkerFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.post = l.prepare(l.d.Exchange, body)
+	l.env.Session = ""
 	if err := l.s.prepareHistory(l.f.History); err != nil {
 		t.Fatal(err)
 	}

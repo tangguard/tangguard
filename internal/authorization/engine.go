@@ -7,7 +7,9 @@ import (
 
 // Environment is read from the current registration, not a queued event.
 // Empty Session means no authenticated, ready responder. Session generations
-// must never be reused. Eligible includes all independent local restrictions.
+// must never be reused. Eligible includes current issuer, credential and
+// scope checks independent of connectivity. For a committed capped grant,
+// Bounded reports continued ability to enforce the cap, not peer presence.
 type Environment struct {
 	Clock                       Clock
 	Policy                      Policy
@@ -158,7 +160,7 @@ func (m *Engine) transition(e Event, env Environment, dispatched bool) (Result, 
 	if err := m.reconcile(env, validTime); err != nil {
 		return Result{}, err
 	}
-	ready := validTime && env.Eligible && env.Session != "" && env.Policy.valid() &&
+	eligible := validTime && env.Eligible && env.Policy.valid() &&
 		(m.live.Phase == Idle || env.Policy == m.live.Policy)
 	var err error
 	switch {
@@ -169,29 +171,36 @@ func (m *Engine) transition(e Event, env Environment, dispatched bool) (Result, 
 		if m.live != m.saved {
 			err = m.write(Checkpoint, m.live, "")
 		}
-	case !ready:
+	case !eligible || (e.Op != Debit && env.Session == ""):
 		err = ErrRejected
 	case e.Op == Observe:
 		err = m.observe(e.Target, env.Policy)
 	case e.Ref != m.live.Ref || m.live.Phase == Idle:
 		err = ErrConflict
-	case e.Session != env.Session:
-		err = ErrRejected
 	case e.Op == Debit:
+		// A matching recovery POST spends committed consent. It is not
+		// an action sent by the responder that issued the grant.
 		select {
 		case <-e.Canceled:
 			err = ErrRejected
 		default:
 			err = m.debit(e.Target)
 		}
+	case e.Session != env.Session:
+		err = ErrRejected
 	default:
 		err = m.action(e, env, dispatched)
 	}
 	if m.blocked {
 		return Result{}, ErrUncertain
 	}
-	out := Result{Current: m.live, Recent: m.recent, Suspended: m.live.Phase != Idle && !ready}
+	out := Result{Current: m.live, Recent: m.recent, Suspended: m.live.suspended(env, validTime)}
 	return out, err
+}
+
+func (r Record) suspended(env Environment, trusted bool) bool {
+	return r.Phase != Idle && (!trusted || !env.Eligible || r.Policy != env.Policy ||
+		(r.Phase != Granted && env.Session == ""))
 }
 
 func (m *Engine) effect(op Operation, before Record, env, after Environment, out Result) (Result, error) {
@@ -199,7 +208,7 @@ func (m *Engine) effect(op Operation, before Record, env, after Environment, out
 	// committed debit or delivery attempt, even if its effect is suppressed.
 	trusted := m.clock.sample(after.Clock)
 	if !trusted || !after.Eligible || after.Policy != env.Policy || (before.Bounded && !after.Bounded) ||
-		after.Session != env.Session || !m.clock.late.Before(before.Until) {
+		(op == Dispatch && after.Session != env.Session) || !m.clock.late.Before(before.Until) {
 		if err := m.reconcile(after, trusted); err != nil {
 			return Result{}, err
 		}
@@ -217,7 +226,7 @@ func (m *Engine) reconcile(env Environment, trusted bool) error {
 	}
 	current := env.Eligible && env.Policy == r.Policy
 	if r.Phase != Denied {
-		if !current || (r.Bounded && env.Session != "" && !env.Bounded) {
+		if !current || (r.Bounded && !env.Bounded) {
 			return m.write(Invalidate, Record{}, "")
 		}
 		if !trusted || m.clock.late.Before(r.Last) || m.clock.late.Before(r.DecisionAt) || !m.clock.late.Before(r.Until) {

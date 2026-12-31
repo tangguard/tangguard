@@ -84,11 +84,14 @@ func TestRestartAndCheckpoint(t *testing.T) {
 	end := l.do(Approve).Current.Until
 	l.do(Debit)
 	l.do(Debit)
-	old := l.event(Debit)
+	old := l.event(Deny)
 	for i := range 3 {
 		l.advance(30 * time.Second)
 		l.env.Session = ""
 		l.open()
+		if l.do(Check).Suspended {
+			t.Fatal("disconnect suspended committed grant")
+		}
 		l.apply(old, ErrRejected)
 		l.env.Session = []string{"two", "three", "four"}[i]
 		l.apply(old, ErrRejected)
@@ -96,9 +99,10 @@ func TestRestartAndCheckpoint(t *testing.T) {
 			t.Fatal("grant replenished")
 		}
 	}
+	l.env.Session = ""
 	l.do(Debit)
 	l.open()
-	l.apply(old, ErrConflict)
+	l.apply(l.event(Debit), ErrConflict)
 }
 
 func TestDenialNeedsFreshDemand(t *testing.T) {
@@ -144,6 +148,39 @@ func TestBoundedGrant(t *testing.T) {
 	l.apply(e, ErrRejected)
 	if l.do(Approve).Current.Bounded {
 		t.Fatal("individual override reused group consent")
+	}
+}
+
+func TestOfflineGrantLimits(t *testing.T) {
+	for _, scenario := range []string{"valid", "expired", "revoked", "changed-policy", "lost-bound"} {
+		t.Run(scenario, func(t *testing.T) {
+			l := setup(t)
+			l.pending()
+			e := l.event(Approve)
+			e.Cap = l.env.Clock.UTC.Add(20 * time.Second)
+			l.apply(e, nil)
+			l.env.Session = ""
+			l.advance(19 * time.Second)
+			want := ErrConflict
+			switch scenario {
+			case "valid":
+				l.do(Debit)
+				return
+			case "expired":
+				l.advance(time.Second)
+			case "revoked":
+				l.env.Eligible = false
+				want = ErrRejected
+			case "changed-policy":
+				l.env.Policy.Binding = "changed"
+			case "lost-bound":
+				l.env.Bounded = false
+			}
+			l.apply(l.event(Debit), want)
+			if l.disk.Phase != Idle {
+				t.Fatal("retained invalid grant")
+			}
+		})
 	}
 }
 
@@ -229,7 +266,7 @@ func TestCommitOutlivesAuthority(t *testing.T) {
 			if expire {
 				l.advance(120 * time.Second)
 			} else {
-				l.env.Session = ""
+				l.env.Eligible = false
 			}
 			return nil
 		}
