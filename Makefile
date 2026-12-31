@@ -32,7 +32,10 @@ bin/tangguard-worker: launcher/worker.c Makefile
 	mkdir -p bin
 	$(CC) $(WORKER_FLAGS) -o $@ $<
 
-.PHONY: worker-fixture
+.PHONY: worker-fixture session-check
+session-check: toolchain
+	go test -c -o bin/backend.test ./internal/backend
+
 worker-fixture: toolchain bin/tangguard-worker
 	$(CC) $(WORKER_FLAGS) -o bin/sandbox-probe launcher/test/probe.c
 	go test -c -o bin/fixture.test ./cmd/tangguardctl

@@ -7,9 +7,11 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -166,7 +168,9 @@ func TestPendingUpgradeRevoked(t *testing.T) {
 	other.send(t, 0x88, []byte{3, 232})
 	other.receive(t, 0x88)
 	x.change(t, "revoke")
-	w.upgrade(t, request, 403)
+	if _, err := w.br.ReadByte(); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatal("idle pre-upgrade socket survived revocation", err)
+	}
 }
 
 func TestReconnectAfterClose(t *testing.T) {

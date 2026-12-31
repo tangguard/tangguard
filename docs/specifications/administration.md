@@ -51,8 +51,8 @@ verifies existing credentials. A missing listener returns
 `invalid_key_inventory` and requires reconciliation. Never delete keys
 to retry initialization.
 
-`list` shows enrolled aliases, IDs, state, independent suspension and
-credential expiry. `show NAME` adds the credential revision and, when
+`list` shows enrolled aliases, IDs, registration state, connection,
+independent suspension and credential expiry. `show NAME` adds the credential revision and, when
 present, issuer generation, validity start and SHA-256 certificate pin.
 An unknown alias returns `backend_not_found` for `show` but is a valid
 preview for `access`.
@@ -65,6 +65,17 @@ and `policies` inside the `access` object. Empty collections are arrays.
 Times are UTC. A supplied `TANGGUARD_INSTANCE_ID` must match before mutation.
 `sessions_available` reports whether the daemon is running its backend
 listener. It does not show client connectivity, readiness or device access.
+Each registration has a separate `connection` field in JSON and a
+`CONNECTION` column in text:
+
+- `disconnected`: no current connection. An active backend may be offline.
+- `connecting`: the authenticated backend reserved the connection at
+  upgrade but has not completed `hello` → `welcome` → `ready`.
+- `ready`: the client completed the application handshake.
+
+Connection state is a live observation. It can change without a new
+administrative revision and resets on restart. A ready backend has no
+permissions beyond the configured roles and negotiated capabilities.
 The [current handshake](../deployment/private-pki.md#listener-on-main)
 selects no application capabilities.
 
@@ -106,6 +117,10 @@ before retrying: committed credentials require a fresh request and replacement.
 Use the local socket and the registered alias. The following commands
 work with a disabled backend listener or damaged backend credentials.
 They require healthy registration and audit storage.
+Suspension, replacement, revocation and removal retire the affected
+connection at commit, including setup in progress. The command does not
+wait for the peer to acknowledge closure. Resume and reactivation require
+fresh authentication. Other registrations stay connected.
 
 ```sh
 tangguardctl backend suspend homeassistant

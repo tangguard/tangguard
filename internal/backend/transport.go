@@ -11,6 +11,7 @@ import (
 
 	"github.com/coder/websocket"
 	v1 "github.com/tangguard/tangguard/internal/protocol"
+	"github.com/tangguard/tangguard/internal/storage"
 )
 
 const (
@@ -191,11 +192,18 @@ func (p protocol) run(parent context.Context, c *websocket.Conn, raw net.Conn, i
 	defer expiry.Stop()
 	select {
 	case reason = <-s.end:
+	case <-identity.lifetime.Done():
+		if context.Cause(identity.lifetime) == storage.ErrUncertain {
+			reason = termination{websocket.StatusInternalError, v1.Internal}
+		} else {
+			reason = termination{websocket.StatusPolicyViolation, v1.AccessLost}
+		}
 	case <-expiry.C:
 		reason = termination{websocket.StatusPolicyViolation, v1.AccessLost}
 	case <-parent.Done():
 		reason.status = websocket.StatusNormalClosure
 	}
+	identity.owner.Release()
 	stopApp()
 	// Leave the reader available for the closing handshake. Bound even
 	// a peer that stops reading or never acknowledges Close.

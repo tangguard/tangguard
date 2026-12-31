@@ -13,6 +13,26 @@ import (
 	"github.com/tangguard/tangguard/internal/storage"
 )
 
+func TestBackendConnectionOutput(t *testing.T) {
+	b := &storage.BackendReport{PKI: "ready", ListenerConfigured: true, SessionsAvailable: true,
+		Registrations: []storage.BackendSummary{{Alias: "home", State: config.Active, Connection: "connecting"}}}
+	for _, action := range []string{"list", "show"} {
+		for _, machine := range []bool{false, true} {
+			var out bytes.Buffer
+			if err := writeBackend(&out, admin.Response{Backend: b}, action, machine); err != nil {
+				t.Fatal(err)
+			}
+			if machine {
+				if !strings.Contains(out.String(), `"connection":"connecting"`) || !strings.Contains(out.String(), `"state":"active"`) {
+					t.Fatal(out.String())
+				}
+			} else if !strings.Contains(out.String(), "CONNECTION") || !strings.Contains(out.String(), "connecting") {
+				t.Fatal(out.String())
+			}
+		}
+	}
+}
+
 func TestBackendAccessOutput(t *testing.T) {
 	a := &storage.BackendAccess{Alias: "home", Configured: 1, Policies: []storage.BackendPolicy{
 		{Name: "protected", Configured: config.Permissions{Respond: true, AllowOverride: true}, Devices: []storage.BackendDevice{{Name: "nas", ID: "AAAAAAAAAAAAAAAAAAAAAA", Enabled: true}}},

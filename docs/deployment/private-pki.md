@@ -38,9 +38,16 @@ Use local administration for protected recovery.
 
 The daemon schedules closure at the earlier leaf expiry and rechecks
 registration and pin on application input and before each heartbeat.
-Idle disconnect after a local change can take until the next heartbeat.
-Immediate administrative disconnect and per-registration status follow
-separately. A fresh connection always gets a new session ID.
+Local suspension, revocation, replacement and removal invalidate even
+idle sessions immediately. A fresh connection always gets a new session
+ID. Connections are not restored from storage.
+
+If `backend show NAME` reports `active` but `disconnected`, check the
+listener status, paired origin, clock, certificate validity and client
+logs. A repeated `connecting` state points to incomplete setup: check
+the client's greeting and readiness deadline. HTTP 409 means another
+connection owns the registration. Stop the duplicate client; do not
+replace a healthy credential to clear a connection.
 
 The daemon embeds Go 1.27.5's process-wide `tlsauth=pq` default for
 [OpenSSL compatibility](../research/RFC-014.md). Do not override it.
@@ -279,8 +286,9 @@ maintenance depends on an external scheduler or connected observer.
 
 ## Revocation and recovery
 
-Use `backend list` and `backend show NAME` for registration state and
-expiry. Per-registration connection and renewal health are still pending.
+Use `backend list` and `backend show NAME` for registration state,
+[connection status](../specifications/administration.md#backend-initialization-and-inspection)
+and expiry. Automatic renewal is still pending.
 `backend suspend NAME` blocks sessions and renewal until
 local `backend resume NAME`; it does not pause expiry. `backend revoke NAME`
 invalidates **all** current and staged credentials and closes sessions.

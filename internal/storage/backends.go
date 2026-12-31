@@ -289,8 +289,13 @@ func (s *Store) commitBackendLocked(expected Info, c backendChange) error {
 	}
 	event := Event{Operation: c.operation, ResourceType: c.resource(), ResourceID: c.id, Reason: c.reason(expected.InstanceID, expected.Revision+1)}
 	// No network handshake may observe an old pin after the durable
-	// transition. Withhold the index across commit, including uncertainty.
-	previous := s.backendPins.Swap(nil)
+	// transition. Withhold only the affected registration across commit.
+	previous := s.backendPins.Load()
+	if previous != nil {
+		pending := *previous
+		pending.blocked = c.id
+		s.backendPins.Store(&pending)
+	}
 	err = s.update(expected.Revision, event, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO backend_changes VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
 			expected.Revision+1, c.operation, c.id, c.alias, k.Generation, c.anchorPin, c.serverPin,
@@ -299,7 +304,7 @@ func (s *Store) commitBackendLocked(expected Info, c backendChange) error {
 	})
 	if previous != nil && s.conn != nil {
 		if err == nil {
-			s.backendPins.Store(activePins(state))
+			s.publishPins(activePins(state, previous))
 		} else {
 			s.backendPins.Store(previous)
 		}

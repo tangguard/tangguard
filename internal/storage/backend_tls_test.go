@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"context"
 	"crypto/x509"
 	"strings"
 	"testing"
@@ -42,8 +43,27 @@ func TestBackendTLSValidityAndWriterLoss(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := identity.lookupAt(client, client.NotBefore); err != nil || got != b {
+	got, err := identity.lookupAt(client, client.NotBefore)
+	if err != nil || got.reg != b {
 		t.Fatal("current pin", err)
+	}
+	old := got.Reserve()
+	if old == nil || got.Reserve() != nil {
+		t.Fatal("duplicate ownership")
+	}
+	old.Release()
+	next := got.Reserve()
+	if next == nil {
+		t.Fatal("reservation not released")
+	}
+	old.Ready()
+	old.Release()
+	if s.connection(b) != "connecting" {
+		t.Fatal("stale callback changed successor")
+	}
+	next.Ready()
+	if s.connection(b) != "ready" {
+		t.Fatal("lost ready state")
 	}
 	for _, bad := range []time.Time{client.NotBefore.Add(-time.Nanosecond), identity.server.NotAfter, client.NotAfter} {
 		if _, err := identity.lookupAt(client, bad); err == nil {
@@ -51,7 +71,7 @@ func TestBackendTLSValidityAndWriterLoss(t *testing.T) {
 		}
 	}
 	state := backendState{pki: v.PKI, byAlias: map[string]BackendRegistration{"a": b, "b": b}}
-	if activePins(state) != nil {
+	if activePins(state, nil) != nil {
 		t.Fatal("accepted ambiguous pin")
 	}
 	if _, err := s.conn.ExecContext(t.Context(), `CREATE TEMP TRIGGER fail_pin BEFORE INSERT ON administrative_events BEGIN SELECT RAISE(ABORT,'audit unavailable'); END`); err != nil {
@@ -62,5 +82,8 @@ func TestBackendTLSValidityAndWriterLoss(t *testing.T) {
 	}
 	if _, err := identity.Lookup(client); err == nil {
 		t.Fatal("retained authority after uncertain commit")
+	}
+	if context.Cause(got.Lifetime()) != ErrUncertain || s.connection(b) != "disconnected" {
+		t.Fatal("writer loss did not retire the live connection")
 	}
 }

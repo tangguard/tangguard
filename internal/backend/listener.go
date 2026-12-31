@@ -23,7 +23,6 @@ const (
 type Listener struct {
 	listener net.Listener
 	identity *storage.BackendTLS
-	owners   sync.Map // registration ID -> owning TLS connection
 	protocol protocol
 }
 
@@ -55,34 +54,42 @@ func Listen(address string, store *storage.Store) (*Listener, error) {
 	return &Listener{listener: l, identity: identity, protocol: protocol{establish, pingInterval, pongTimeout}}, nil
 }
 
-func (l *Listener) handshake(ctx context.Context, raw net.Conn, deadline time.Time) (*tls.Conn, storage.BackendRegistration, error) {
+func (l *Listener) handshake(ctx context.Context, raw net.Conn, deadline time.Time) (*tls.Conn, *storage.BackendPin, error) {
 	if err := raw.SetDeadline(deadline); err != nil {
-		return nil, storage.BackendRegistration{}, err
+		return nil, nil, err
 	}
 	cfg := l.identity.Config.Clone()
 	profile := cfg.VerifyConnection
-	var pending storage.BackendRegistration
+	var pending *storage.BackendPin
+	var stop func() bool
 	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
 		if err := profile(cs); err != nil {
 			return err
 		}
 		var err error
 		pending, err = l.identity.Lookup(cs.PeerCertificates[0])
+		if err == nil {
+			stop = context.AfterFunc(pending.Lifetime(), func() { raw.Close() })
+		}
 		return err
 	}
 	conn := tls.Server(raw, cfg)
-	if err := conn.HandshakeContext(ctx); err != nil {
-		return nil, storage.BackendRegistration{}, err
+	err := conn.HandshakeContext(ctx)
+	if stop != nil {
+		stop()
+	}
+	if err != nil {
+		return nil, nil, err
 	}
 	// VerifyConnection runs before proof of possession in Go TLS 1.3.
 	// Never dispatch from the callback. Recheck the live pin after Finished.
 	cs := conn.ConnectionState()
 	if !cs.HandshakeComplete || len(cs.LocalCertificate) != 1 || len(cs.PeerCertificates) == 0 {
-		return nil, storage.BackendRegistration{}, pki.ErrCredential
+		return nil, nil, pki.ErrCredential
 	}
 	current, err := l.identity.Lookup(cs.PeerCertificates[0])
 	if err != nil || current != pending || ctx.Err() != nil || !time.Now().Before(deadline) {
-		return nil, storage.BackendRegistration{}, pki.ErrCredential
+		return nil, nil, pki.ErrCredential
 	}
 	return conn, current, nil
 }
