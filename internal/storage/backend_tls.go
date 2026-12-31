@@ -36,6 +36,8 @@ func (p *BackendPin) Lifetime() context.Context { return p.lifetime }
 type BackendSession struct {
 	pin   *BackendPin
 	ready atomic.Bool
+	// Session-local notification reservations, guarded by Store.mu.
+	notices map[string]presentation
 }
 
 func (p *BackendPin) Reserve() *BackendSession {

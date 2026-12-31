@@ -238,7 +238,7 @@ Keep an independent record of the expected UUID and image digest. Follow
 the [restore and fencing rules](deployment/backup-and-restore.md); never
 start two copies. Do not initialize over missing or damaged state.
 
-**Upgrading from Alpha 2 to schema 10:** After backing up, remove
+**Upgrading from Alpha 2 to schema 11:** After backing up, remove
 `max_recoveries` from YAML before starting the new image. Startup sets all
 existing registrations to one volume. Review `ctl device list` and use
 `ctl device set laptop --volumes 2` for a two-volume client. No rebinding

@@ -53,6 +53,7 @@ func changedOne(result sql.Result) error {
 // Commit or rollback closes statements prepared through sql.Tx.
 type batchWriter struct {
 	tx               *sql.Tx
+	decision         *decisionContext
 	header, activity *sql.Stmt
 	events           []HistoryEvent
 }
@@ -60,6 +61,11 @@ type batchWriter struct {
 func (w *batchWriter) writeBatch(id string, b auth.Batch, clock auth.Clock, legacy bool) error {
 	if err := w.writeHeader(id, b.Before, b.After); err != nil {
 		return err
+	}
+	if b.Before.Notice != "" && b.Before.Notice != b.After.Notice {
+		if _, err := w.tx.Exec("DELETE FROM responder_delivery WHERE device_id=?", id); err != nil {
+			return err
+		}
 	}
 	for _, c := range b.Changes {
 		if c.Op == auth.Checkpoint {
@@ -69,6 +75,9 @@ func (w *batchWriter) writeBatch(id string, b auth.Batch, clock auth.Clock, lega
 		} else if err := writeInteraction(w.tx, id, c, clock, legacy); err != nil {
 			return err
 		} else if !legacy {
+			if err := w.decisionResponders(id, c); err != nil {
+				return err
+			}
 			w.capture(id, c, clock.UTC)
 		}
 	}

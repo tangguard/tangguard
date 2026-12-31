@@ -10,7 +10,7 @@ import (
 	"github.com/tangguard/tangguard/internal/config"
 )
 
-const dropBackends = `DROP INDEX backend_audit; DROP TABLE backend_changes; `
+const dropBackends = dropResponders + `DROP INDEX backend_audit; DROP TABLE backend_changes; `
 
 func TestSchemaNineBackendUpgrade(t *testing.T) {
 	s, f, d, _ := localFixture(t)
