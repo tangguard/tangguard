@@ -4,7 +4,7 @@ import "time"
 
 const (
 	MaxAttempts = 3
-	retryDelay  = 10 * time.Second
+	RetryDelay  = 10 * time.Second
 )
 
 func (m *Engine) action(e Event, env Environment, dispatched bool) error {
@@ -15,7 +15,7 @@ func (m *Engine) action(e Event, env Environment, dispatched bool) error {
 			return ErrRejected
 		}
 		r.Attempts++
-		r.RetryAt = m.clock.late.Add(retryDelay)
+		r.RetryAt = m.clock.late.Add(RetryDelay)
 		return m.write(Dispatch, r, "")
 	case Present:
 		// The transport marks presentation on this session, including

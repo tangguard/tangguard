@@ -12,7 +12,7 @@ import (
 
 const (
 	applicationID = 0x54474c31 // TGL1
-	Schema        = 10
+	Schema        = 11
 	instanceSQL   = `CREATE TABLE instance (
  singleton INTEGER PRIMARY KEY CHECK(singleton=1),
  id TEXT NOT NULL,
@@ -99,7 +99,12 @@ func upgradeState(tx *sql.Tx, from int) error {
 			return err
 		}
 	}
-	return createBackends(tx)
+	if from < 10 {
+		if err := createBackends(tx); err != nil {
+			return err
+		}
+	}
+	return createResponders(tx)
 }
 
 func verify(conn *sql.Conn, pin string) (Info, error) {
@@ -116,9 +121,12 @@ func verify(conn *sql.Conn, pin string) (Info, error) {
 	var healthy string
 	var count int
 	objects := 2
+	if info.Schema >= 11 {
+		objects += len(responderDDL)
+	}
 	if info.Schema >= 10 {
 		objects += len(backendDDL)
-		if !validBackends(conn) {
+		if !validBackends(conn, info.Schema) {
 			return Info{}, ErrInvalid
 		}
 	}

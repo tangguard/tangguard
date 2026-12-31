@@ -395,6 +395,9 @@ func (s *Store) Prepare(f config.File) error {
 	if err := s.prepareLocal(f); err != nil {
 		return err
 	}
+	if err := s.reconcileResponders(f); err != nil {
+		return err
+	}
 	return s.resumePurges()
 }
 
@@ -444,7 +447,7 @@ func (s *Store) Devices(ctx context.Context, f config.File, r Request) ([]Device
 		return nil, false, err
 	}
 	if r.Action == "requests.list" || r.Action == "requests.approve" || r.Action == "requests.deny" {
-		return s.requests(ds, all, r)
+		return s.requests(f, ds, all, r)
 	}
 	if _, ok := f.Policies[r.Policy]; r.Policy != "" && !ok {
 		return nil, false, ErrConfig

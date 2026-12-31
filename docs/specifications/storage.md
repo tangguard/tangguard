@@ -270,7 +270,16 @@ Save the printed UUID independently; never derive the pin from mounted data duri
 
 For native daemon startup, set `TANGGUARD_CONFIG` and `TANGGUARD_DATA_DIR` (the latter points **inside** the installation at `data/`) when overriding the default paths above. Set `TANGGUARD_INSTANCE_ID` to the independently recorded pin and run `tangguard` without arguments. The daemon never initializes. It binds the configured HTTP listener and administrative socket before migration and only starts serving after preflight. Failure of either listener stops both. `config validate` remains file-only.
 
-## Schema 10 and provisional upgrades
+## Schema 11 and provisional upgrades
+
+Schema 11 adds [per-responder records](../../internal/storage/responders.go)
+beside the shared review. Upgrade from schema 10 creates three empty
+tables. Preserve existing deadlines, budgets, candidate and notice IDs,
+denials, enrollment journal, history and revision. Never infer past
+membership from today's YAML or copy a legacy acknowledgement to another
+identity. Existing decisions without continuity evidence remain subject
+to local control only. The daemon still refuses unsupported positive
+remote work before promotion and at startup.
 
 Schema 10 adds `backend_changes`, unique indexes on initial registration
 IDs, client pins and enrollment keys, and an index for backend audit
@@ -290,9 +299,9 @@ of its former policy. Keep the original interaction budgets and deadlines
 through migration. Reconcile against the new assignment before serving:
 cancel incompatible pending requests and grants, retaining denials.
 
-`data/`, `devices/` and `pki/` are private directories (0700); `state.lock` and `state.db` are single-link regular files (0600). Keep the persistent lock inode, including on restore. The lock is kernel-held, not a PID marker. The database has application ID `0x54474c31`, SQLite `user_version` 10, one UUIDv4 instance and a contiguous administrative event sequence from initialization at revision zero. Every successful administrative mutation advances the revision and appends its event together. A failed or uncertain commit closes the connection; reconcile under exclusive ownership. Never record recovery bodies.
+`data/`, `devices/` and `pki/` are private directories (0700); `state.lock` and `state.db` are single-link regular files (0600). Keep the persistent lock inode, including on restore. The lock is kernel-held, not a PID marker. The database has application ID `0x54474c31`, SQLite `user_version` 11, one UUIDv4 instance and a contiguous administrative event sequence from initialization at revision zero. Every successful administrative mutation advances the revision and appends its event together. A failed or uncertain commit closes the connection; reconcile under exclusive ownership. Never record recovery bodies.
 
-The [provisional upgrade protocol](../decisions/0035-unattended-updates.md) uses filenames as the durable phase marker. While holding the instance lock, close the verified database cleanly and require no outstanding journal. `state.db` stays authoritative. Copy it to `provisional.db`, sync and compare a read-back SHA-256, validate and migrate the copy transactionally, and run target validation and local readiness before atomic rename and parent sync. Never promote a leftover candidate on restart. The next migration discards only abandoned candidate state, not the authoritative journal. No writes or forwards before finalization and reopening. Only daemon startup upgrades schemas 1–9 to 10, after binding the socket and checking JOSE support. Unknown schema versions are refused, never downgraded.
+The [provisional upgrade protocol](../decisions/0035-unattended-updates.md) uses filenames as the durable phase marker. While holding the instance lock, close the verified database cleanly and require no outstanding journal. `state.db` stays authoritative. Copy it to `provisional.db`, sync and compare a read-back SHA-256, validate and migrate the copy transactionally, and run target validation and local readiness before atomic rename and parent sync. Never promote a leftover candidate on restart. The next migration discards only abandoned candidate state, not the authoritative journal. No writes or forwards before finalization and reopening. Only daemon startup upgrades schemas 1–10 to 11, after binding the socket and checking JOSE support. Unknown schema versions are refused, never downgraded.
 
 Schema 4 adds `purge_intents`. Migration tolerates missing keys on disabled devices for explicit cleanup, never unexplained trees. The daemon commits the intent together with `purge.start`, its revision and the optional audit comment. A SHA-256 digest binds the registration and generation inventory including the observed signing/exchange presence mask. Only then may it make the generation writable, unlink verified files and remove empty directories through directory-relative operations. Sync each parent and verify absence before a second transaction deletes the intent and registration and records `purge.done`. Creation history must resolve to a registration or an ordered start/completion pair.
 
@@ -328,6 +337,32 @@ may retain the version alone. Purge removes the header. Migrating schemas
 delivery fields to the header and seeds the review version from the highest
 current target version. Copy target identities, original deadlines, spent
 permits and decision attribution unchanged. Leave terminal summaries intact.
+
+Schema 11 keeps one shared notice but uses `responder_delivery` for each
+immutable recipient's attempts, next eligible UTC instant and acknowledgement.
+Absence means zero attempts. Reserve before writing; never refund an
+ambiguous write. Only a completed notification on the current session
+permits acknowledgement. Retain progress through source churn, reconnect
+and credential replacement. Remove it with the notice or registration.
+The [storage adapter](../../internal/storage/delivery.go) does not send
+frames or advance displayed versions. The old header counters are not
+recipient progress.
+
+`decision_origins` records the last decision per target: explicit local
+origin or an issuing credential revision in `backend_changes`, plus
+whether override was used. `decision_responders` records which immutable
+registrations held response rights at that decision, including offline
+ones. A reversal replaces both records in the decision transaction.
+Partial debits retain them. Terminal transitions retire them. A retained
+denial keeps its origin even when all reversal rights lapse.
+
+Recheck current rights and require continuous membership before offering
+a reversal. Only the original registration can reverse without override.
+Startup can remove evidence after YAML changes but cannot recreate it.
+Suspension, revocation and removal break continuity in the administrative
+transaction. Resuming, restoring a role or reusing an alias cannot undo
+that break. Session ownership, notification presentation and actions
+remain in memory. These storage checks do not enable wire decisions.
 
 `interactions` is keyed by device and interaction ID. Validate the complete
 set per registration: up to eight distinct pending source/key pairs or one

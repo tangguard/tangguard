@@ -397,7 +397,7 @@ func (d *Device) act(m *Engine, e Event, env Environment) error {
 			return ErrRejected
 		}
 		r.Attempts++
-		r.RetryAt = m.clock.late.Add(retryDelay)
+		r.RetryAt = m.clock.late.Add(RetryDelay)
 		return nil
 	}
 	if _, err := m.transition(e, env, d.review.Attempts > 0); err != nil {

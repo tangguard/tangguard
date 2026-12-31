@@ -20,6 +20,8 @@ type Authorization struct {
 	// Set only by the daemon's local authority, under Store.mu.
 	local        map[string]auth.Policy
 	localComment *string
+	// Snapshot of eligible registrations for the decision being committed.
+	decision *decisionContext
 	// Non-nil only under Store.mu during a checkpoint batch or device edit.
 	outer *batchWriter
 }
@@ -260,7 +262,7 @@ func (a *Authorization) persist(id string, b auth.Batch, clock auth.Clock, legac
 	if err := s.checkPath(); err != nil {
 		return err
 	}
-	var w batchWriter
+	w := batchWriter{decision: a.decision}
 	write := func(tx *sql.Tx) error {
 		w.tx = tx
 		return w.writeBatch(id, b, clock, legacy)

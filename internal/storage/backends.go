@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/tangguard/tangguard/internal/config"
@@ -46,15 +47,19 @@ func createBackends(tx *sql.Tx) error {
 	return err
 }
 
-func validBackends(conn *sql.Conn) bool {
-	for _, ddl := range backendDDL {
+func validBackends(conn *sql.Conn, schema int) bool {
+	definitions := backendDDL
+	if schema >= 11 {
+		definitions = slices.Concat(backendDDL, responderDDL)
+	}
+	for _, ddl := range definitions {
 		var count int
 		if conn.QueryRowContext(context.Background(), "SELECT count(*) FROM sqlite_schema WHERE sql=?", ddl).Scan(&count) != nil || count != 1 {
 			return false
 		}
 	}
-	_, err := readBackends(conn)
-	return err == nil
+	state, err := readBackends(conn)
+	return err == nil && (schema < 11 || validResponders(conn, state))
 }
 
 // A committed start without a matching publication requires reconciliation.
@@ -270,6 +275,7 @@ func (s *Store) commitBackendLocked(expected Info, c backendChange) error {
 	if err != nil {
 		return err
 	}
+	prior := state.byAlias[c.alias]
 	if !state.apply(c, expected.Revision+1, expected.InstanceID) {
 		return ErrBackendConflict
 	}
@@ -297,6 +303,17 @@ func (s *Store) commitBackendLocked(expected Info, c backendChange) error {
 		s.backendPins.Store(&pending)
 	}
 	err = s.update(expected.Revision, event, func(tx *sql.Tx) error {
+		if c.operation == "suspend" || c.operation == "revoke" || c.operation == "remove" ||
+			(c.operation == "replace" && time.Now().Unix() >= prior.Credential.ValidUntil) {
+			if _, err := tx.Exec("DELETE FROM decision_responders WHERE backend_id=?", c.id); err != nil {
+				return err
+			}
+		}
+		if c.operation == "remove" {
+			if _, err := tx.Exec("DELETE FROM responder_delivery WHERE backend_id=?", c.id); err != nil {
+				return err
+			}
+		}
 		_, err := tx.Exec(`INSERT INTO backend_changes VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
 			expected.Revision+1, c.operation, c.id, c.alias, k.Generation, c.anchorPin, c.serverPin,
 			k.Pin, k.KeyDigest, k.ValidFrom, k.ValidUntil)

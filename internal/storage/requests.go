@@ -55,7 +55,9 @@ func supportedReviews(conn *sql.Conn) error {
 	var invalid bool
 	if err := conn.QueryRowContext(context.Background(), `SELECT EXISTS(
 		SELECT 1 FROM interactions JOIN devices ON devices.id=device_id
-		WHERE enabled=0 OR (phase!='denied' AND (backend!=? OR (phase='approved' AND actor!='local'))))`, localAuthority).Scan(&invalid); err != nil || invalid {
+		WHERE enabled=0 OR (phase!='denied' AND (backend!=? OR (phase='approved' AND actor!='local'))))
+		OR EXISTS(SELECT 1 FROM decision_origins JOIN interactions USING(device_id,interaction_id)
+			WHERE phase='approved' AND credential_revision IS NOT NULL)`, localAuthority).Scan(&invalid); err != nil || invalid {
 		return ErrInvalid
 	}
 	return nil
@@ -155,7 +157,7 @@ func (s *Store) observeLocal(ctx context.Context, d Device, assignment config.As
 	}
 }
 
-func (s *Store) requests(ds []Device, all map[string]config.Assignment, req Request) ([]Device, bool, error) {
+func (s *Store) requests(f config.File, ds []Device, all map[string]config.Assignment, req Request) ([]Device, bool, error) {
 	a := s.authorization
 	if a == nil || a.local == nil {
 		return nil, false, ErrInvalid
@@ -206,7 +208,7 @@ func (s *Store) requests(ds []Device, all map[string]config.Assignment, req Requ
 			if selected.Phase == auth.Idle {
 				return nil, false, ErrRequestStale
 			}
-			return s.decideLocal(d, req, selected, review.header.Version)
+			return s.decideLocal(f, d, req, selected, review.header.Version)
 		}
 		if len(row.Requests) > 0 {
 			count += len(row.Requests)
@@ -226,7 +228,7 @@ func (s *Store) requests(ds []Device, all map[string]config.Assignment, req Requ
 	return result, false, nil
 }
 
-func (s *Store) decideLocal(d Device, req Request, r auth.Record, version uint64) ([]Device, bool, error) {
+func (s *Store) decideLocal(f config.File, d Device, req Request, r auth.Record, version uint64) ([]Device, bool, error) {
 	a := s.authorization
 	op := auth.LocalDeny
 	if req.Action == "requests.approve" {
@@ -236,7 +238,8 @@ func (s *Store) decideLocal(d Device, req Request, r auth.Record, version uint64
 		op = auth.LocalApprove
 	}
 	a.localComment = req.Reason
-	defer func() { a.localComment = nil }()
+	a.decision = &decisionContext{responders: s.eligibleResponders(f, d)}
+	defer func() { a.localComment, a.decision = nil, nil }()
 	_, err := a.apply(d.ID, auth.Event{Op: op, Ref: r.Ref, Target: r.Target, Actor: "local", Session: a.resolve(d.ID).Session}, version)
 	if err == auth.ErrRejected || err == auth.ErrConflict {
 		return nil, false, ErrRequestStale

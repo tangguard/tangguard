@@ -26,6 +26,18 @@ When components exist, run Go tests with the race detector, vet, OCI build, Pyth
 
 ## Backend identity checks
 
+The [schema 11 tests](../internal/storage/responders_test.go) use
+disposable enrolled identities and in-process session reservations.
+Verify separate alert budgets and acknowledgements, retry spacing,
+restart, stale presentations, alias reuse, partial consumption and
+rollback on audit failure. Check decision ownership independently of
+actor text and current override permission. Remove and restore a YAML
+role across restarts; preserve the denial without restoring reversal
+authority. Upgrade a schema 10 installation with pending and denied
+targets. Reject malformed retry times, unknown recipients, mismatched
+notices and origins on pending work. Remote decision tests at this
+layer drive the trusted engine directly; wire delivery remains a separate gate.
+
 The [schema 10 tests](../internal/storage/backends_test.go) use synthetic
 public references. Verify failed and successful schema 9 promotion, retained
 history and Tang keys, interrupted initialization, stale and competing
